@@ -29,6 +29,21 @@ Card and documentation edits are not releases. They are listed under the release
 - 10 duplicate documents removed (3,302 → 3,292 rows): 9 exact copies, and one near-duplicate that leaked from train into test.
 - 2,100 `"nan"` placeholder cells on GNOTHEIA and BDR insurance rows set to empty.
 
+## [correspondence-headers-v9.3] - 2026-11-29
+
+Published as the Hub branch `correspondence-headers-v9.3`, not as a tag. It is built on the `v9.3` commit (`ff4ca546`); `main` and the `v9.3` tag are unchanged. A version number is assigned when it is tagged.
+
+### Fixed
+- The 1,000 correspondence documents get their own email header back at the top of `doc_text`. Cleaning had removed it, so the sender, recipients and sent date of most messages were not in the text a model reads. The lines are `Date`, `From`, `To`, `Cc`, `Subject`, `X-From`, `X-To` and `X-cc`, copied verbatim from the CMU Enron maildir file named by `filename` (folded lines joined with one space; an empty `X-cc:` is kept). Each file was matched to its row on `Message-ID` and on the body text before its header was written; all 1,000 matched.
+- The old text follows unchanged after one blank line. `Subject` is not repeated where the text already opened with that line (227 rows).
+- The 2 bundle rows and 8 stream rows that copy a correspondence document carry the same text.
+
+### Changed
+- On those rows, `content_sha256`, `normalized_text_sha256`, `token_estimate` and `context_window_band` are recomputed. Rows, `document_id`s, splits and labels are unchanged.
+- `header_restoration.jsonl` lists every restored row and its header lines. `header_restoration_refused.jsonl` lists rows whose maildir file did not verify; it is empty.
+
+Not restored: `Message-ID`, `Bcc`, MIME lines and `X-Folder` / `X-Origin` / `X-FileName`, which identify the custodian's mailbox rather than the message.
+
 ## [v9.3] - 2026-11-06
 
 Corporate-record presence layer and merger routing. Rows, `document_id`s and text are unchanged from v9.2. The corporate labels differ from the `v9.2` tag because v9.3 includes the v9.2.1 label repair; compared with v9.2.1 (branch `corporate-labels-v9.2.1`), every populated corporate value is unchanged.
@@ -107,6 +122,7 @@ Released as [`Lucius-Morningstar/mailroom-corpus`](https://huggingface.co/datase
 
 [Unreleased]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/main
 [v9.3]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.3
+[correspondence-headers-v9.3]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/correspondence-headers-v9.3
 [v9.2.1]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/corporate-labels-v9.2.1
 [v9.2]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.2
 [v9.1]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.1
