@@ -420,7 +420,7 @@
       "maud": "reports/tables/maud_task_stats.csv",
       "claims": "reports/tables/claim_amount_stats.csv",
       "corr": "reports/tables/correspondence_topic_intent.csv",
-      "gt_presence_by_field.csv": 109,
+      "gt_presence_by_field.csv": 144,
       "annotation_provenance.csv": 5,
       "context_window_bands.csv": 5,
       "split_coverage_by_stratum.csv": 55,
@@ -435,7 +435,8 @@
         "not_applicable": 41758,
         "pending_annotation": 91,
         "populated": 23453,
-        "schema_documented_absence": 2020
+        "schema_documented_absence": 2020,
+        "unlabeled": 2972
       }
     }
   },

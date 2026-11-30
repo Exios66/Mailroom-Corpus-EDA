@@ -5,7 +5,9 @@ describes *how trustworthy the labels are* — the v9.1-v9.3 quality layer that
 the earlier figures never surfaced:
 
   31  gt_presence        field x doc_type presence codes (populated / documented
-                         absence / pending / not applicable)
+                         absence / pending / unlabeled / not applicable); applicable
+                         corporate entity fields the published map omits count as
+                         unlabeled, so fill is not overstated (issue #40)
   32  annotation_method  the six annotation regimes per doc_type, plus
                          annotation_confidence per regime
   33  routing flow       doc_type -> expected_specialist -> annotation_method
@@ -29,13 +31,15 @@ import pandas as pd
 
 from .config import DOC_TYPES, FIG_DIR, INTERACTIVE_FIG_DIR, TABLE_DIR, TYPE_COLORS
 from .download import load_default, load_ground_truth
+from .gt_presence import CORPORATE_SUBCLASS_ENTITY_KEYS, UNLABELED, core_applicable_for_subclass
 from .integrity import _align_configs
 
-PRESENCE_ORDER = ["populated", "schema_documented_absence", "pending_annotation", "not_applicable"]
+PRESENCE_ORDER = ["populated", "schema_documented_absence", "pending_annotation", UNLABELED, "not_applicable"]
 PRESENCE_COLORS = {
     "populated": "#2E9E6B",
     "schema_documented_absence": "#E0A030",
     "pending_annotation": "#D1495B",
+    UNLABELED: "#8E3B8E",
     "not_applicable": "#C9CDD6",
 }
 METHOD_ORDER = ["source_native", "verified_join", "human_annotated", "llm_zero_shot", "heuristic", "synthetic"]
@@ -58,13 +62,35 @@ SENTINELS = frozenset({"n/a", "na", "none", "null", "unknown", "nan", "-", "tbd"
 # ---------------------------------------------------------------------------
 # Frames (pure — unit-tested without the snapshot)
 # ---------------------------------------------------------------------------
+def unlabeled_applicable_keys(doc_type: str, subclass: object, codes: dict) -> list[str]:
+    """Applicable corporate entity fields the published map omits.
+
+    Under the v9.3 dojo regime an applicable-but-blank entity field is UNLABELED
+    and is dropped from ``gt_presence`` (absent key = not labeled, see
+    ``gt_presence.row_gt_presence``). Counting only the published keys would
+    hide those cells and overstate fill, so they are surfaced as ``unlabeled``:
+    the subclass's applicable core keys plus its own extension keys.
+    """
+    if doc_type != "corporate_record":
+        return []
+    applicable = set(core_applicable_for_subclass(subclass)) | set(CORPORATE_SUBCLASS_ENTITY_KEYS.get(subclass, ()))
+    return sorted(applicable - set(codes))
+
+
 def presence_frame(gt: pd.DataFrame) -> pd.DataFrame:
-    """Long frame: one row per (doc_type, field, code) with counts and share."""
+    """Long frame: one row per (doc_type, field, code) with counts and share.
+
+    Codes are the published ``gt_presence`` values plus ``unlabeled`` for
+    applicable corporate entity fields the published map omits.
+    """
     rows = []
-    for doc_type, raw in zip(gt["expected"], gt["gt_presence"]):
+    subclasses = gt["expected_subclass"] if "expected_subclass" in gt else [None] * len(gt)
+    for doc_type, subclass, raw in zip(gt["expected"], subclasses, gt["gt_presence"]):
         codes = raw if isinstance(raw, dict) else json.loads(raw) if isinstance(raw, str) and raw else {}
         for field, code in codes.items():
             rows.append((doc_type, field, code))
+        for field in unlabeled_applicable_keys(doc_type, subclass, codes):
+            rows.append((doc_type, field, UNLABELED))
     long = pd.DataFrame(rows, columns=["doc_type", "field", "code"])
     if long.empty:
         return pd.DataFrame(columns=["doc_type", "field", "code", "n", "share"])
@@ -152,7 +178,7 @@ def fig_gt_presence(presence: pd.DataFrame) -> None:
                       columns=[c for c in PRESENCE_ORDER if c in mix.columns], fill_value=0)
     mix = mix.div(mix.sum(axis=1), axis=0)
 
-    fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(14, 7.5), gridspec_kw={"width_ratios": [1.25, 1]})
+    fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(14, max(7.5, 0.24 * len(fill) + 1.5)), gridspec_kw={"width_ratios": [1.25, 1]})
     data = fill.to_numpy(dtype=float)
     im = ax0.imshow(np.ma.masked_invalid(data), cmap="RdYlGn", vmin=0, vmax=1, aspect="auto")
     ax0.set_xticks(range(fill.shape[1]), [c.replace("_", "\n") for c in fill.columns], fontsize=8)
