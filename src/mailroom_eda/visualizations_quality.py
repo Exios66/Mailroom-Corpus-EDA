@@ -379,11 +379,11 @@ def html_routing_sankey(gt: pd.DataFrame) -> str:
     methods = [m for m in METHOD_ORDER if m in set(gt["annotation_method"])]
     nodes = types + specs + methods
     idx = {n: i for i, n in enumerate(nodes)}
-    src, dst, val, col = [], [], [], []
-    for (d, s), n in gt.groupby(["expected", "expected_specialist"]).size().items():
-        src.append(idx[d]); dst.append(idx[s]); val.append(int(n)); col.append(TYPE_COLORS.get(d, "#999") + "88")
-    for (s, m), n in gt.groupby(["expected_specialist", "annotation_method"]).size().items():
-        src.append(idx[s]); dst.append(idx[m]); val.append(int(n)); col.append(METHOD_COLORS.get(m, "#999") + "88")
+    links = [(idx[d], idx[s], int(n), TYPE_COLORS.get(d, "#999") + "88")
+             for (d, s), n in gt.groupby(["expected", "expected_specialist"]).size().items()]
+    links += [(idx[s], idx[m], int(n), METHOD_COLORS.get(m, "#999") + "88")
+              for (s, m), n in gt.groupby(["expected_specialist", "annotation_method"]).size().items()]
+    src, dst, val, col = (list(c) for c in zip(*links))
     node_col = [TYPE_COLORS.get(n) or METHOD_COLORS.get(n) or "#555" for n in nodes]
     fig = go.Figure(go.Sankey(
         node=dict(label=[n.replace("_specialist", " ▸") for n in nodes], customdata=nodes, color=node_col,
