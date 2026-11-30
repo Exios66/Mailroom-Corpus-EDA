@@ -87,8 +87,10 @@ Type entropy = 2.09 bits.
 
 ### 8. Label quality, provenance & split coverage (figures 31–36)
 - `gt_presence` codes over every row × label field: populated 23,453
-  (34.8%), documented absence 2,020,
-  pending annotation 91, not applicable 41,758.
+  (33.4%), documented absence 2,020,
+  pending annotation 91, unlabeled 2,972
+  (applicable corporate entity fields the published map omits, issue #40), not applicable
+  41,758.
 - **Watchlist** (`tables/data_quality_watchlist.csv`, read-only): 109 near-empty
   documents (< 200 chars, issue #63) and 6 placeholder values
   (e.g. `N/A`) coded `populated` (issue #62). Owner decisions pending; no labels were changed.

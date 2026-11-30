@@ -237,7 +237,7 @@ def main() -> int:
     if failed:
         print(f"FAILED phases: {failed}")
         return 1
-    print(f"All {len(results)} phases completed successfully.")
+    print(f"All {sum(not k.startswith('_') for k in results)} phases completed successfully.")
     return 0
 
 

@@ -75,3 +75,21 @@ def test_summary_counts():
     s = q.summary(frames)
     assert s["near_empty_rows"] == 1 and s["sentinel_coded_populated"] == 1
     assert s["strata_without_test_rows"] == 2 and s["strata_total"] == 3
+
+
+def test_presence_frame_counts_omitted_corporate_entity_fields_as_unlabeled():
+    """v9.3 drops applicable-but-blank entity fields from gt_presence; they must not vanish."""
+    from mailroom_eda.gt_presence import CORPORATE_SUBCLASS_ENTITY_KEYS, UNLABELED, core_applicable_for_subclass
+
+    sub = "articles_of_incorporation"
+    gt = pd.DataFrame({"expected": ["corporate_record"], "expected_subclass": [sub],
+                       "gt_presence": [json.dumps({"record_type": "populated", "entity_name": "populated"})]})
+    p = q.presence_frame(gt)
+    expected = (set(core_applicable_for_subclass(sub)) | set(CORPORATE_SUBCLASS_ENTITY_KEYS[sub])) - {
+        "record_type", "entity_name"}
+    assert expected and set(p.loc[p.code == UNLABELED, "field"]) == expected
+    fill = q.applicable_fill(p)
+    assert fill.loc["record_type", "corporate_record"] == 1.0
+    assert all(fill.loc[f, "corporate_record"] == 0.0 for f in expected)
+    # Non-corporate rows are untouched.
+    assert q.unlabeled_applicable_keys("contract", "Supply", {}) == []

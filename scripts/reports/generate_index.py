@@ -215,7 +215,7 @@ def build_index_html(summary: dict) -> str:
     watch = load_csv("data_quality_watchlist.csv")
     qcards = [
         ("Applicable labels populated", f"{100 * codes.get('populated', 0) / applicable:.1f}%",
-         f"{_fnum(codes.get('pending_annotation', 0))} pending · "
+         f"{_fnum(codes.get('unlabeled', 0))} unlabeled (#40) · {_fnum(codes.get('pending_annotation', 0))} pending · "
          f"{_fnum(codes.get('schema_documented_absence', 0))} documented absences", "ok"),
         ("Near-empty documents", str(quality.get("near_empty_rows", "–")),
          "under 200 characters of text · issue #63", "warn"),

@@ -151,7 +151,9 @@ def main() -> int:
 ### 8. Label quality, provenance & split coverage (figures 31–36)
 - `gt_presence` codes over every row × label field: populated {_fnum(qcodes.get("populated", 0))}
   ({100*qcodes.get("populated", 0)/qtotal:.1f}%), documented absence {_fnum(qcodes.get("schema_documented_absence", 0))},
-  pending annotation {_fnum(qcodes.get("pending_annotation", 0))}, not applicable {_fnum(qcodes.get("not_applicable", 0))}.
+  pending annotation {_fnum(qcodes.get("pending_annotation", 0))}, unlabeled {_fnum(qcodes.get("unlabeled", 0))}
+  (applicable corporate entity fields the published map omits, issue #40), not applicable
+  {_fnum(qcodes.get("not_applicable", 0))}.
 - **Watchlist** (`tables/data_quality_watchlist.csv`, read-only): {quality.get("near_empty_rows", 0)} near-empty
   documents (< 200 chars, issue #63) and {quality.get("sentinel_coded_populated", 0)} placeholder values
   (e.g. `N/A`) coded `populated` (issue #62). Owner decisions pending; no labels were changed.
