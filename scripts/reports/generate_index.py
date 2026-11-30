@@ -188,9 +188,11 @@ def build_index_html(summary: dict) -> str:
     stats_html = "\n".join(f'<div class="stat"><div class="num">{n}</div><div class="label">{lbl}</div></div>'
                            for lbl, n in stats)
 
+    bar_label = "Share of documents per class: " + "; ".join(
+        f'{c["cls"].replace("_", " ")} {_fnum(c["count"])} ({c["pct"]:.1f}%)' for c in classes)
     bar = "\n".join(
         f'<div class="seg c-{c["cls"]}" style="flex:{c["count"]}" title="{c["cls"]}: {_fnum(c["count"])} '
-        f'({c["pct"]:.1f}%)"><span>{c["pct"]:.0f}%</span></div>' for c in classes)
+        f'({c["pct"]:.1f}%)" aria-hidden="true"><span>{c["pct"]:.0f}%</span></div>' for c in classes)
     legend = "\n".join(f'<span><i class="c-{c["cls"]}"></i>{c["cls"].replace("_", " ")} '
                        f'<b>{_fnum(c["count"])}</b></span>' for c in classes)
 
@@ -260,8 +262,8 @@ def build_index_html(summary: dict) -> str:
             f'<figcaption><b>{f[:2]}</b> {_e(title)}<span>{_e(desc)}</span></figcaption></figure>')
     gallery_html = "\n".join(gallery)
     used = {figure_meta(f[:-4])[0] for f in figs}
-    chips = '<button class="chip on" data-filter="all" type="button">All</button>' + "".join(
-        f'<button class="chip" data-filter="{g}" type="button">{_e(lbl)}</button>' for g, lbl in GROUPS if g in used)
+    chips = '<button class="chip on" data-filter="all" type="button" aria-pressed="true">All</button>' + "".join(
+        f'<button class="chip" data-filter="{g}" type="button" aria-pressed="false">{_e(lbl)}</button>' for g, lbl in GROUPS if g in used)
 
     # --- tables --------------------------------------------------------------
     tables = sorted(p.name for p in (REPORT_DIR / "tables").glob("*") if p.name != "README.md")
@@ -274,7 +276,7 @@ def build_index_html(summary: dict) -> str:
                    f"{len(classes)} classes and {strata} strata.")
     return TEMPLATE.format(
         tag=_e(tag), rev=_e(rev), data_rev=_e(data_rev), generated=_e(generated), description=_e(description),
-        stats=stats_html, bar=bar, legend=legend, findings=findings_html, qcards=qcards_html,
+        stats=stats_html, bar=bar, bar_label=_e(bar_label), legend=legend, findings=findings_html, qcards=qcards_html,
         watch_rows=watch_rows or '<tr><td colspan="5">None found.</td></tr>', n_sentinel=len(sentinel_rows),
         interactive=interactive_html, n_inter=len(inter), chips=chips, gallery=gallery_html, n_figs=len(figs),
         tables=table_html, n_tables=len(tables), site_url=SITE_URL, repo_url=REPO_URL, hf_url=HF_URL,
@@ -404,7 +406,7 @@ JS = r"""
   $('#load-all')?.addEventListener('click', () => $$('.icard:not(.hidden) .load').forEach(b => b.click()));
   // filters
   const filter = (chipsSel, itemsSel) => $$(chipsSel).forEach(c => c.addEventListener('click', () => {
-    $$(chipsSel).forEach(x => x.classList.toggle('on', x === c));
+    $$(chipsSel).forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-pressed', String(x === c)); });
     $$(itemsSel).forEach(it => it.classList.toggle('hidden', c.dataset.filter !== 'all' && it.dataset.group !== c.dataset.filter)); }));
   filter('#gchips .chip', '.gitem'); filter('#ichips .chip', '.icard');
   // lightbox
@@ -508,7 +510,7 @@ TEMPLATE = """<!DOCTYPE html>
 <section id="overview">
   <h2>Corpus composition</h2>
   <p class="lede">Every document belongs to one of five classes; each class splits into subclasses (strata).</p>
-  <div class="bar" role="img" aria-label="Share of documents per class">
+  <div class="bar" role="img" aria-label="{bar_label}">
 {bar}
   </div>
   <div class="legend">
