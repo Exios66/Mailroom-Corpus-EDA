@@ -14,13 +14,16 @@ permissions:
 jobs:
   dependabot:
     runs-on: ubuntu-latest
-    # Both must hold: the PR was opened by Dependabot (the actor alone can be spoofed by
-    # re-running a workflow) AND Dependabot triggered this run, so a maintainer's push to a
-    # Dependabot PR never auto-merges unreviewed commits.
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    # Gate on the PR author, not the actor (github.actor can be spoofed or stale on a re-run).
+    # The job runs on EVERY head update of a Dependabot PR, including a maintainer's push, so
+    # that auto-merge enabled by an earlier run is switched off once anyone else's commit lands.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
       - name: Dependabot metadata
         id: metadata
+        # Never let a metadata failure skip the disable step below (enable then stays off,
+        # because update-type is empty).
+        continue-on-error: true
         uses: dependabot/fetch-metadata@v3
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
@@ -41,6 +44,14 @@ jobs:
         env:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Auto-merge stays on across pushes by users with write access, so turn it off here.
+      - name: Disable auto-merge when any commit is not Dependabot's
+        if: steps.authors.outputs.only_dependabot != 'true'
+        run: gh pr merge --disable-auto "$PR_URL" || echo "auto-merge was not enabled"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Enable auto-merge (squash) for patch/minor
