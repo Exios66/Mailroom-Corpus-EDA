@@ -1,0 +1,6 @@
+expected,source_native,verified_join,human_annotated,llm_zero_shot,heuristic,synthetic
+contract,509,0,0,0,91,0
+merger_agreement,152,0,0,0,0,0
+corporate_record,0,0,0,0,450,0
+correspondence,0,162,96,637,105,0
+insurance_claim,0,0,0,0,0,1100

@@ -1,0 +1,515 @@
+{
+  "P0": {
+    "manifest": {
+      "name": "Lucius-Morningstar/mailroom-dataset",
+      "version": "v1 (canonically v9 of the mailroom corpus family)",
+      "parent": "Lucius-Morningstar/mailroom-corpus (frozen v8 baseline, 2,000 rows)",
+      "rows": "3302 (train 2979, test 323)",
+      "composition": "contract 600, corporate_record 450, correspondence 1000, insurance_claim 1100, merger_agreement 152",
+      "draws": "contract +91, corporate_record +411, correspondence +650, insurance_claim +150",
+      "configs": "ground_truth 3302; bundles 50; streams 62; fixtures 32",
+      "split_rule": "md5(filename) % 10 == 0 -> test (evaluation partition, NOT ML semantics)",
+      "built_utc": "2026-11-06T06:48:13Z",
+      "revision": "v9.3 corporate presence-layer revision (per-subclass gt_presence key-set for corporate_record, registry from llm_dojo_scoring.corporate_record_schema; label-only over v9.2.1 \u2014 row set / identity / content unchanged, populated values unchanged)",
+      "labels_version": "v9.3 corporate gt_presence presence-layer (corporate gt_presence per-subclass entity regime from llm_dojo_scoring.corporate_record_schema; label-only \u2014 row set / identity / content unchanged, populated values unchanged)",
+      "amendment": "2026-11-06 merger routing: the 152 merger_agreement rows (and their bundle, stream and fixture rows) route to merger_agreement_specialist, not contracts_specialist; no other value changed",
+      "sha256": " CHANGELOG.md  020d3b656e336e15f742ab6a2c1f544aa04883ea452ca5fb92b3c8dd6c2e730e README.md  7e5a15f813339ccdb348c5d2d6c2df6d5a7980addb22332f1a93b21e7921bdc6 bundles.jsonl  1bff151a21d6055147739b34211c8cfb8af23f436335597b02a36cd288680022 fixtures.jsonl  9f27c9f865f93346e7e841c6953aaded11f7e3e43dfae6fdd287533d65599d6b ground_truth_hardened.jsonl  ed0ae5cd471f28db4d55e438aded34dde2a198ad40e60b5e4c7cdb90624361cb parquet/bundles/dataset_info.json  55776690b8d54f63f7b21bf9d4b2e758c354f1b634ac5068e28ef4bf49c9ed3e parquet/bundles/test/test-00000-of-00001.parquet  c4126293ad3dab0cf7736214835df66c57fba18eddbbeb3c1b31d6cddb016d55 parquet/bundles/train/train-00000-of-00001.parquet  d3535128540cb6ad342b2b8cb3242bbb167ccc3123a88248bb435079b898a5a1 parquet/default/dataset_info.json  fcc4405a9a200c114b2d927d3be73c93b5e8f23d7388dc3a164125d751f32412 parquet/default/test/test-00000-of-00001.parquet  1f6a9877b2e9c884a3c3484dceb60ccf6e1a4f37d0de0d1c2da887241d62ade9 parquet/default/train/train-00000-of-00001.parquet  008165a2e66da9a8f0df9b800493746e68823458845104378e36991b55fb86f7 parquet/fixtures/dataset_info.json  958cca1feabcf919d207c6ead827f68119db5ef95e66a0606fac041778eb64b6 parquet/fixtures/test/test-00000-of-00001.parquet  a9d87057d6a0f37756d8a9462e7ff9af96754389be65841abbcf5658ce4be0c4 parquet/fixtures/train/train-00000-of-00001.parquet  c2d8a548be96d6a5bd7b0c9dc25372a38244dc8f58c1fa9b360b12fbdbff46e8 parquet/ground_truth/dataset_info.json  ccea2d91a769a97a1a69d0e2bfa843eb34bb29f13c1828637f201318ef5b573e parquet/ground_truth/test/test-00000-of-00001.parquet  769334cf81c2dc6dc9c64dc30f8676794adc48b2b8df19f013d19d337116f75a parquet/ground_truth/train/train-00000-of-00001.parquet  2b30be9e2f864f86a3c42c2d5fa6237bfd4e2210f82a0883bc3de6da9c9601d2 parquet/streams/dataset_info.json  e566bebd2230681e1db06c9c7bcfdf4eedad5dc6ca78f30d2206cc1a2aac3735 parquet/streams/test/test-00000-of-00001.parquet  7fa76366e91a864c9177ba83db9d14b53d0f60ced2338d75949ed966b4b398fa parquet/streams/train/train-00000-of-00001.parquet  4630583c4e2be6b9fdb3eca848b8fbf4920cffd9b1d86cc0ce965bb4747741b7 streams.jsonl  428acc84bdd520795973c8f4ba928131f00915d7dd6998111215845223cc9b7f"
+    },
+    "manifest_rows_total": 3302,
+    "on_disk_rows": 3302,
+    "manifest_rows_by_config": {
+      "default": {
+        "train": 2979,
+        "test": 323
+      },
+      "ground_truth": {
+        "train": 2979,
+        "test": 323
+      }
+    },
+    "manifest_type_counts": {
+      "insurance_claim": 1100,
+      "correspondence": 1000,
+      "contract": 600,
+      "corporate_record": 450,
+      "merger_agreement": 152
+    },
+    "manifest_matches_on_disk": true
+  },
+  "P1": {
+    "config_join": {
+      "blind_rows": 3302,
+      "gt_rows": 3302,
+      "blind_unique_filenames": true,
+      "gt_unique_filenames": true,
+      "filename_sets_equal": true,
+      "blind_split_counts": {
+        "train": 2979,
+        "test": 323
+      },
+      "gt_split_counts": {
+        "train": 2979,
+        "test": 323
+      },
+      "split_agreement": true
+    },
+    "split_rule": {
+      "default": {
+        "rule": "md5(filename utf-8) % 10 == 0 -> test",
+        "mismatches": 0,
+        "mismatch_examples": []
+      },
+      "ground_truth": {
+        "rule": "md5(filename utf-8) % 10 == 0 -> test",
+        "mismatches": 0,
+        "mismatch_examples": []
+      },
+      "claims_source_rule": {
+        "rule": "md5(record_id) % 10 (source placement)",
+        "checked": 600,
+        "rows_moved_by_family_rule": 96,
+        "manifest_claim": "96/600 rows differ from source placement"
+      }
+    },
+    "jsonl_parity": {
+      "jsonl_rows": 3302,
+      "jsonl_columns": [
+        "annotation_confidence",
+        "annotation_method",
+        "annotation_model",
+        "annotation_prompt_version",
+        "annotation_reviewer",
+        "annotation_source",
+        "annotation_timestamp",
+        "content_sha256",
+        "doc_text",
+        "document_id",
+        "expected",
+        "expected_post_retry_state",
+        "expected_specialist",
+        "expected_stage",
+        "expected_subclass",
+        "filename",
+        "group_id",
+        "group_role",
+        "gt_fields",
+        "matter_construction",
+        "matter_id",
+        "metadata",
+        "normalized_text_sha256",
+        "prompt",
+        "related_document_ids",
+        "relationships",
+        "retry_expected",
+        "review_expected",
+        "review_reason",
+        "source_corpus",
+        "source_document_id",
+        "source_filename",
+        "source_revision",
+        "split",
+        "thread_evidence",
+        "thread_position",
+        "thread_size"
+      ],
+      "jsonl_rows_in_blind": 3302,
+      "jsonl_rows_not_in_blind": 0,
+      "doc_text_byte_equal_rate": 1.0,
+      "metadata_equal_after_null_normalization": 1.0,
+      "metadata_field_diff_counts": {},
+      "expected_label_equal_rate": 1.0
+    },
+    "schema": {
+      "blind_columns": [
+        "filename",
+        "doc_text",
+        "prompt",
+        "metadata",
+        "split"
+      ],
+      "gt_columns": [
+        "filename",
+        "prompt",
+        "expected",
+        "expected_subclass",
+        "split",
+        "gt_fields",
+        "document_id",
+        "source_corpus",
+        "source_document_id",
+        "source_filename",
+        "source_revision",
+        "content_sha256",
+        "normalized_text_sha256",
+        "expected_specialist",
+        "expected_stage",
+        "review_expected",
+        "review_reason",
+        "retry_expected",
+        "expected_post_retry_state",
+        "annotation_source",
+        "annotation_method",
+        "annotation_model",
+        "annotation_prompt_version",
+        "annotation_confidence",
+        "annotation_reviewer",
+        "annotation_timestamp",
+        "matter_id",
+        "matter_construction",
+        "group_id",
+        "group_role",
+        "thread_position",
+        "thread_size",
+        "thread_evidence",
+        "relationships",
+        "related_document_ids",
+        "adjuster",
+        "claim_number",
+        "claim_type",
+        "claimed_amount",
+        "clause_count",
+        "content_topic",
+        "context_window_band",
+        "coverage_determination",
+        "cuad_clause_labels",
+        "damages_description",
+        "date_filed",
+        "date_of_loss",
+        "denial_reasons",
+        "gt_presence",
+        "insured_party",
+        "insurer",
+        "intent",
+        "intent_confidence",
+        "intent_source",
+        "intent_status",
+        "keywords",
+        "label_evidence",
+        "maud_clause_labels",
+        "maud_label_count",
+        "policy_number",
+        "sentiment_evidence",
+        "sentiment_label",
+        "sentiment_score",
+        "subject_matter",
+        "supporting_documents",
+        "token_estimate",
+        "topic_evidence",
+        "record_type",
+        "entity_name"
+      ],
+      "gt_nonuniform_null_columns": {
+        "entity_name": 2890,
+        "record_type": 2852,
+        "adjuster": 1152,
+        "claim_type": 1152,
+        "claim_number": 1152,
+        "claimed_amount": 1152,
+        "coverage_determination": 1152,
+        "insured_party": 1152,
+        "date_of_loss": 1152,
+        "damages_description": 1152,
+        "date_filed": 1152,
+        "policy_number": 1152,
+        "insurer": 1152,
+        "content_topic": 652,
+        "sentiment_evidence": 652,
+        "topic_evidence": 652,
+        "sentiment_label": 652,
+        "sentiment_score": 652,
+        "label_evidence": 561
+      },
+      "prompt_all_empty": true,
+      "doc_text_nulls": 0,
+      "metadata_key_union_n": 53,
+      "metadata_all_string_like": true
+    },
+    "cuad_offsets": {
+      "rows_with_labels": 509,
+      "total_spans": 13753,
+      "exact_offset_matches": 13753,
+      "match_rate": 1.0,
+      "spans_per_contract_mean": 27.019646365422396,
+      "fail_examples": []
+    },
+    "maud_labels": {
+      "rows_with_labels": 152,
+      "distinct_tasks": 22,
+      "labels_per_row_mean": 16.375,
+      "labels_per_row_min_max": [
+        11,
+        20
+      ],
+      "task_frequency_top10": {
+        "Accuracy of Target R&W Closing Condition": 152,
+        "MAE Definition": 152,
+        "Tail Period & Acquisition Proposal Details": 152,
+        "Ordinary course covenant": 151,
+        "Fiduciary exception to COR covenant": 149,
+        "Negative interim operating covenant": 145,
+        "Agreement provides for matching rights in connection with COR": 139,
+        "Superior Offer Definition": 139,
+        "Knowledge Definition": 139,
+        "No-Shop": 134
+      },
+      "metadata_count_semantics": "gt_fields.maud_label_count == sum(metadata.maud_categories) == upstream annotation count; >= per-task GT column size",
+      "metadata_count_consistency_ok": 152,
+      "metadata_count_checked": 152
+    },
+    "metadata_label_consistency": {
+      "available": false
+    }
+  },
+  "P2": {
+    "imbalance": {
+      "type_counts": {
+        "insurance_claim": 1100,
+        "correspondence": 1000,
+        "contract": 600,
+        "corporate_record": 450,
+        "merger_agreement": 152
+      },
+      "type_entropy_bits": 2.093552446614066,
+      "max_min_imbalance_ratio_type": 7.2368421052631575,
+      "n_strata": 55,
+      "max_min_imbalance_ratio_strata": 557.0,
+      "min_stratum": {
+        "stratum": [
+          "merger_agreement",
+          "mixed_cash_stock_election"
+        ],
+        "count": 1
+      },
+      "split_homogeneity_chi2": 2.8787321863190294,
+      "split_homogeneity_p": 0.578320025906961,
+      "split_homogeneity_dof": 4,
+      "subclass_counts": {
+        "contract|Supply": 47,
+        "contract|License_Agreements": 43,
+        "contract|Consulting Agreements": 38,
+        "contract|IP": 35,
+        "contract|Service": 34,
+        "contract|Maintenance": 34,
+        "contract|Distributor": 32,
+        "contract|Strategic Alliance": 32,
+        "contract|Sponsorship": 31,
+        "contract|Development": 28,
+        "contract|Collaboration": 26,
+        "contract|Endorsement": 24,
+        "contract|Co_Branding": 22,
+        "contract|Hosting": 20,
+        "contract|Outsourcing": 18,
+        "contract|Manufacturing": 17,
+        "contract|Marketing": 17,
+        "contract|Franchise": 15,
+        "contract|Joint Venture _ Filing": 14,
+        "contract|Agency Agreements": 13,
+        "contract|Transportation": 13,
+        "contract|Reseller": 12,
+        "contract|Promotion": 12,
+        "contract|Affiliate_Agreements": 11,
+        "contract|Joint Venture": 9,
+        "contract|Non_Compete_Non_Solicit": 3,
+        "corporate_record|charter_amendment": 80,
+        "corporate_record|officer_certificate": 61,
+        "corporate_record|indenture": 57,
+        "corporate_record|articles_of_incorporation": 54,
+        "corporate_record|subsidiary_list": 53,
+        "corporate_record|rights_instrument": 49,
+        "corporate_record|bylaws": 36,
+        "corporate_record|board_resolution": 32,
+        "corporate_record|powers_of_attorney": 26,
+        "corporate_record|other": 2,
+        "correspondence|email": 557,
+        "correspondence|memo": 83,
+        "correspondence|notice": 81,
+        "correspondence|letter": 79,
+        "correspondence|press_release": 78,
+        "correspondence|demand": 66,
+        "correspondence|meeting_request": 53,
+        "correspondence|attorney_demand": 3,
+        "insurance_claim|auto": 300,
+        "insurance_claim|property": 200,
+        "insurance_claim|carrier": 150,
+        "insurance_claim|inpatient": 150,
+        "insurance_claim|outpatient": 150,
+        "insurance_claim|pde": 150,
+        "merger_agreement|all_cash": 57,
+        "merger_agreement|other": 57,
+        "merger_agreement|all_stock": 24,
+        "merger_agreement|mixed_cash_stock": 13,
+        "merger_agreement|mixed_cash_stock_election": 1
+      }
+    },
+    "provenance": [
+      {
+        "doc_type": "contract",
+        "rows": 600,
+        "source_values": "cuad_v1",
+        "source_dataset_values": "mailroom-cuad-contracts-full; sec_edgar",
+        "n_unique_cik": 75,
+        "n_unique_custodian": 0,
+        "n_unique_sender": 0,
+        "pdf_path_filled": 509
+      },
+      {
+        "doc_type": "merger_agreement",
+        "rows": 152,
+        "source_values": "maud_v1",
+        "source_dataset_values": "data/maud/contracts.jsonl",
+        "n_unique_cik": 0,
+        "n_unique_custodian": 0,
+        "n_unique_sender": 0,
+        "pdf_path_filled": 0
+      },
+      {
+        "doc_type": "corporate_record",
+        "rows": 450,
+        "source_values": "edgar_s1",
+        "source_dataset_values": "data/s1_corporate_records/corporate-records.jsonl; sec_edgar",
+        "n_unique_cik": 333,
+        "n_unique_custodian": 0,
+        "n_unique_sender": 0,
+        "pdf_path_filled": 0
+      },
+      {
+        "doc_type": "correspondence",
+        "rows": 1000,
+        "source_values": "cmu_enron_maildir",
+        "source_dataset_values": "Lucius-Morningstar/enron-correspondence-dedup",
+        "n_unique_cik": 0,
+        "n_unique_custodian": 135,
+        "n_unique_sender": 647,
+        "pdf_path_filled": 0
+      },
+      {
+        "doc_type": "insurance_claim",
+        "rows": 1100,
+        "source_values": "",
+        "source_dataset_values": "bdr-ai-org/insurance-motor-claims-decision-v1; cms-de-synpuf-2008-2010-sample1; feihuangfh/INSURBIAS",
+        "n_unique_cik": 0,
+        "n_unique_custodian": 0,
+        "n_unique_sender": 0,
+        "pdf_path_filled": 0
+      }
+    ],
+    "date_span": {
+      "date": {
+        "filled": 1000,
+        "min": 1997.0,
+        "max": 2002.0
+      },
+      "filing_date": {
+        "filled": 541,
+        "min": 2001.0,
+        "max": 2026.0
+      },
+      "year": {
+        "filled": 947,
+        "min": 2008.0,
+        "max": 2026.0
+      }
+    }
+  },
+  "P3": {
+    "figures": 36,
+    "tables": {
+      "text_stats": "reports/tables/text_length_stats_by_type.csv",
+      "budget": "reports/tables/token_budget_coverage.csv",
+      "cuad": "reports/tables/cuad_clause_stats.csv",
+      "maud": "reports/tables/maud_task_stats.csv",
+      "claims": "reports/tables/claim_amount_stats.csv",
+      "corr": "reports/tables/correspondence_topic_intent.csv",
+      "gt_presence_by_field.csv": 144,
+      "annotation_provenance.csv": 5,
+      "context_window_bands.csv": 5,
+      "split_coverage_by_stratum.csv": 55,
+      "data_quality_watchlist.csv": 115
+    },
+    "quality": {
+      "near_empty_rows": 109,
+      "sentinel_coded_populated": 6,
+      "strata_without_test_rows": 10,
+      "strata_total": 55,
+      "presence_codes": {
+        "not_applicable": 41758,
+        "pending_annotation": 91,
+        "populated": 23453,
+        "schema_documented_absence": 2020,
+        "unlabeled": 2972
+      }
+    }
+  },
+  "P4": {
+    "figures": {
+      "04_text_length_violin": "reports/figures_interactive/04_text_length_violin.html",
+      "05_token_budget_coverage": "reports/figures_interactive/05_token_budget_coverage.html",
+      "06_text_length_ecdf": "reports/figures_interactive/06_text_length_ecdf.html",
+      "08_cuad_presence": "reports/figures_interactive/08_cuad_clause_presence.html",
+      "09_cuad_span_counts": "reports/figures_interactive/09_cuad_span_counts.html",
+      "10_cuad_top_clauses": "reports/figures_interactive/10_cuad_top_clauses.html",
+      "11_cuad_cooccurrence": "reports/figures_interactive/11_cuad_cooccurrence.html",
+      "13_maud_frequency": "reports/figures_interactive/13_maud_task_frequency.html",
+      "14_maud_answers": "reports/figures_interactive/14_maud_answer_distribution.html",
+      "16_claim_amount": "reports/figures_interactive/16_claim_amount.html",
+      "17_coverage": "reports/figures_interactive/17_coverage_determination.html",
+      "18_claim_dates": "reports/figures_interactive/18_claim_dates.html",
+      "20_corr_topic_intent": "reports/figures_interactive/20_corr_topic_intent.html",
+      "23_treemap": "reports/figures_interactive/23_imbalance_treemap.html",
+      "24_strata_ratio": "reports/figures_interactive/24_strata_ratio.html",
+      "26_filing_timeline": "reports/figures_interactive/26_filing_timeline.html",
+      "27_source_proportions": "reports/figures_interactive/27_source_proportions.html",
+      "30_metadata_heatmap": "reports/figures_interactive/30_metadata_heatmap.html",
+      "31_gt_presence": "reports/figures_interactive/31_gt_presence.html",
+      "32_annotation_provenance": "reports/figures_interactive/32_annotation_provenance.html",
+      "33_routing_sankey": "reports/figures_interactive/33_routing_sankey.html",
+      "34_context_window_bands": "reports/figures_interactive/34_context_window_bands.html",
+      "36_split_coverage": "reports/figures_interactive/36_split_coverage.html"
+    }
+  },
+  "P5": {
+    "staged": {
+      "default/train": 2979,
+      "ground_truth/train": 2979,
+      "default/test": 323,
+      "ground_truth/test": 323
+    }
+  },
+  "P6": {
+    "coverage": {
+      "correspondence_rows": 1000,
+      "intent_covered": 1000,
+      "coverage_pct": 100.0,
+      "unknown_intents": [],
+      "null_intent_rows": 0,
+      "flagged_review": 25,
+      "sources": {
+        "llm_zero_shot": 637,
+        "aeslc_join": 162,
+        "heuristic": 105,
+        "manual": 96
+      }
+    },
+    "test_split": {
+      "test_rows": 85,
+      "test_intents": [
+        "analysis",
+        "meeting_invite",
+        "notice",
+        "other",
+        "payment_demand",
+        "press_communication",
+        "request",
+        "update"
+      ],
+      "missing_from_test": []
+    }
+  },
+  "_meta": {
+    "generated_utc": "2026-11-30",
+    "repo_id": "Lucius-Morningstar/mailroom-dataset",
+    "repo_tag": "v9.3",
+    "repo_revision": "ccd040f6a1b6b414bdefd161cdc622b68f6dacf8",
+    "repo_data_revision": "7fd99b406ab1b627f43602dd6a3af5fb5b7a3ac5"
+  }
+}

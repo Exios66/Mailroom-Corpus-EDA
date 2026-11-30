@@ -1,0 +1,56 @@
+doc_type,subclass,n,test,train,test_share,no_test_rows
+contract,Supply,47,5,42,0.1064,False
+contract,License_Agreements,43,2,41,0.0465,False
+contract,Consulting Agreements,38,1,37,0.0263,False
+contract,IP,35,4,31,0.1143,False
+contract,Maintenance,34,4,30,0.1176,False
+contract,Service,34,8,26,0.2353,False
+contract,Distributor,32,5,27,0.1562,False
+contract,Strategic Alliance,32,4,28,0.125,False
+contract,Sponsorship,31,3,28,0.0968,False
+contract,Development,28,4,24,0.1429,False
+contract,Collaboration,26,2,24,0.0769,False
+contract,Endorsement,24,0,24,0.0,True
+contract,Co_Branding,22,5,17,0.2273,False
+contract,Hosting,20,2,18,0.1,False
+contract,Outsourcing,18,0,18,0.0,True
+contract,Manufacturing,17,2,15,0.1176,False
+contract,Marketing,17,2,15,0.1176,False
+contract,Franchise,15,1,14,0.0667,False
+contract,Joint Venture _ Filing,14,0,14,0.0,True
+contract,Agency Agreements,13,0,13,0.0,True
+contract,Transportation,13,2,11,0.1538,False
+contract,Promotion,12,0,12,0.0,True
+contract,Reseller,12,0,12,0.0,True
+contract,Affiliate_Agreements,11,2,9,0.1818,False
+contract,Joint Venture,9,2,7,0.2222,False
+contract,Non_Compete_Non_Solicit,3,0,3,0.0,True
+corporate_record,charter_amendment,80,9,71,0.1125,False
+corporate_record,officer_certificate,61,7,54,0.1148,False
+corporate_record,indenture,57,4,53,0.0702,False
+corporate_record,articles_of_incorporation,54,5,49,0.0926,False
+corporate_record,subsidiary_list,53,10,43,0.1887,False
+corporate_record,rights_instrument,49,3,46,0.0612,False
+corporate_record,bylaws,36,1,35,0.0278,False
+corporate_record,board_resolution,32,5,27,0.1562,False
+corporate_record,powers_of_attorney,26,3,23,0.1154,False
+corporate_record,other,2,0,2,0.0,True
+correspondence,email,557,39,518,0.07,False
+correspondence,memo,83,9,74,0.1084,False
+correspondence,notice,81,4,77,0.0494,False
+correspondence,letter,79,14,65,0.1772,False
+correspondence,press_release,78,8,70,0.1026,False
+correspondence,demand,66,6,60,0.0909,False
+correspondence,meeting_request,53,5,48,0.0943,False
+correspondence,attorney_demand,3,0,3,0.0,True
+insurance_claim,auto,300,34,266,0.1133,False
+insurance_claim,property,200,16,184,0.08,False
+insurance_claim,carrier,150,20,130,0.1333,False
+insurance_claim,inpatient,150,15,135,0.1,False
+insurance_claim,outpatient,150,15,135,0.1,False
+insurance_claim,pde,150,14,136,0.0933,False
+merger_agreement,all_cash,57,6,51,0.1053,False
+merger_agreement,other,57,8,49,0.1404,False
+merger_agreement,all_stock,24,2,22,0.0833,False
+merger_agreement,mixed_cash_stock,13,1,12,0.0769,False
+merger_agreement,mixed_cash_stock_election,1,0,1,0.0,True
