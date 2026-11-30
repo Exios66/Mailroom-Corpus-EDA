@@ -18,9 +18,9 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
   read instead of hard-coding "v9 / 2026-09-13". The live site (`generate_index.py`) is rebuilt: release pin
   chips, a data-quality section, topic filters and captions for every figure, on-demand loading of the
   4 MB-per-file legacy Plotly embeds, a sortable/filterable table viewer, keyboard lightbox, light/dark
-  themes, and a `--check` freshness mode. New `.github/workflows/pages.yml` deploys `reports/` to `gh-pages`
-  (previously a one-off manual push that had drifted); `ci.yml` now runs the test suite and site checks
-  (`check_site_links.py`) instead of `echo ok`. Fixed: `test_save_logs_model_attribution_and_manual_verification`
+  themes, and a `--check` freshness mode. New `scripts/reports/deploy_site.py` publishes `reports/` to `gh-pages`
+  after running the site checks (`generate_index.py --check`, `check_site_links.py`); the branch was a
+  one-off manual push that had drifted. No GitHub Actions workflow is used for CI or deploys. Fixed: `test_save_logs_model_attribution_and_manual_verification`
   (stale after b142a2e), the AGENTS.md install step missing `openpyxl`, README/SVG pins still on v9.2.
 
 - Gold smoke fixtures: `tests/fixtures/live_smoke/<doc_type>/` holds one real labeling run per document type

@@ -85,7 +85,7 @@ uv member (no build).
     `docs/reports/audits/docclass_coverage_matrix.*`), `expansion_priorities.py`
     (→ `docs/reports/audits/docclass_expansion_priorities.*`)
   - `reports/` — `generate_index.py` (the live site, `--check` for freshness),
-    `generate_summary_md.py`, `check_site_links.py` (data-driven report generators;
+    `generate_summary_md.py`, `check_site_links.py`, `deploy_site.py` (data-driven report generators;
     both read the release pin from `SUMMARY_REPORT.json` `_meta`, never hard-code it)
   - `backfill/backfill_intent.py` — correspondence intent hydration (issue #5)
   - `archive/v8/` — frozen `mailroom-corpus` tooling (build_v8,
@@ -95,8 +95,10 @@ uv member (no build).
 - `run_all.py` — 7-phase pipeline (P0 download → P6 intent coverage audit)
 - `reports/` — generated artifacts (figures/, figures_interactive/, tables/, SUMMARY_REPORT.md,
   index.html). `reports/` IS the live site https://exios66.github.io/Mailroom-Corpus-EDA/:
-  `.github/workflows/pages.yml` publishes the committed bytes to `gh-pages` on every push to
-  main touching `reports/**` (it never re-runs the pipeline). After a full run, regenerate the
+  it is served from `gh-pages`, published by hand with `scripts/reports/deploy_site.py --push`
+  from a clean main checkout (it publishes the committed bytes and never re-runs the pipeline).
+  This repository does not use GitHub Actions for CI: run the tests and the site checks
+  (`generate_index.py --check`, `check_site_links.py`) locally. After a full run, regenerate the
   summary and site: `scripts/reports/generate_summary_md.py`, then `generate_index.py`.
   - ALL of `reports/` is tracked in full per human directive (HUB-008) — never
     prune it and never commit regenerated variants of `figures_interactive/`:
