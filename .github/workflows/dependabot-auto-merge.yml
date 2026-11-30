@@ -28,15 +28,16 @@ jobs:
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
 
-      # fetch-metadata classifies only the first commit, so check every commit's author
-      # (and committer): one commit from anyone else keeps the PR out of auto-merge.
+      # fetch-metadata classifies only the first commit, so check every commit: the author must
+      # be dependabot[bot]; the committer may be dependabot[bot] or web-flow (GitHub's web/API
+      # committer), never anyone else. One other commit keeps the PR out of auto-merge.
       - name: Every commit is from Dependabot
         id: authors
         run: |
           others="$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100" --paginate \
-            --jq '.[] | [.author.login, .committer.login] | .[] | select(. != "dependabot[bot]" and . != "web-flow")')"
+            --jq '.[] | select(.author.login != "dependabot[bot]" or (.committer.login != "dependabot[bot]" and .committer.login != "web-flow")) | "\(.sha[0:7]) author=\(.author.login) committer=\(.committer.login)"')"
           if [ -n "$others" ]; then
-            echo "Not auto-merging: commits from $(echo "$others" | sort -u | paste -sd, -)"
+            echo "Not auto-merging, non-Dependabot commits: $(echo "$others" | paste -sd, -)"
             echo "only_dependabot=false" >> "$GITHUB_OUTPUT"
           else
             echo "only_dependabot=true" >> "$GITHUB_OUTPUT"
