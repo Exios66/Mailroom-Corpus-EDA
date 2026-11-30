@@ -1,14 +1,14 @@
-# Mailroom Dataset (v9) — EDA Summary Report
+# Mailroom Dataset (v9.3) — EDA Summary Report
 
-Generated: 2026-09-13 · Pipeline: `run_all.py` (P0–P6) · Data: `Lucius-Morningstar/mailroom-dataset` v1 (canonically **v9** of the corpus family, pinned `a7067844`)
+Generated: 2026-11-30 · Pipeline: `run_all.py` (P0–P6) · Data: `Lucius-Morningstar/mailroom-dataset` v1, tag **v9.3** (card `ccd040f6`, data `7fd99b40`)
 
-> v9 lineage (tracking epic #18): standalone successor of the frozen v8
+> Lineage: standalone successor of the frozen v8
 > `Lucius-Morningstar/mailroom-corpus` baseline (2,000 rows, `eafe1ab4` —
 > never destroyed). v9 expansion: correspondence +650, corporate records +411,
 > contract +91 (SEC EDGAR EX-10), insurance +150 (INSURBIAS + §36 workflow
-> docs), plus the v8 synthetic LOB expansion (property/auto) and the §84
-> hardened evaluation-contract columns (identity, provenance, matter) on the
-> `ground_truth` config.
+> docs). v9.1–v9.3 are label/provenance revisions over the same 3,302 rows
+> (gt_presence, six annotation regimes, corporate presence layer, per-class
+> specialist routing) — see the Hub `CHANGELOG.md`.
 
 ## Executive Summary
 
@@ -19,8 +19,6 @@ filename-set agreement), the split rule (md5(filename) % 10 → test) is
 byte-exact with zero mismatches, and all annotation offsets validate (CUAD
 13,753/13,753 span matches = 100%).
 
-| Document Class | Count | Percentage | Dataset Sources |
-| --- | ---: | ---: | --- |
 | insurance_claim | 1,100 | 33.3% | bdr-ai-org/insurance-motor-claims-decision-v1; cms-de-synpuf-2008-2010-sample1; feihuangfh/INSURBIAS |
 | contract | 600 | 18.2% | cuad_v1 |
 | correspondence | 1,000 | 30.3% | cmu_enron_maildir |
@@ -35,7 +33,6 @@ Type entropy = 2.09 bits.
 ## Key Findings
 
 ### 1. Text & token geometry
-
 - `merger_agreement` documents are by far the longest (mean ~89,048.5 chars
   ≈ 22,262.1 tokens; max 252,135 chars ≈ 63,033.8
   tokens) — **exceed common 32k/65k contexts**.
@@ -43,7 +40,6 @@ Type entropy = 2.09 bits.
 - Token budget coverage: 76.6% ≤4k 89.6% ≤16k 93.2% ≤32k 99.8% ≤128k.
 
 ### 2. CUAD annotations (509 contracts, 41 clause types)
-
 - 13,753 spans with **100.0% exact offset match** against doc_text.
 - Most-annotated: `Document Name` (509 docs, mean 1.0 spans), `Parties` (508 docs, mean 5.0 spans), `Agreement Date` (469 docs, mean 1.0 spans), `Governing Law` (436 docs, mean 1.1 spans).
 - 91 v9 EX-10 contracts carry no CUAD clause annotations (source-native EDGAR
@@ -51,7 +47,6 @@ Type entropy = 2.09 bits.
   over the 509 CUAD-v1 contracts.
 
 ### 3. MAUD annotations (152 merger agreements, 22 tasks)
-
 - `Accuracy of Target R&W Closing Condition` on 152 agreements (100.0%)
 - `MAE Definition` on 152 agreements (100.0%)
 - `Tail Period & Acquisition Proposal Details` on 152 agreements (100.0%)
@@ -60,15 +55,13 @@ Type entropy = 2.09 bits.
   rows match `maud_label_count == sum(maud_categories) == upstream count`.
 
 ### 4. Insurance claims (1,100 rows)
-
 - Claimed amount present on 1,062 rows (median $1,250); coverage
   determination & denial reasons fully populated → ready for
   coverage-classification supervision.
-- 13/13 fields 100% filled across all 6 LOB subtypes
+- 10/13 fields 100% filled across all 6 LOB subtypes
   (carrier/inpatient/outpatient/pde/property/auto).
 
 ### 5. Correspondence (1,000 rows)
-
 - **Intent is 100% hydrated** (1,000/1,000
   rows): `intent_source` records the hydration path (disjoint, sums to 1,000):
   162 aeslc_join + 105 heuristic + 637 llm_zero_shot + 96 manual. v9 adds the `heuristic` provenance for the §20/§43
@@ -77,15 +70,13 @@ Type entropy = 2.09 bits.
 - Every canonical intent class appears in the 10% test split: `analysis`, `meeting_invite`, `notice`, `other`, `payment_demand`, `press_communication`, `request`, `update`.
 
 ### 6. Split integrity
-
 - 90/10 train/test: 2,979/323. Per-stratum test shares deviate
   from 10% (0%–max); 10 strata have zero test rows and
-  5 minority strata (<10 rows, 19 rows total) — flagged in
+  5 minority strata (<10 rows, 18 rows total) — flagged in
   `24_strata_imbalance_ratio.png` / `25_minority_strata.png`.
 
 ### 7. §84 hardened evaluation contract (ground_truth config)
-
-- Ground truth carries 65 columns after `gt_fields` expansion:
+- Ground truth carries 69 columns after `gt_fields` expansion:
   identity (`document_id`, `content_sha256`, `normalized_text_sha256`),
   provenance (`source_corpus`, `source_document_id`, `source_filename`,
   `source_revision`, `annotation_*`), and the evaluation contract
@@ -94,12 +85,21 @@ Type entropy = 2.09 bits.
   matter/group tier (`matter_id`, `matter_construction`, `group_id`,
   `group_role`, `thread_*`, `relationships`, `related_document_ids`).
 
+### 8. Label quality, provenance & split coverage (figures 31–36)
+- `gt_presence` codes over every row × label field: populated 23,453
+  (34.8%), documented absence 2,020,
+  pending annotation 91, not applicable 41,758.
+- **Watchlist** (`tables/data_quality_watchlist.csv`, read-only): 109 near-empty
+  documents (< 200 chars, issue #63) and 6 placeholder values
+  (e.g. `N/A`) coded `populated` (issue #62). Owner decisions pending; no labels were changed.
+- 10 of 55 strata have no test rows
+  (`36_split_coverage.png`, `tables/split_coverage_by_stratum.csv`).
+
 ## Artifacts
 
-### Static figures — `reports/figures/` (30 PNGs)
-
+### Static figures — `reports/figures/` (36 PNGs)
 | # | figure | insight |
-| --- | --- | --- |
+|---|---|---|
 | 01–03 | type/subclass/strata/metadata heatmap | composition & coverage |
 | 04–07 | text length violin, token budgets, ECDF, subclass lengths | context-window fit |
 | 08–12 | CUAD presence/span/co-occurrence | annotation density & structure |
@@ -109,22 +109,25 @@ Type entropy = 2.09 bits.
 | 23–25 | treemap, strata ratios, minority strata | imbalance risk map |
 | 26–28 | temporal, source proportions, date spans | provenance & time |
 | 29–30 | metadata correlation/cardinality | field structure |
+| 31–34 | gt_presence, annotation regimes, routing, context bands | label trust & provenance |
+| 35–36 | data-quality watchlist, split coverage | owner follow-ups |
 
 > Static figure counts are nominal; regenerate with `run_all.py --phases P3`.
 
-### Interactive figures — `reports/figures_interactive/` (18 HTML)
-
+### Interactive figures — `reports/figures_interactive/` (23 HTML)
 Plotly versions with hover/zoom: lengths, budgets, CUAD, MAUD, claims,
-treemap, strata, timeline, sources, metadata.
+treemap, strata, timeline, sources, metadata, plus gt_presence, annotation
+regimes, a class → specialist → regime Sankey, context bands and split coverage.
 
-### Tables — `reports/tables/` (17 files)
-
+### Tables — `reports/tables/` (22 files)
 `integrity_report.json`, `strata_counts.csv`, `metadata_coverage_by_type.csv`,
 `provenance_by_type.csv`, `imbalance_metrics.json`, `text_length_stats_by_type.csv`,
 `token_budget_coverage.csv`, `cuad_clause_stats.csv`, `cuad_cooccurrence_matrix.csv`,
 `maud_task_stats.csv`, `claim_amount_stats.csv`, `claim_field_coverage.csv`,
 `correspondence_topic_intent.csv`, `strata_imbalance_detailed.csv`,
-`minority_strata_report.csv`, `temporal_summary.csv`, `provenance_detailed.csv`.
+`minority_strata_report.csv`, `temporal_summary.csv`, `provenance_detailed.csv`,
+`gt_presence_by_field.csv`, `annotation_provenance.csv`, `context_window_bands.csv`,
+`split_coverage_by_stratum.csv`, `data_quality_watchlist.csv`.
 
 ## HF Interface (centralized)
 

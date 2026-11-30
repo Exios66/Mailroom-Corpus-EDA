@@ -1012,10 +1012,15 @@ def run(save: bool = True) -> dict:
     fig_metadata_cardinality(meta)
 
     tables = save_eda_tables(blind, gt, meta) if save else {}
+
+    # Label quality, provenance & split coverage (31-36)
+    from . import visualizations_quality
+    quality = visualizations_quality.run_static(blind, gt)
+    tables.update(quality["tables"])
     # Count what was actually written (figures may legitimately be skipped
     # when a class/corpus subset is empty — never hard-wire the count).
-    n_figs = len(list(FIG_DIR.glob("*.png"))) if save else 30
-    return {"figures": n_figs, "tables": tables}
+    n_figs = len(list(FIG_DIR.glob("*.png"))) if save else 36
+    return {"figures": n_figs, "tables": tables, "quality": quality["quality"]}
 
 
 if __name__ == "__main__":

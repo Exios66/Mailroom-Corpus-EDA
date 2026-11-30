@@ -137,17 +137,39 @@ def main() -> int:
     schema = p1["schema"]
     gt_ncols = len(schema["gt_columns"])
 
-    md = f"""# Mailroom Dataset (v9) — EDA Summary Report
+    meta = summary.get("_meta", {})
+    tag = meta.get("repo_tag", "unpinned")
+    rev = (meta.get("repo_revision") or "")[:8]
+    data_rev = (meta.get("repo_data_revision") or "")[:8]
+    generated = meta.get("generated_utc", "unknown")
+    quality = summary.get("P3", {}).get("quality") or {}
+    qcodes = quality.get("presence_codes", {})
+    qtotal = sum(qcodes.values()) or 1
+    quality_md = ""
+    if quality:
+        quality_md = f"""
+### 8. Label quality, provenance & split coverage (figures 31–36)
+- `gt_presence` codes over every row × label field: populated {_fnum(qcodes.get("populated", 0))}
+  ({100*qcodes.get("populated", 0)/qtotal:.1f}%), documented absence {_fnum(qcodes.get("schema_documented_absence", 0))},
+  pending annotation {_fnum(qcodes.get("pending_annotation", 0))}, not applicable {_fnum(qcodes.get("not_applicable", 0))}.
+- **Watchlist** (`tables/data_quality_watchlist.csv`, read-only): {quality.get("near_empty_rows", 0)} near-empty
+  documents (< 200 chars, issue #63) and {quality.get("sentinel_coded_populated", 0)} placeholder values
+  (e.g. `N/A`) coded `populated` (issue #62). Owner decisions pending; no labels were changed.
+- {quality.get("strata_without_test_rows", 0)} of {quality.get("strata_total", 0)} strata have no test rows
+  (`36_split_coverage.png`, `tables/split_coverage_by_stratum.csv`).
+"""
 
-Generated: 2026-09-13 · Pipeline: `run_all.py` (P0–P6) · Data: `Lucius-Morningstar/mailroom-dataset` v1 (canonically **v9** of the corpus family, pinned `a7067844`)
+    md = f"""# Mailroom Dataset ({tag}) — EDA Summary Report
 
-> v9 lineage (tracking epic #18): standalone successor of the frozen v8
+Generated: {generated} · Pipeline: `run_all.py` (P0–P6) · Data: `Lucius-Morningstar/mailroom-dataset` v1, tag **{tag}** (card `{rev}`, data `{data_rev}`)
+
+> Lineage: standalone successor of the frozen v8
 > `Lucius-Morningstar/mailroom-corpus` baseline (2,000 rows, `eafe1ab4` —
 > never destroyed). v9 expansion: correspondence +650, corporate records +411,
 > contract +91 (SEC EDGAR EX-10), insurance +150 (INSURBIAS + §36 workflow
-> docs), plus the v8 synthetic LOB expansion (property/auto) and the §84
-> hardened evaluation-contract columns (identity, provenance, matter) on the
-> `ground_truth` config.
+> docs). v9.1–v9.3 are label/provenance revisions over the same 3,302 rows
+> (gt_presence, six annotation regimes, corporate presence layer, per-class
+> specialist routing) — see the Hub `CHANGELOG.md`.
 
 ## Executive Summary
 
@@ -216,7 +238,7 @@ Type entropy = {imbal["type_entropy_bits"]:.2f} bits.
   `review_expected`, `review_reason`, `expected_post_retry_state`) plus the
   matter/group tier (`matter_id`, `matter_construction`, `group_id`,
   `group_role`, `thread_*`, `relationships`, `related_document_ids`).
-
+{quality_md}
 ## Artifacts
 
 ### Static figures — `reports/figures/` ({summary['P3']['figures']} PNGs)
@@ -231,12 +253,15 @@ Type entropy = {imbal["type_entropy_bits"]:.2f} bits.
 | 23–25 | treemap, strata ratios, minority strata | imbalance risk map |
 | 26–28 | temporal, source proportions, date spans | provenance & time |
 | 29–30 | metadata correlation/cardinality | field structure |
+| 31–34 | gt_presence, annotation regimes, routing, context bands | label trust & provenance |
+| 35–36 | data-quality watchlist, split coverage | owner follow-ups |
 
 > Static figure counts are nominal; regenerate with `run_all.py --phases P3`.
 
 ### Interactive figures — `reports/figures_interactive/` ({len(summary['P4']['figures'])} HTML)
 Plotly versions with hover/zoom: lengths, budgets, CUAD, MAUD, claims,
-treemap, strata, timeline, sources, metadata.
+treemap, strata, timeline, sources, metadata, plus gt_presence, annotation
+regimes, a class → specialist → regime Sankey, context bands and split coverage.
 
 ### Tables — `reports/tables/` ({len(list((REPORT_DIR / "tables").glob("*"))) - 1} files)
 `integrity_report.json`, `strata_counts.csv`, `metadata_coverage_by_type.csv`,
@@ -244,7 +269,9 @@ treemap, strata, timeline, sources, metadata.
 `token_budget_coverage.csv`, `cuad_clause_stats.csv`, `cuad_cooccurrence_matrix.csv`,
 `maud_task_stats.csv`, `claim_amount_stats.csv`, `claim_field_coverage.csv`,
 `correspondence_topic_intent.csv`, `strata_imbalance_detailed.csv`,
-`minority_strata_report.csv`, `temporal_summary.csv`, `provenance_detailed.csv`.
+`minority_strata_report.csv`, `temporal_summary.csv`, `provenance_detailed.csv`,
+`gt_presence_by_field.csv`, `annotation_provenance.csv`, `context_window_bands.csv`,
+`split_coverage_by_stratum.csv`, `data_quality_watchlist.csv`.
 
 ## HF Interface (centralized)
 

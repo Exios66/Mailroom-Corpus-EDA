@@ -8,6 +8,21 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- EDA audit and site rebuild. New `mailroom_eda.visualizations_quality` adds figures 31–36 (static and
+  interactive): `gt_presence` fill per field × class, the six annotation regimes with confidence, a class →
+  specialist → regime Sankey, context-window bands, a read-only data-quality watchlist (109 near-empty
+  correspondence rows, issue #63; 6 `N/A` claim dates coded `populated`, issue #62) and per-stratum split
+  coverage (10 of 55 strata have no test rows). Five new tables back them. Reports, tables and
+  `SUMMARY_REPORT.*` regenerated at the v9.3 pin (figures 04–30 HTML left as committed, HUB-008);
+  `run_all.py` now records the pin and date in `SUMMARY_REPORT.json` `_meta`, which both report generators
+  read instead of hard-coding "v9 / 2026-09-13". The live site (`generate_index.py`) is rebuilt: release pin
+  chips, a data-quality section, topic filters and captions for every figure, on-demand loading of the
+  4 MB-per-file legacy Plotly embeds, a sortable/filterable table viewer, keyboard lightbox, light/dark
+  themes, and a `--check` freshness mode. New `.github/workflows/pages.yml` deploys `reports/` to `gh-pages`
+  (previously a one-off manual push that had drifted); `ci.yml` now runs the test suite and site checks
+  (`check_site_links.py`) instead of `echo ok`. Fixed: `test_save_logs_model_attribution_and_manual_verification`
+  (stale after b142a2e), the AGENTS.md install step missing `openpyxl`, README/SVG pins still on v9.2.
+
 - Gold smoke fixtures: `tests/fixtures/live_smoke/<doc_type>/` holds one real labeling run per document type
   (contract, merger_agreement, corporate_record, insurance_claim, correspondence) as committed test data: the
   public documents as downloaded (full text), every model call (`calls.jsonl`), the review packet

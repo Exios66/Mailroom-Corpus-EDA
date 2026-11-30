@@ -56,7 +56,7 @@ def p2_composition() -> dict:
 
 @phase_timer
 def p3_visualizations() -> dict:
-    print("P3: static visualizations (30 figures + tables)")
+    print("P3: static visualizations (36 figures + tables)")
     from mailroom_eda import visualizations
     return visualizations.run()
 
@@ -210,8 +210,19 @@ def main() -> int:
     # the existing full-corpus summary untouched; per-phase results print to
     # stdout only.
     failed = [p for p, r in results.items() if "error" in r]
-    full_run = tuple(sorted(results)) == FULL_PIPELINE and not failed
+    full_run = tuple(sorted(k for k in results if not k.startswith("_"))) == FULL_PIPELINE and not failed
     if full_run:
+        from datetime import datetime, timezone
+
+        from mailroom_eda import config as _cfg
+        # Provenance for the report generators: never hard-code the pin or date.
+        results["_meta"] = {
+            "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "repo_id": _cfg.REPO_ID,
+            "repo_tag": _cfg.REPO_TAG,
+            "repo_revision": _cfg.REPO_REVISION,
+            "repo_data_revision": _cfg.REPO_DATA_REVISION,
+        }
         summary_path.parent.mkdir(parents=True, exist_ok=True)
         with open(summary_path, "w") as fh:
             json.dump(results, fh, indent=2, default=str)
