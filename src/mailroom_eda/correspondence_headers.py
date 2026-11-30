@@ -67,6 +67,8 @@ CLASS = "correspondence"
 BASE_REVISION = "ff4ca546d4346991628c2616ae014afc15e9fe04"
 #: sha256 of the base ``ground_truth_hardened.jsonl`` (v9.3 manifest); the build refuses other bytes.
 BASE_SIDECAR_SHA256 = "ed0ae5cd471f28db4d55e438aded34dde2a198ad40e60b5e4c7cdb90624361cb"
+#: sha256 of v9.3's ``manifest.txt``; its table pins every other base file the build copies.
+BASE_MANIFEST_SHA256 = "71001688f804aa338e4d72fc5b75cb40d17da42b8bf5b72f8334c7f77445f8ee"
 
 #: The header lines restored, by lowercase name, with the spelling the Enron maildir uses.
 RESTORED_HEADERS = {
@@ -403,8 +405,27 @@ def _jsonl_rows(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line]
 
 
+def _manifest_shas(text: str) -> dict[str, str]:
+    """The ``path -> sha256`` table under a manifest's ``sha256 :`` line."""
+    lines = text.splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.strip().rstrip(":").strip() == "sha256") + 1
+    return dict(ln.split() for ln in lines[start:] if ln.strip())
+
+
 def check_base(base_dir: Path) -> list[dict]:
-    """Refuse a base other than v9.3, or one whose derived fields its own rules do not reproduce."""
+    """Refuse a base other than v9.3, or one whose derived fields its own rules do not reproduce.
+
+    Every file v9.3's pinned ``manifest.txt`` lists must match its checksum, so a stale or
+    edited README, bundle or parquet file is never copied into the stage.
+    """
+    manifest = base_dir / "manifest.txt"
+    if not manifest.is_file() or sha256_file(manifest) != BASE_MANIFEST_SHA256:
+        raise SystemExit(f"{manifest} is not the v9.3 manifest ({BASE_MANIFEST_SHA256[:12]}); re-download the base")
+    listed = _manifest_shas(manifest.read_text(encoding="utf-8"))
+    stale = sorted(rel for rel, want in listed.items()
+                   if not (base_dir / rel).is_file() or sha256_file(base_dir / rel) != want)
+    if stale:
+        raise SystemExit(f"base files differ from the v9.3 manifest: {stale[:5]}; re-download the base")
     gt = base_dir / "ground_truth_hardened.jsonl"
     if sha256_file(gt) != BASE_SIDECAR_SHA256:
         raise SystemExit(f"{gt} is not the v9.3 sidecar ({BASE_SIDECAR_SHA256[:12]}); re-download the base")
@@ -551,9 +572,15 @@ def ensure_branch(api: Any, branch: str = BRANCH) -> str:
 def publish(stage_dir: Path, token: str, *, branch: str = BRANCH, message: str) -> str:
     """Commit the stage on ``branch`` (see ``ensure_branch``) and verify the uploaded bytes.
 
-    Never touches ``main`` or a tag. Returns the new commit SHA. A failure after the commit
+    Never touches ``main`` or a tag, and refuses a stage with refused rows (a partial
+    restoration). Returns the new commit SHA. A failure after the commit
     leaves the branch on the Hub.
     """
+    if branch == "main":
+        raise SystemExit("refusing to commit on main; publish on a branch")
+    refused = stage_dir / REFUSED_FILE
+    if not refused.is_file() or refused.read_text(encoding="utf-8").strip():
+        raise SystemExit(f"{refused} is missing or lists refused rows; publish only a complete stage")
     from huggingface_hub import CommitOperationAdd, HfApi, hf_hub_download
 
     api = HfApi(token=token)
