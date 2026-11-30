@@ -304,6 +304,8 @@ def run(save: bool = True) -> dict:
     out["26_filing_timeline"] = html_filing_timeline(blind, gt, meta)
     out["27_source_proportions"] = html_source_proportions(meta)
     out["30_metadata_heatmap"] = html_metadata_heatmap(blind, gt)
+    from . import visualizations_quality
+    out.update(visualizations_quality.run_interactive(gt))
     return {"figures": {k: v for k, v in out.items() if v}}
 
 

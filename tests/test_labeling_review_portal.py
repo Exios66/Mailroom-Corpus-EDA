@@ -126,6 +126,9 @@ def test_slim_save_returns_state_without_the_records(env):
 def test_save_logs_model_attribution_and_manual_verification(env):
     """The decision journal keeps which model(s) the reviewer verified and whether the
     human verified a source-check-blocked candidate themselves."""
+    # Attribution is only accepted for a model that actually ran on the target (b142a2e).
+    runs = [{"model": "synthetic/model-a", "pass": 1, "value": "Example LLC"}]
+    write_packet(env.source, [record(model_outputs=runs), record("jurisdiction", "Delaware")])
     data = env.app.data()
     body = returned(data, ("entity_name", "ACCEPT", None))
     body["decisions"][0].update(verified_models=["synthetic/model-a"],

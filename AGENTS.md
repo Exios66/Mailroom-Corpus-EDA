@@ -42,8 +42,12 @@ uv member (no build).
   - `download.py` — corpus acquisition (HF snapshot) + manifest parsing
   - `integrity.py` — P1 structural integrity & provenance audit
   - `composition.py` — P2 strata / imbalance / provenance / metadata coverage
-  - `visualizations.py` — P3 static PNG figures (30) + EDA tables
-  - `visualizations_interactive.py` — P4 Plotly HTML figures (18)
+  - `visualizations.py` — P3 static PNG figures (36, incl. 31–36 from `visualizations_quality`) + EDA tables
+  - `visualizations_interactive.py` — P4 Plotly HTML figures (23)
+  - `visualizations_quality.py` — figures 31–36 (P3 PNG + P4 HTML): gt_presence, annotation
+    regimes, class → specialist → regime routing, context bands, the read-only data-quality
+    watchlist (#62/#63) and per-stratum split coverage; their HTML loads plotly.js from a CDN
+    with a fixed div id, so unlike 04–30 they re-render byte-identically and may be regenerated
   - `hf_interface.py` — centralized Hub client (upload, sha256 verify)
   - `release_verify.py` — post-publication release checks: invariants every release must
     meet on the Hub, plus a frozen per-tag spec in `release_specs/<tag>.json` (aggregates only)
@@ -80,15 +84,22 @@ uv member (no build).
   - `audit/` — `baseline_audit.py`, `coverage_matrix.py` (→
     `docs/reports/audits/docclass_coverage_matrix.*`), `expansion_priorities.py`
     (→ `docs/reports/audits/docclass_expansion_priorities.*`)
-  - `reports/` — `generate_index.py`, `generate_summary_md.py` (data-driven
-    report generators)
+  - `reports/` — `generate_index.py` (the live site, `--check` for freshness),
+    `generate_summary_md.py`, `check_site_links.py`, `deploy_site.py` (data-driven report generators;
+    both read the release pin from `SUMMARY_REPORT.json` `_meta`, never hard-code it)
   - `backfill/backfill_intent.py` — correspondence intent hydration (issue #5)
   - `archive/v8/` — frozen `mailroom-corpus` tooling (build_v8,
     publish_hardened, reconcile_gt_v8, publish_docclass, export_docclass)
   - `archive/v9-acquisition/` — one-time v9 EDGAR/draw sourcing
   - `_bootstrap.py` — shared repo-root + `src/` path bootstrap for all CLIs
 - `run_all.py` — 7-phase pipeline (P0 download → P6 intent coverage audit)
-- `reports/` — generated artifacts (figures/, figures_interactive/, tables/, SUMMARY_REPORT.md)
+- `reports/` — generated artifacts (figures/, figures_interactive/, tables/, SUMMARY_REPORT.md,
+  index.html). `reports/` IS the live site https://exios66.github.io/Mailroom-Corpus-EDA/:
+  it is served from `gh-pages`, published by hand with `scripts/reports/deploy_site.py --push`
+  from a clean main checkout (it publishes the committed bytes and never re-runs the pipeline).
+  This repository does not use GitHub Actions for CI: run the tests and the site checks
+  (`generate_index.py --check`, `check_site_links.py`) locally. After a full run, regenerate the
+  summary and site: `scripts/reports/generate_summary_md.py`, then `generate_index.py`.
   - ALL of `reports/` is tracked in full per human directive (HUB-008) — never
     prune it and never commit regenerated variants of `figures_interactive/`:
     each Plotly HTML embeds a random per-render div UUID, so regenerated
@@ -229,7 +240,7 @@ always writable; create the sibling taxonomy clone with `sudo` before
 sudo apt-get update
 sudo apt-get install -y python3.12-venv
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt 'pytest>=8.0'
+.venv/bin/pip install -r requirements.txt 'pytest>=8.0' 'openpyxl==3.1.5'
 sudo mkdir -p ../llm-mailroom
 sudo chown "$(id -u):$(id -g)" ../llm-mailroom
 git init ../llm-mailroom
@@ -241,7 +252,8 @@ git -C ../llm-mailroom checkout --force --detach FETCH_HEAD
 .venv/bin/python scripts/audit/coverage_matrix.py --check
 ```
 
-`pytest` is a dev extra and is absent from `requirements.txt`. Without the
+`pytest` and `openpyxl` are dev extras (`pyproject.toml`) absent from `requirements.txt`;
+without `openpyxl` collection fails on `tests/test_labeling_review_packet.py`. Without the
 sibling pin, `test_mailroom_contract_fixture` and
 `test_expected_specialist_matches_live_taxonomy_yaml` cannot read
 `../llm-mailroom/src/config/taxonomy.yaml`. The pin is `llm-mailroom`
