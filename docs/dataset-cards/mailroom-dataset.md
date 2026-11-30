@@ -204,7 +204,7 @@ The correspondence class is real Enron email: it contains the names and addresse
 | v9 | 3,302 rows: correspondence, corporate records, EX-10 contracts and insurance narratives added to the v8 base |
 | v8 | [`mailroom-corpus`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-corpus), 2,000 rows (frozen at `eafe1ab4`) |
 
-Every release since v9 keeps the row set and `document_id`s unchanged. Document text is unchanged except on the `correspondence-headers-v9.3` branch, which restores the email headers of the 1,000 correspondence documents. Release notes: [`CHANGELOG.md`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/blob/main/CHANGELOG.md). Byte checksums for every file are in [`manifest.txt`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/blob/v9.3/manifest.txt).
+Every release since v9 keeps the row set and `document_id`s unchanged. Document text is unchanged except on the `correspondence-headers-v9.3` branch, which restores the email headers of the 1,000 correspondence documents. Release notes: [`CHANGELOG.md`](CHANGELOG.md). Byte checksums for every file are in this revision's [`manifest.txt`](manifest.txt).
 
 ## Citation
 

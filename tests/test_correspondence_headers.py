@@ -209,3 +209,39 @@ def test_ensure_branch_never_reuses_a_branch_that_was_committed_on():
     with pytest.raises(SystemExit, match="refusing"):
         ch.ensure_branch(api)
     assert api.created == []
+
+
+def _base(tmp_path, monkeypatch, files):
+    """A fake base whose manifest pins ``files``; the manifest hash is pinned to match."""
+    for rel, body in files.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(body, encoding="utf-8")
+    shas = [f"  {rel}  {ch.sha256_file(tmp_path / rel)}" for rel in sorted(files)]
+    (tmp_path / "manifest.txt").write_text("\n".join(["name : x", "sha256     :", *shas, ""]), encoding="utf-8")
+    monkeypatch.setattr(ch, "BASE_MANIFEST_SHA256", ch.sha256_file(tmp_path / "manifest.txt"))
+    monkeypatch.setattr(ch, "BASE_SIDECAR_SHA256", ch.sha256_file(tmp_path / "ground_truth_hardened.jsonl"))
+
+
+def test_check_base_refuses_a_base_file_that_differs_from_the_manifest(tmp_path, monkeypatch):
+    _base(tmp_path, monkeypatch, {"ground_truth_hardened.jsonl": "", "README.md": "v9.3"})
+    assert ch.check_base(tmp_path) == []
+    (tmp_path / "README.md").write_text("edited", encoding="utf-8")
+    with pytest.raises(SystemExit, match="README.md"):
+        ch.check_base(tmp_path)
+
+
+def test_check_base_refuses_an_unpinned_manifest(tmp_path, monkeypatch):
+    _base(tmp_path, monkeypatch, {"ground_truth_hardened.jsonl": ""})
+    monkeypatch.setattr(ch, "BASE_MANIFEST_SHA256", "0" * 64)
+    with pytest.raises(SystemExit, match="v9.3 manifest"):
+        ch.check_base(tmp_path)
+
+
+def test_publish_refuses_main_and_a_partial_stage(tmp_path):
+    with pytest.raises(SystemExit, match="main"):
+        ch.publish(tmp_path, "tok", branch="main", message="m")
+    with pytest.raises(SystemExit, match="refused"):
+        ch.publish(tmp_path, "tok", message="m")
+    (tmp_path / ch.REFUSED_FILE).write_text('{"document_id": "c-1"}\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="refused rows"):
+        ch.publish(tmp_path, "tok", message="m")
