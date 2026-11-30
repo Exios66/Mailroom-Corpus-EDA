@@ -8,8 +8,8 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
-- EDA audit and site rebuild. New `mailroom_eda.visualizations_quality` adds figures 31–36 (static and
-  interactive): `gt_presence` fill per field × class, the six annotation regimes with confidence, a class →
+- EDA audit and site rebuild. New `mailroom_eda.visualizations_quality` adds figures 31–36 (static PNGs,
+  plus interactive versions of all but the watchlist): `gt_presence` fill per field × class, the six annotation regimes with confidence, a class →
   specialist → regime Sankey, context-window bands, a read-only data-quality watchlist (109 near-empty
   correspondence rows, issue #63; 6 `N/A` claim dates coded `populated`, issue #62) and per-stratum split
   coverage (10 of 55 strata have no test rows). Five new tables back them. Reports, tables and
