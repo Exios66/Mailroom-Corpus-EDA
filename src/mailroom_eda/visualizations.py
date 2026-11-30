@@ -1015,7 +1015,7 @@ def run(save: bool = True) -> dict:
 
     # Label quality, provenance & split coverage (31-36)
     from . import visualizations_quality
-    quality = visualizations_quality.run_static(blind, gt)
+    quality = visualizations_quality.run_static(blind, gt, save=save)
     tables.update(quality["tables"])
     # Count what was actually written (figures may legitimately be skipped
     # when a class/corpus subset is empty — never hard-wire the count).

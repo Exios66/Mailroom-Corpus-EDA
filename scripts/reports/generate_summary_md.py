@@ -69,7 +69,8 @@ def main() -> int:
         prov = src_by_type.get(c, {})
         src = prov.get("source_values", "") or prov.get("source_dataset_values", "")
         class_rows.append(f"| {c} | {_fnum(n)} | {share:.1f}% | {src} |")
-    class_table = "\n".join(class_rows)
+    class_table = "\n".join(["| Document Class | Count | Percentage | Dataset Sources |",
+                             "| --- | ---: | ---: | --- |", *class_rows])
 
     # ---- text & token geometry -------------------------------------------
     tstats = {r["doc_type"]: r for r in _read_csv("text_length_stats_by_type.csv")}

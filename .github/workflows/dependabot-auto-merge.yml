@@ -14,8 +14,10 @@ permissions:
 jobs:
   dependabot:
     runs-on: ubuntu-latest
-    # PR author, not github.actor: the actor can be spoofed by re-running a workflow.
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    # Both must hold: the PR was opened by Dependabot (the actor alone can be spoofed by
+    # re-running a workflow) AND Dependabot triggered this run, so a maintainer's push to a
+    # Dependabot PR never auto-merges unreviewed commits.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
     steps:
       - name: Dependabot metadata
         id: metadata

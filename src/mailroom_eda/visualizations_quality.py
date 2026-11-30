@@ -490,7 +490,8 @@ def summary(frames: dict) -> dict:
     }
 
 
-def run_static(blind: pd.DataFrame | None = None, gt: pd.DataFrame | None = None) -> dict:
+def run_static(blind: pd.DataFrame | None = None, gt: pd.DataFrame | None = None, save: bool = True) -> dict:
+    """Write figures 31-36; with ``save=False`` the quality CSVs are skipped (summary still computed)."""
     blind = load_default() if blind is None else blind
     gt = load_ground_truth() if gt is None else gt
     FIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -501,7 +502,7 @@ def run_static(blind: pd.DataFrame | None = None, gt: pd.DataFrame | None = None
     fig_context_window(gt)
     fig_watchlist(frames["watchlist"], blind, gt)
     fig_split_coverage(frames["coverage"])
-    return {"tables": save_tables(gt, frames), "quality": summary(frames)}
+    return {"tables": save_tables(gt, frames) if save else {}, "quality": summary(frames)}
 
 
 def run_interactive(gt: pd.DataFrame | None = None) -> dict:
