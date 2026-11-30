@@ -10,8 +10,8 @@ reports/SUMMARY_REPORT.json + reports/tables/*; never hand-edited numbers).
   - reports/figures/*.png         gallery, grouped by FIGURES catalog
   - reports/figures_interactive/  interactive charts (loaded on demand)
 
-The site is published from `reports/` to the `gh-pages` branch by
-`.github/workflows/pages.yml` on every push to main that touches reports/.
+The site is published from `reports/` to the `gh-pages` branch by hand with
+`scripts/reports/deploy_site.py --push` (this repository does not use GitHub Actions).
 
 Usage:
     .venv/bin/python scripts/reports/generate_index.py           # write

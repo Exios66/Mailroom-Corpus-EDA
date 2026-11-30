@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Publish reports/ to the gh-pages branch, which serves the live EDA site.
+
+https://exios66.github.io/Mailroom-Corpus-EDA/ is served from `gh-pages`. This
+repository does not use GitHub Actions, so the site is deployed by hand with
+this script, from a clean checkout of main.
+
+It publishes the committed bytes only: it never re-runs the pipeline, so the
+canonical figures_interactive/ files (HUB-008) are served exactly as committed.
+Before publishing it checks that index.html is fresh and every local link on
+the site resolves, and that reports/ has no uncommitted changes.
+
+Usage:
+    python scripts/reports/deploy_site.py            # checks + dry run (default)
+    python scripts/reports/deploy_site.py --push     # checks, then force-push gh-pages
+"""
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+REPORTS = ROOT / "reports"
+
+
+def _run(*cmd: str, cwd: Path = ROOT, capture: bool = False) -> str:
+    res = subprocess.run(cmd, cwd=cwd, check=True, text=True, capture_output=capture)
+    return res.stdout.strip() if capture else ""
+
+
+def preflight() -> str:
+    """Run the site checks; return the commit the site is built from."""
+    here = Path(__file__).resolve().parent
+    _run(sys.executable, str(here / "generate_index.py"), "--check")
+    _run(sys.executable, str(here / "check_site_links.py"))
+    dirty = _run("git", "status", "--porcelain", "--", "reports", capture=True)
+    if dirty:
+        raise SystemExit(f"reports/ has uncommitted changes; commit them first:\n{dirty}")
+    return _run("git", "rev-parse", "HEAD", capture=True)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--push", action="store_true", help="force-push the site to gh-pages (default: dry run)")
+    ap.add_argument("--remote", default="origin")
+    args = ap.parse_args()
+
+    sha = preflight()
+    files = sum(1 for p in REPORTS.rglob("*") if p.is_file())
+    print(f"site ready: {files} files from reports/ at {sha[:8]}")
+    if not args.push:
+        print("dry run: re-run with --push to publish to gh-pages")
+        return 0
+
+    url = _run("git", "remote", "get-url", args.remote, capture=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp) / "site"
+        shutil.copytree(REPORTS, site)
+        (site / ".nojekyll").touch()
+        _run("git", "init", "-q", "-b", "gh-pages", cwd=site)
+        _run("git", "add", "-A", cwd=site)
+        _run("git", "commit", "-q", "-m", f"Deploy EDA site from {sha}", cwd=site)
+        _run("git", "push", "--force", url, "gh-pages", cwd=site)
+    print(f"published to {args.remote}/gh-pages")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -196,7 +196,7 @@ Subset runs and `--no-interactive` leave the full summary untouched.
 | [`reports/SUMMARY_REPORT.md`](reports/SUMMARY_REPORT.md) | Narrative summary of all findings |
 | [`reports/figures/`](reports/figures/) | 36 static PNGs (text/token, CUAD, MAUD, claims, correspondence, imbalance, temporal, metadata, and 31–36: label quality, annotation provenance, routing, context bands, quality watchlist, split coverage) |
 | [`reports/figures_interactive/`](reports/figures_interactive/) | 23 Plotly HTML figures (31–36 load plotly.js from a CDN, ~10–25 KB each) |
-| [`reports/index.html`](reports/index.html) | The [live report site](https://exios66.github.io/Mailroom-Corpus-EDA/), built by `scripts/reports/generate_index.py` and deployed to `gh-pages` by `.github/workflows/pages.yml` |
+| [`reports/index.html`](reports/index.html) | The [live report site](https://exios66.github.io/Mailroom-Corpus-EDA/), built by `scripts/reports/generate_index.py` and published to `gh-pages` with `scripts/reports/deploy_site.py --push` |
 | [`reports/tables/`](reports/tables/) | CSV/JSON tables |
 
 <a id="dataset-cards"></a>

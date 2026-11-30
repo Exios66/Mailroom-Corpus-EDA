@@ -12,7 +12,7 @@
 
 | Path | Contents |
 | :--- | :--- |
-| [`index.html`](index.html) | The live site (`scripts/reports/generate_index.py`), deployed by `.github/workflows/pages.yml` |
+| [`index.html`](index.html) | The live site (`scripts/reports/generate_index.py`), published with `scripts/reports/deploy_site.py --push` |
 | [`SUMMARY_REPORT.md`](SUMMARY_REPORT.md) | Findings (`scripts/reports/generate_summary_md.py`) |
 | [`figures/`](figures/) | 36 static PNG charts (31–36: label quality and splits) |
 | [`figures_interactive/`](figures_interactive/) | 23 interactive Plotly HTML charts |
