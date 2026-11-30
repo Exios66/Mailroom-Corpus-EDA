@@ -1,0 +1,6 @@
+expected,<=4k,<=16k,<=32k,>32k
+contract,0.285,0.485,0.1517,0.0783
+merger_agreement,0.0,0.0,0.0066,0.9934
+corporate_record,0.6222,0.26,0.06,0.0578
+correspondence,0.984,0.015,0.001,0.0
+insurance_claim,0.9955,0.0045,0.0,0.0

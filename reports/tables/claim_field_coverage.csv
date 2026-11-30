@@ -7,8 +7,8 @@ claim_type,1.0,1.0,1.0,1.0,1.0,1.0
 date_of_loss,1.0,1.0,1.0,1.0,1.0,1.0
 date_filed,1.0,1.0,1.0,1.0,1.0,1.0
 claimed_amount,1.0,1.0,1.0,1.0,1.0,1.0
-adjuster,1.0,1.0,1.0,1.0,1.0,1.0
+adjuster,0.0,0.0,0.0,0.0,0.0,0.5
 damages_description,1.0,1.0,1.0,1.0,1.0,1.0
 coverage_determination,1.0,1.0,1.0,1.0,1.0,1.0
-denial_reasons,1.0,1.0,1.0,1.0,1.0,1.0
-supporting_documents,1.0,1.0,1.0,1.0,1.0,1.0
+denial_reasons,0.0,0.0,0.0,0.0,0.0,0.12
+supporting_documents,1.0,1.0,1.0,1.0,1.0,0.98
