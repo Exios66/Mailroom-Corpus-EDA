@@ -3,379 +3,415 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Interactive EDA dashboard for the mailroom-dataset (v1 / corpus v9) — 3,302 legal documents across 5 classes, 55 strata.">
-<meta property="og:title" content="mailroom-dataset Corpus — EDA Dashboard">
-<meta property="og:description" content="Interactive exploration of the canonical legal-document corpus powering the LLM-Mailroom evaluation pipeline.">
+<title>Mailroom Corpus EDA</title>
+<meta name="description" content="EDA dashboard for mailroom-dataset v9.3: 3,302 legal documents across 5 classes and 55 strata.">
+<meta property="og:title" content="Mailroom Corpus EDA — mailroom-dataset v9.3">
+<meta property="og:description" content="EDA dashboard for mailroom-dataset v9.3: 3,302 legal documents across 5 classes and 55 strata.">
 <meta property="og:type" content="website">
-<title>mailroom-dataset Corpus — EDA Dashboard</title>
+<meta property="og:url" content="https://exios66.github.io/Mailroom-Corpus-EDA/">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
 <style>
-  :root {
-    --bg: #0f1117; --surface: #1a1d29; --card: #212433;
-    --border: #2a2d3e; --text: #e2e4ed; --muted: #8b8fa3;
-    --accent: #6c72ff; --accent2: #38bdf8; --accent3: #f472b6;
-    --green: #34d399; --orange: #fb923c; --red: #f87171;
-    --radius: 10px;
-  }
-  * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family:'Inter',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); line-height:1.6; -webkit-font-smoothing:antialiased; }
-  a { color:var(--accent2); text-decoration:none; transition:color .15s; } a:hover { color:var(--accent); text-decoration:underline; }
-
-  /* ── Hero ── */
-  .hero { background:linear-gradient(135deg,#1a1040 0%,#0f1117 50%,#0a1628 100%); padding:3.5rem 2rem 2.5rem; border-bottom:1px solid var(--border); position:relative; overflow:hidden; }
-  .hero::before { content:''; position:absolute; top:-50%; right:-10%; width:400px; height:400px; background:radial-gradient(circle,rgba(108,114,255,.08) 0%,transparent 70%); pointer-events:none; }
-  .hero-inner { max-width:1100px; margin:0 auto; position:relative; }
-  .hero h1 { font-size:2.4rem; font-weight:700; margin-bottom:0.3rem; letter-spacing:-0.02em; }
-  .hero .sub { color:var(--muted); font-size:0.95rem; margin-bottom:1.5rem; }
-  .hero .sub code { background:var(--card); padding:2px 7px; border-radius:4px; font-size:0.85rem; border:1px solid var(--border); }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:0.8rem; margin-top:1.2rem; }
-  .stat { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:1rem 1.2rem; text-align:center; transition:border-color .2s; }
-  .stat:hover { border-color:var(--accent); }
-  .stat .num { font-size:1.7rem; font-weight:700; color:var(--accent); line-height:1.2; }
-  .stat .label { font-size:0.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; margin-top:0.25rem; }
-
-  /* ── Nav ── */
-  .nav { background:var(--surface); border-bottom:1px solid var(--border); padding:0 2rem; position:sticky; top:0; z-index:100; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); }
-  .nav-inner { max-width:1100px; margin:0 auto; display:flex; gap:0; }
-  .nav a { font-size:0.82rem; color:var(--muted); padding:0.7rem 1rem; border-bottom:2px solid transparent; transition:all .15s; display:block; }
-  .nav a:hover { color:var(--text); text-decoration:none; }
-  .nav a.active { color:var(--accent); border-bottom-color:var(--accent); }
-  .nav .nav-right { margin-left:auto; display:flex; align-items:center; gap:0.8rem; }
-  .nav .nav-right a { font-size:0.78rem; color:var(--muted); }
-  .nav .nav-right a:hover { color:var(--accent2); }
-
-  /* ── Container ── */
-  .container { max-width:1100px; margin:0 auto; padding:2.5rem 1.5rem; }
-  section { margin-bottom:3.5rem; scroll-margin-top:3.5rem; }
-  section h2 { font-size:1.3rem; font-weight:600; margin-bottom:1rem; padding-bottom:0.5rem; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:0.5rem; }
-  section h2::before { content:''; width:4px; height:1.2em; background:var(--accent); border-radius:2px; flex-shrink:0; }
-
-  /* ── Class composition bar ── */
-  .class-bar { display:flex; height:36px; border-radius:6px; overflow:hidden; margin:1rem 0; }
-  .class-bar div { display:flex; align-items:center; justify-content:center; font-size:0.72rem; font-weight:600; color:#fff; min-width:30px; transition:opacity .15s; }
-  .class-bar div:hover { opacity:.85; }
-  .legend { display:flex; gap:1.2rem; flex-wrap:wrap; margin:0.6rem 0 1.2rem; }
-  .legend span { display:flex; align-items:center; gap:0.4rem; font-size:0.8rem; color:var(--muted); }
-  .legend span::before { content:''; width:10px; height:10px; border-radius:3px; flex-shrink:0; }
-  .legend .l-ins::before { background:#6c72ff; } .legend .l-con::before { background:#38bdf8; }
-  .legend .l-corr::before { background:#34d399; } .legend .l-mrg::before { background:#fb923c; }
-  .legend .l-corp::before { background:#f472b6; }
-
-  /* ── Key findings ── */
-  .findings { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:1.2rem 1.5rem; margin-top:1rem; }
-  .findings h3 { font-size:0.9rem; font-weight:600; color:var(--accent2); margin-bottom:0.6rem; }
-  .findings ul { padding-left:1.2rem; color:var(--muted); font-size:0.88rem; }
-  .findings li { margin:0.3rem 0; }
-  .findings strong { color:var(--accent); }
-
-  /* ── Interactive grid ── */
-  .interactive-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(420px,1fr)); gap:1.2rem; }
-  .interactive-card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; transition:border-color .2s, box-shadow .2s; }
-  .interactive-card:hover { border-color:var(--accent); box-shadow:0 4px 20px rgba(108,114,255,.1); }
-  .interactive-card iframe { width:100%; height:420px; border:none; display:block; }
-  .interactive-card .ic-caption { padding:0.6rem 1rem; font-size:0.8rem; color:var(--muted); border-top:1px solid var(--border); }
-
-  /* ── Gallery ── */
-  .gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:1rem; }
-  .gallery-item { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; transition:transform .15s, box-shadow .15s; cursor:pointer; }
-  .gallery-item:hover { transform:translateY(-3px); box-shadow:0 8px 24px rgba(0,0,0,.4); }
-  .gallery-item img { width:100%; height:180px; object-fit:cover; display:block; background:#181b27; }
-  .gallery-item .caption { padding:0.5rem 0.8rem; font-size:0.75rem; color:var(--muted); border-top:1px solid var(--border); }
-
-  /* ── Tables grid ── */
-  .tables-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:0.8rem; }
-  .table-card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:0.9rem 1.2rem; display:flex; align-items:center; gap:0.8rem; transition:border-color .15s; text-decoration:none; color:var(--text); }
-  .table-card:hover { border-color:var(--accent); text-decoration:none; }
-  .table-card .icon { font-size:1.4rem; flex-shrink:0; }
-  .table-card .info .name { font-weight:500; font-size:0.88rem; }
-  .table-card .info .desc { font-size:0.73rem; color:var(--muted); margin-top:0.1rem; }
-
-  /* ── Report markdown ── */
-  .report-md { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:2rem; line-height:1.8; }
-  .report-md h1 { font-size:1.5rem; margin-bottom:0.5rem; }
-  .report-md h2 { font-size:1.15rem; color:var(--accent2); margin:1.5rem 0 0.5rem; }
-  .report-md h3 { font-size:1rem; color:var(--accent3); margin:1rem 0 0.3rem; }
-  .report-md table { border-collapse:collapse; width:100%; margin:0.8rem 0; font-size:0.85rem; }
-  .report-md th, .report-md td { border:1px solid var(--border); padding:0.4rem 0.7rem; text-align:left; }
-  .report-md th { background:var(--surface); color:var(--muted); font-weight:500; }
-  .report-md code { background:var(--surface); padding:1px 5px; border-radius:3px; font-size:0.82rem; }
-  .report-md pre { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:1rem; overflow-x:auto; margin:0.8rem 0; }
-  .report-md pre code { background:none; padding:0; }
-  .report-md blockquote { border-left:3px solid var(--accent); padding:0.5rem 1rem; margin:0.8rem 0; color:var(--muted); background:var(--surface); border-radius:0 6px 6px 0; }
-  .report-md strong { color:var(--accent); }
-  .report-md em { color:var(--muted); }
-  .report-md ul, .report-md ol { padding-left:1.5rem; margin:0.4rem 0; }
-  .report-md li { margin:0.2rem 0; }
-
-  /* ── Lightbox ── */
-  .lightbox { display:none; position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:1000; align-items:center; justify-content:center; cursor:zoom-out; }
-  .lightbox.active { display:flex; }
-  .lightbox img { max-width:92vw; max-height:92vh; border-radius:8px; box-shadow:0 0 60px rgba(0,0,0,.5); }
-  .lightbox .close { position:absolute; top:1.5rem; right:1.5rem; color:#fff; font-size:1.5rem; cursor:pointer; background:rgba(255,255,255,.1); width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition:background .15s; }
-  .lightbox .close:hover { background:rgba(255,255,255,.2); }
-  .lightbox .caption-bar { position:absolute; bottom:2rem; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.7); padding:0.5rem 1.2rem; border-radius:8px; font-size:0.85rem; color:#fff; backdrop-filter:blur(8px); max-width:80vw; text-align:center; }
-
-  /* ── Scroll to top ── */
-  .scroll-top { position:fixed; bottom:2rem; right:2rem; width:44px; height:44px; border-radius:50%; background:var(--accent); color:#fff; border:none; cursor:pointer; font-size:1.2rem; display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:999; box-shadow:0 4px 16px rgba(108,114,255,.3); }
-  .scroll-top.visible { opacity:1; pointer-events:auto; }
-  .scroll-top:hover { transform:translateY(-2px); }
-
-  /* ── Footer ── */
-  footer { border-top:1px solid var(--border); padding:2rem; text-align:center; }
-  footer p { color:var(--muted); font-size:0.8rem; }
-  footer .sibling-links { margin-top:0.8rem; display:flex; gap:1.5rem; justify-content:center; flex-wrap:wrap; }
-  footer .sibling-links a { font-size:0.82rem; }
-
-  /* ── Responsive ── */
-  @media (max-width:768px) {
-    .hero h1 { font-size:1.6rem; }
-    .stats { grid-template-columns:repeat(3,1fr); }
-    .interactive-grid { grid-template-columns:1fr; }
-    .gallery { grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); }
-    .nav-inner { overflow-x:auto; }
-    .nav .nav-right { display:none; }
-  }
+:root{--bg:#f6f7f9;--surface:#fff;--card:#fff;--border:#e3e6eb;--text:#1b1f27;--muted:#5d6573;
+--accent:#4b54d6;--accent-soft:#eceefd;--ok:#1f8a5b;--warn:#b26b00;--radius:12px;
+--c-insurance_claim:#8172B3;--c-correspondence:#C44E52;--c-contract:#4C72B0;--c-corporate_record:#55A868;
+--c-merger_agreement:#DD8452;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1117;--surface:#171a23;--card:#1c202b;
+--border:#2b3040;--text:#e6e8ef;--muted:#9aa1b2;--accent:#8b91ff;--accent-soft:#252a45;--ok:#4cc38a;--warn:#f0a840;
+color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1117;--surface:#171a23;--card:#1c202b;--border:#2b3040;--text:#e6e8ef;
+--muted:#9aa1b2;--accent:#8b91ff;--accent-soft:#252a45;--ok:#4cc38a;--warn:#f0a840;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);
+line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+.hero{padding:40px 0 28px;border-bottom:1px solid var(--border);background:var(--surface)}
+.hero h1{font-size:clamp(1.6rem,4vw,2.3rem);letter-spacing:-.02em}
+.pins{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 22px;color:var(--muted);font-size:.85rem}
+.pins span{background:var(--accent-soft);border:1px solid var(--border);border-radius:999px;padding:2px 10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.stat .num{font-size:1.45rem;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .label{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+nav.top{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--surface) 88%,transparent);
+backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+nav.top .wrap{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav.top a{color:var(--muted);text-decoration:none;padding:12px 10px;font-size:.86rem;white-space:nowrap;
+border-bottom:2px solid transparent}
+nav.top a.active,nav.top a:hover{color:var(--text);border-bottom-color:var(--accent)}
+#theme{margin-left:auto;background:none;border:1px solid var(--border);color:var(--text);border-radius:8px;
+padding:4px 10px;cursor:pointer;font:inherit;font-size:.8rem}
+section{padding:36px 0 8px;scroll-margin-top:52px}
+section h2{font-size:1.25rem;margin-bottom:6px}
+.lede{color:var(--muted);max-width:75ch;margin-bottom:18px}
+.bar{display:flex;height:34px;border-radius:8px;overflow:hidden;gap:2px}
+.seg{display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:700;min-width:30px}
+.seg span{background:rgba(255,255,255,.94);color:#14171f;border-radius:4px;padding:0 4px;line-height:1.5}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 18px;font-size:.85rem;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.legend b{color:var(--text);font-variant-numeric:tabular-nums}
+.c-insurance_claim{background:var(--c-insurance_claim)}.c-correspondence{background:var(--c-correspondence)}
+.c-contract{background:var(--c-contract)}.c-corporate_record{background:var(--c-corporate_record)}
+.c-merger_agreement{background:var(--c-merger_agreement)}
+.findings{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px}
+.findings li{margin:4px 0 4px 18px}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:16px}
+.qcard{background:var(--card);border:1px solid var(--border);border-left:4px solid var(--ok);
+border-radius:var(--radius);padding:14px 16px}
+.qcard.warn{border-left-color:var(--warn)}
+.qnum{font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+.qlabel{font-weight:600;font-size:.9rem}.qnote{color:var(--muted);font-size:.8rem}
+.tablewrap{overflow-x:auto;background:var(--card);border:1px solid var(--border);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+th,td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--surface);color:var(--muted);font-weight:600;white-space:nowrap}
+th .sort{all:unset;cursor:pointer;display:block}th .sort:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.chip{border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:999px;padding:4px 12px;
+cursor:pointer;font:inherit;font-size:.8rem}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:14px}
+.icard{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.icard header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border)}
+.icard h3{font-size:.95rem;flex:1}.num{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.8rem}
+.icard .open{text-decoration:none;font-size:1.05rem}
+.icard p{padding:8px 14px 12px;color:var(--muted);font-size:.82rem}
+.frame{height:440px;background:#fff}.frame iframe{width:100%;height:100%;border:0;display:block}
+.load{width:100%;height:100%;border:0;background:var(--accent-soft);color:var(--text);font:inherit;cursor:pointer;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.load small{color:var(--muted)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px}
+.gitem{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;cursor:zoom-in}
+.gitem img{width:100%;height:180px;object-fit:contain;background:#fff;display:block}
+.gitem figcaption{padding:8px 12px;font-size:.84rem;border-top:1px solid var(--border)}
+.gitem figcaption span{display:block;color:var(--muted);font-size:.76rem}
+.gitem:focus-visible,.tcard:focus-visible,.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:8px;margin-bottom:14px}
+.tcard{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;text-align:left;background:var(--card);
+border:1px solid var(--border);border-radius:10px;padding:10px 12px;cursor:pointer;font:inherit;color:var(--text)}
+.tcard.on{border-color:var(--accent)}
+.tcard .ext{grid-row:span 2;align-self:center;font-size:.68rem;text-transform:uppercase;background:var(--accent-soft);
+border-radius:6px;padding:4px 6px;color:var(--accent);font-weight:700}
+.tcard .tname{font-size:.84rem;font-weight:600;overflow-wrap:anywhere}.tcard .tdesc{font-size:.76rem;color:var(--muted)}
+#tview{max-height:520px;overflow:auto}#tview pre{padding:14px;font-size:.8rem;white-space:pre-wrap}
+.tbar{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.tbar input{flex:1;min-width:160px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;
+background:var(--card);color:var(--text);font:inherit}
+.report{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;overflow-x:auto}
+.report h1{font-size:1.4rem}.report h2{font-size:1.15rem;margin:22px 0 8px}.report h3{font-size:1rem;margin:16px 0 6px}
+.report p,.report ul{margin:8px 0}.report pre{white-space:pre-wrap}
+.report table{margin:10px 0}.report ul{padding-left:20px}
+.report blockquote{border-left:3px solid var(--accent);padding:6px 12px;color:var(--muted);margin:10px 0}
+.lb{position:fixed;inset:0;background:rgba(5,7,12,.92);display:none;z-index:100;align-items:center;
+justify-content:center;flex-direction:column;padding:16px}
+.lb.on{display:flex}.lb img{max-width:100%;max-height:80vh;background:#fff;border-radius:8px}
+.lb .cap{color:#fff;margin-top:12px;text-align:center;max-width:80ch}.lb .cap span{display:block;color:#b9bfcc;font-size:.85rem}
+.lb button{position:absolute;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:50%;width:44px;height:44px;
+font-size:1.3rem;cursor:pointer}
+.lb .x{top:16px;right:16px}.lb .prev{left:16px;top:50%}.lb .next{right:16px;top:50%}
+footer{padding:36px 0;color:var(--muted);font-size:.84rem;border-top:1px solid var(--border);margin-top:36px}
+@media (max-width:640px){.frame{height:360px}.stat .num{font-size:1.2rem}.lb .prev,.lb .next{top:auto;bottom:16px}}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" defer></script>
 </head>
 <body>
-
-<div class="hero">
-  <div class="hero-inner">
-    <h1>mailroom-dataset Corpus</h1>
-    <div class="sub">EDA Dashboard &mdash; Generated <code>2026-09-13</code> &middot; Pipeline <code>run_all.py</code> (P0&ndash;P6) &middot; Data <code>Lucius-Morningstar/mailroom-dataset</code> v1 (corpus v9)</div>
-    <div class="stats">
-      <div class="stat"><div class="num">3,302</div><div class="label">Documents</div></div>
-      <div class="stat"><div class="num">5</div><div class="label">Doc Types</div></div>
-      <div class="stat"><div class="num">55</div><div class="label">Strata</div></div>
-      <div class="stat"><div class="num">7.2×</div><div class="label">Imbalance Ratio</div></div>
-      <div class="stat"><div class="num">13,753</div><div class="label">CUAD Spans</div></div>
-      <div class="stat"><div class="num">100%</div><div class="label">Offset Match</div></div>
-    </div>
+<header class="hero"><div class="wrap">
+  <h1>Mailroom Corpus EDA</h1>
+  <div class="pins">
+    <span>dataset <a href="https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset">Lucius-Morningstar/mailroom-dataset</a></span>
+    <span>tag <b>v9.3</b></span><span>card <code>ccd040f6</code></span><span>data <code>7fd99b40</code></span>
+    <span>generated 2026-11-30</span>
   </div>
-</div>
-
-<div class="nav">
-  <div class="nav-inner">
-    <a href="#overview" class="active">Overview</a>
-    <a href="#interactive">Interactive Charts</a>
-    <a href="#gallery">Figures</a>
-    <a href="#tables">Tables</a>
-    <a href="#report">Full Report</a>
-    <div class="nav-right">
-      <a href="https://exios66.github.io/claims-data-eda/">Claims EDA</a>
-      <a href="https://exios66.github.io/Enron-Evaluation-Environment/">Enron EDA</a>
-    </div>
+  <div class="stats">
+<div class="stat"><div class="num">3,302</div><div class="label">Documents</div></div>
+<div class="stat"><div class="num">5</div><div class="label">Classes</div></div>
+<div class="stat"><div class="num">55</div><div class="label">Strata</div></div>
+<div class="stat"><div class="num">2,979 / 323</div><div class="label">Train / test</div></div>
+<div class="stat"><div class="num">13,753</div><div class="label">CUAD spans</div></div>
+<div class="stat"><div class="num">100%</div><div class="label">Offset match</div></div>
   </div>
-</div>
+</div></header>
 
-<div class="container">
+<nav class="top" aria-label="Sections"><div class="wrap">
+  <a href="#overview" class="active">Overview</a><a href="#quality">Data quality</a>
+  <a href="#interactive">Interactive</a><a href="#gallery">Figures</a><a href="#tables">Tables</a>
+  <a href="#report">Report</a><button id="theme" type="button">☾ Dark</button>
+</div></nav>
 
+<main class="wrap">
 <section id="overview">
-  <h2>Corpus Composition</h2>
-  <div class="class-bar">
-    <div class="insurance_claim" style="width:33.3%">33.3%</div>
-    <div class="contract" style="width:18.2%">18.2%</div>
-    <div class="correspondence" style="width:30.3%">30.3%</div>
-    <div class="merger_agreement" style="width:4.6%">4.6%</div>
-    <div class="corporate_record" style="width:13.6%">13.6%</div>
+  <h2>Corpus composition</h2>
+  <p class="lede">Every document belongs to one of five classes; each class splits into subclasses (strata).</p>
+  <div class="bar" role="img" aria-label="Share of documents per class: insurance claim 1,100 (33.3%); correspondence 1,000 (30.3%); contract 600 (18.2%); corporate record 450 (13.6%); merger agreement 152 (4.6%)">
+<div class="seg c-insurance_claim" style="flex:1100" title="insurance_claim: 1,100 (33.3%)" aria-hidden="true"><span>33%</span></div>
+<div class="seg c-correspondence" style="flex:1000" title="correspondence: 1,000 (30.3%)" aria-hidden="true"><span>30%</span></div>
+<div class="seg c-contract" style="flex:600" title="contract: 600 (18.2%)" aria-hidden="true"><span>18%</span></div>
+<div class="seg c-corporate_record" style="flex:450" title="corporate_record: 450 (13.6%)" aria-hidden="true"><span>14%</span></div>
+<div class="seg c-merger_agreement" style="flex:152" title="merger_agreement: 152 (4.6%)" aria-hidden="true"><span>5%</span></div>
   </div>
   <div class="legend">
-    <span class="l-ins">insurance_claim &mdash; 1,100</span>
-    <span class="l-con">contract &mdash; 600</span>
-    <span class="l-cor">correspondence &mdash; 1,000</span>
-    <span class="l-mer">merger_agreement &mdash; 152</span>
-    <span class="l-cor">corporate_record &mdash; 450</span>
+<span><i class="c-insurance_claim"></i>insurance claim <b>1,100</b></span>
+<span><i class="c-correspondence"></i>correspondence <b>1,000</b></span>
+<span><i class="c-contract"></i>contract <b>600</b></span>
+<span><i class="c-corporate_record"></i>corporate record <b>450</b></span>
+<span><i class="c-merger_agreement"></i>merger agreement <b>152</b></span>
   </div>
-  <div class="findings">
-    <h3>Key Findings</h3>
-    <ul>
-      <li>Token budget: 77% ≤4k; 90% ≤16k; 93% ≤32k; 100% ≤128k</li>
-      <li>CUAD: 509 contracts × 41 clause types; 13,753 spans, 100% exact offset</li>
-      <li>MAUD: 152 agreements × 22 tasks</li>
-      <li>Insurance: 13/13 fields 100% filled; coverage determination fully populated</li>
-      <li>Correspondence: intent 100% hydrated (1000 rows; aeslc_join 162; heuristic 105; llm_zero_shot 637; manual 96)</li>
-      <li>Split: train 2,979 / test 323 (9.8%)</li>
-    </ul>
+  <div class="findings"><ul>
+<li><b>Context windows:</b> 77% ≤4k; 90% ≤16k; 93% ≤32k; 100% ≤128k of documents.</li>
+<li><b>CUAD:</b> 509 contracts × 41 clause types; 13,753 spans, 100% exact offset match.</li>
+<li><b>MAUD:</b> 152 merger agreements × 22 tasks.</li>
+<li><b>Insurance:</b> 10/13 ground-truth fields fully filled across every subtype.</li>
+<li><b>Correspondence:</b> intent 100% hydrated over 1,000 rows (aeslc_join 162, heuristic 105, llm_zero_shot 637, manual 96).</li>
+<li><b>Imbalance:</b> largest class is 7.2× the smallest.</li>
+  </ul></div>
+</section>
+
+<section id="quality">
+  <h2>Data quality</h2>
+  <p class="lede">How complete and trustworthy the labels are. These checks read the published data and change nothing; the flagged rows wait on owner decisions in the linked issues.</p>
+  <div class="qgrid">
+<div class="qcard ok"><div class="qnum">82.2%</div><div class="qlabel">Applicable labels populated</div><div class="qnote">2,972 unlabeled (#40) · 91 pending · 2,020 documented absences</div></div>
+<div class="qcard warn"><div class="qnum">109</div><div class="qlabel">Near-empty documents</div><div class="qnote">under 200 characters of text · issue #63</div></div>
+<div class="qcard warn"><div class="qnum">6</div><div class="qlabel">Placeholders coded populated</div><div class="qnote">e.g. N/A in a date field · issue #62</div></div>
+<div class="qcard warn"><div class="qnum">10 / 55</div><div class="qlabel">Strata without test rows</div><div class="qnote">md5 split leaves them train-only</div></div>
   </div>
+  <h3 style="font-size:1rem;margin:6px 0 8px">Placeholder values coded <code>populated</code> (6)</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>document</th><th>stratum</th><th>field</th><th>detail</th><th>issue</th></tr></thead>
+    <tbody>
+<tr><td><code>DOC-34b3ecf10e85eccb</code></td><td>insurance_claim/outpatient</td><td>date_filed</td><td>value &#x27;N/A&#x27; coded populated</td><td>#62</td></tr>
+<tr><td><code>DOC-34b3ecf10e85eccb</code></td><td>insurance_claim/outpatient</td><td>date_of_loss</td><td>value &#x27;N/A&#x27; coded populated</td><td>#62</td></tr>
+<tr><td><code>DOC-32253e427fc3ee31</code></td><td>insurance_claim/outpatient</td><td>date_filed</td><td>value &#x27;N/A&#x27; coded populated</td><td>#62</td></tr>
+<tr><td><code>DOC-32253e427fc3ee31</code></td><td>insurance_claim/outpatient</td><td>date_of_loss</td><td>value &#x27;N/A&#x27; coded populated</td><td>#62</td></tr>
+<tr><td><code>DOC-c50f8e9afff8e739</code></td><td>insurance_claim/outpatient</td><td>date_filed</td><td>value &#x27;N/A&#x27; coded populated</td><td>#62</td></tr>
+<tr><td><code>DOC-c50f8e9afff8e739</code></td><td>insurance_claim/outpatient</td><td>date_of_loss</td><td>value &#x27;N/A&#x27; coded populated</td><td>#62</td></tr>
+    </tbody></table></div>
 </section>
 
 <section id="interactive">
-  <h2>Interactive Charts</h2>
-  <div class="interactive-grid">
-    <div class="interactive-card"><iframe src="figures_interactive/04_text_length_violin.html" loading="lazy" title="04_text_length_violin"></iframe><div class="ic-caption">04_text_length_violin</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/05_token_budget_coverage.html" loading="lazy" title="05_token_budget_coverage"></iframe><div class="ic-caption">05_token_budget_coverage</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/06_text_length_ecdf.html" loading="lazy" title="06_text_length_ecdf"></iframe><div class="ic-caption">06_text_length_ecdf</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/08_cuad_clause_presence.html" loading="lazy" title="08_cuad_clause_presence"></iframe><div class="ic-caption">08_cuad_clause_presence</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/09_cuad_span_counts.html" loading="lazy" title="09_cuad_span_counts"></iframe><div class="ic-caption">09_cuad_span_counts</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/10_cuad_top_clauses.html" loading="lazy" title="10_cuad_top_clauses"></iframe><div class="ic-caption">10_cuad_top_clauses</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/11_cuad_cooccurrence.html" loading="lazy" title="11_cuad_cooccurrence"></iframe><div class="ic-caption">11_cuad_cooccurrence</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/13_maud_task_frequency.html" loading="lazy" title="13_maud_task_frequency"></iframe><div class="ic-caption">13_maud_task_frequency</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/14_maud_answer_distribution.html" loading="lazy" title="14_maud_answer_distribution"></iframe><div class="ic-caption">14_maud_answer_distribution</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/16_claim_amount.html" loading="lazy" title="16_claim_amount"></iframe><div class="ic-caption">16_claim_amount</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/17_coverage_determination.html" loading="lazy" title="17_coverage_determination"></iframe><div class="ic-caption">17_coverage_determination</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/18_claim_dates.html" loading="lazy" title="18_claim_dates"></iframe><div class="ic-caption">18_claim_dates</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/20_corr_topic_intent.html" loading="lazy" title="20_corr_topic_intent"></iframe><div class="ic-caption">20_corr_topic_intent</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/23_imbalance_treemap.html" loading="lazy" title="23_imbalance_treemap"></iframe><div class="ic-caption">23_imbalance_treemap</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/24_strata_ratio.html" loading="lazy" title="24_strata_ratio"></iframe><div class="ic-caption">24_strata_ratio</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/26_filing_timeline.html" loading="lazy" title="26_filing_timeline"></iframe><div class="ic-caption">26_filing_timeline</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/27_source_proportions.html" loading="lazy" title="27_source_proportions"></iframe><div class="ic-caption">27_source_proportions</div></div>
-    <div class="interactive-card"><iframe src="figures_interactive/30_metadata_heatmap.html" loading="lazy" title="30_metadata_heatmap"></iframe><div class="ic-caption">30_metadata_heatmap</div></div>
+  <h2>Interactive charts (23)</h2>
+  <p class="lede">Hover, zoom and filter. Charts load when you open them, so the page stays fast. <button class="chip" id="load-all" type="button">Load all shown</button></p>
+  <div class="chips" id="ichips"><button class="chip on" data-filter="all" type="button" aria-pressed="true">All</button><button class="chip" data-filter="composition" type="button" aria-pressed="false">Composition &amp; imbalance</button><button class="chip" data-filter="text" type="button" aria-pressed="false">Text &amp; token budgets</button><button class="chip" data-filter="cuad" type="button" aria-pressed="false">Contracts · CUAD</button><button class="chip" data-filter="maud" type="button" aria-pressed="false">Mergers · MAUD</button><button class="chip" data-filter="claims" type="button" aria-pressed="false">Insurance claims</button><button class="chip" data-filter="corr" type="button" aria-pressed="false">Correspondence</button><button class="chip" data-filter="provenance" type="button" aria-pressed="false">Time, sources &amp; metadata</button><button class="chip" data-filter="quality" type="button" aria-pressed="false">Label quality &amp; splits</button></div>
+  <div class="igrid">
+<article class="icard" data-group="text" data-src="figures_interactive/04_text_length_violin.html"><header><span class="num">04</span><h3>Text length</h3><a class="open" href="figures_interactive/04_text_length_violin.html" target="_blank" rel="noopener" aria-label="Open Text length full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.4 MB · embeds plotly.js</small></button></div><p>Log-scale character length per class.</p></article>
+<article class="icard" data-group="text" data-src="figures_interactive/05_token_budget_coverage.html"><header><span class="num">05</span><h3>Token budget coverage</h3><a class="open" href="figures_interactive/05_token_budget_coverage.html" target="_blank" rel="noopener" aria-label="Open Token budget coverage full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Share of documents that fit common context windows.</p></article>
+<article class="icard" data-group="text" data-src="figures_interactive/06_text_length_ecdf.html"><header><span class="num">06</span><h3>Length ECDF</h3><a class="open" href="figures_interactive/06_text_length_ecdf.html" target="_blank" rel="noopener" aria-label="Open Length ECDF full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.4 MB · embeds plotly.js</small></button></div><p>Cumulative distribution of document length per class.</p></article>
+<article class="icard" data-group="cuad" data-src="figures_interactive/08_cuad_clause_presence.html"><header><span class="num">08</span><h3>CUAD clause presence</h3><a class="open" href="figures_interactive/08_cuad_clause_presence.html" target="_blank" rel="noopener" aria-label="Open CUAD clause presence full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.4 MB · embeds plotly.js</small></button></div><p>Contracts annotated with each of the 41 CUAD clauses.</p></article>
+<article class="icard" data-group="cuad" data-src="figures_interactive/09_cuad_span_counts.html"><header><span class="num">09</span><h3>CUAD spans per contract</h3><a class="open" href="figures_interactive/09_cuad_span_counts.html" target="_blank" rel="noopener" aria-label="Open CUAD spans per contract full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>How many labelled spans each contract carries.</p></article>
+<article class="icard" data-group="cuad" data-src="figures_interactive/10_cuad_top_clauses.html"><header><span class="num">10</span><h3>Top CUAD clauses</h3><a class="open" href="figures_interactive/10_cuad_top_clauses.html" target="_blank" rel="noopener" aria-label="Open Top CUAD clauses full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Most frequently annotated clause types.</p></article>
+<article class="icard" data-group="cuad" data-src="figures_interactive/11_cuad_cooccurrence.html"><header><span class="num">11</span><h3>CUAD co-occurrence</h3><a class="open" href="figures_interactive/11_cuad_cooccurrence.html" target="_blank" rel="noopener" aria-label="Open CUAD co-occurrence full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Which clauses appear together in the same contract.</p></article>
+<article class="icard" data-group="maud" data-src="figures_interactive/13_maud_task_frequency.html"><header><span class="num">13</span><h3>MAUD task frequency</h3><a class="open" href="figures_interactive/13_maud_task_frequency.html" target="_blank" rel="noopener" aria-label="Open MAUD task frequency full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Agreements answering each MAUD question.</p></article>
+<article class="icard" data-group="maud" data-src="figures_interactive/14_maud_answer_distribution.html"><header><span class="num">14</span><h3>MAUD answers</h3><a class="open" href="figures_interactive/14_maud_answer_distribution.html" target="_blank" rel="noopener" aria-label="Open MAUD answers full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Answer distribution across MAUD tasks.</p></article>
+<article class="icard" data-group="claims" data-src="figures_interactive/16_claim_amount.html"><header><span class="num">16</span><h3>Claimed amounts</h3><a class="open" href="figures_interactive/16_claim_amount.html" target="_blank" rel="noopener" aria-label="Open Claimed amounts full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Claimed amount distribution by line of business.</p></article>
+<article class="icard" data-group="claims" data-src="figures_interactive/17_coverage_determination.html"><header><span class="num">17</span><h3>Coverage determination</h3><a class="open" href="figures_interactive/17_coverage_determination.html" target="_blank" rel="noopener" aria-label="Open Coverage determination full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Approved / denied / pending outcomes.</p></article>
+<article class="icard" data-group="claims" data-src="figures_interactive/18_claim_dates.html"><header><span class="num">18</span><h3>Claim dates</h3><a class="open" href="figures_interactive/18_claim_dates.html" target="_blank" rel="noopener" aria-label="Open Claim dates full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.4 MB · embeds plotly.js</small></button></div><p>Date of loss vs date filed, and the delay between them.</p></article>
+<article class="icard" data-group="corr" data-src="figures_interactive/20_corr_topic_intent.html"><header><span class="num">20</span><h3>Correspondence topics</h3><a class="open" href="figures_interactive/20_corr_topic_intent.html" target="_blank" rel="noopener" aria-label="Open Correspondence topics full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>content_topic distribution.</p></article>
+<article class="icard" data-group="composition" data-src="figures_interactive/23_imbalance_treemap.html"><header><span class="num">23</span><h3>Imbalance treemap</h3><a class="open" href="figures_interactive/23_imbalance_treemap.html" target="_blank" rel="noopener" aria-label="Open Imbalance treemap full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Every stratum sized by row count.</p></article>
+<article class="icard" data-group="composition" data-src="figures_interactive/24_strata_ratio.html"><header><span class="num">24</span><h3>Strata imbalance ratio</h3><a class="open" href="figures_interactive/24_strata_ratio.html" target="_blank" rel="noopener" aria-label="Open Strata imbalance ratio full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Each stratum relative to its class.</p></article>
+<article class="icard" data-group="provenance" data-src="figures_interactive/26_filing_timeline.html"><header><span class="num">26</span><h3>Filing timeline</h3><a class="open" href="figures_interactive/26_filing_timeline.html" target="_blank" rel="noopener" aria-label="Open Filing timeline full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Document dates over time per class.</p></article>
+<article class="icard" data-group="provenance" data-src="figures_interactive/27_source_proportions.html"><header><span class="num">27</span><h3>Source proportions</h3><a class="open" href="figures_interactive/27_source_proportions.html" target="_blank" rel="noopener" aria-label="Open Source proportions full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Rows per upstream source dataset.</p></article>
+<article class="icard" data-group="provenance" data-src="figures_interactive/30_metadata_heatmap.html"><header><span class="num">30</span><h3>Metadata cardinality</h3><a class="open" href="figures_interactive/30_metadata_heatmap.html" target="_blank" rel="noopener" aria-label="Open Metadata cardinality full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Distinct values per metadata key.</p></article>
+<article class="icard" data-group="quality" data-src="figures_interactive/31_gt_presence.html"><header><span class="num">31</span><h3>Ground-truth presence</h3><a class="open" href="figures_interactive/31_gt_presence.html" target="_blank" rel="noopener" aria-label="Open Ground-truth presence full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>0.0 MB</small></button></div><p>Populated share of applicable label fields, and presence-code mix.</p></article>
+<article class="icard" data-group="quality" data-src="figures_interactive/32_annotation_provenance.html"><header><span class="num">32</span><h3>Annotation regimes</h3><a class="open" href="figures_interactive/32_annotation_provenance.html" target="_blank" rel="noopener" aria-label="Open Annotation regimes full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>0.0 MB</small></button></div><p>The six annotation methods per class, with confidence.</p></article>
+<article class="icard" data-group="quality" data-src="figures_interactive/33_routing_sankey.html"><header><span class="num">33</span><h3>Routing &amp; provenance</h3><a class="open" href="figures_interactive/33_routing_sankey.html" target="_blank" rel="noopener" aria-label="Open Routing &amp; provenance full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>0.0 MB</small></button></div><p>Class → expected_specialist → annotation regime.</p></article>
+<article class="icard" data-group="quality" data-src="figures_interactive/34_context_window_bands.html"><header><span class="num">34</span><h3>Context-window bands</h3><a class="open" href="figures_interactive/34_context_window_bands.html" target="_blank" rel="noopener" aria-label="Open Context-window bands full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>0.0 MB</small></button></div><p>≤4k / ≤16k / ≤32k / &gt;32k share per class.</p></article>
+<article class="icard" data-group="quality" data-src="figures_interactive/36_split_coverage.html"><header><span class="num">36</span><h3>Split coverage</h3><a class="open" href="figures_interactive/36_split_coverage.html" target="_blank" rel="noopener" aria-label="Open Split coverage full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>0.0 MB</small></button></div><p>Test share per stratum vs the 10% md5 target.</p></article>
   </div>
 </section>
 
 <section id="gallery">
-  <h2>All Figures (30)</h2>
-  <div class="gallery" id="gallery-grid">
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/01_type_and_subclass_distribution.png" loading="lazy" alt="01_type_and_subclass_distribution.png"><div class="caption">01_type_and_subclass_distribution</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/02_strata_train_test.png" loading="lazy" alt="02_strata_train_test.png"><div class="caption">02_strata_train_test</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/03_metadata_fill_rate_heatmap.png" loading="lazy" alt="03_metadata_fill_rate_heatmap.png"><div class="caption">03_metadata_fill_rate_heatmap</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/04_text_length_violin.png" loading="lazy" alt="04_text_length_violin.png"><div class="caption">04_text_length_violin</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/05_token_budget_coverage.png" loading="lazy" alt="05_token_budget_coverage.png"><div class="caption">05_token_budget_coverage</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/06_text_length_ecdf.png" loading="lazy" alt="06_text_length_ecdf.png"><div class="caption">06_text_length_ecdf</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/07_length_by_subclass.png" loading="lazy" alt="07_length_by_subclass.png"><div class="caption">07_length_by_subclass</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/08_cuad_clause_presence.png" loading="lazy" alt="08_cuad_clause_presence.png"><div class="caption">08_cuad_clause_presence</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/09_cuad_span_counts.png" loading="lazy" alt="09_cuad_span_counts.png"><div class="caption">09_cuad_span_counts</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/10_cuad_top_clauses.png" loading="lazy" alt="10_cuad_top_clauses.png"><div class="caption">10_cuad_top_clauses</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/11_cuad_cooccurrence.png" loading="lazy" alt="11_cuad_cooccurrence.png"><div class="caption">11_cuad_cooccurrence</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/12_cuad_spans_distribution.png" loading="lazy" alt="12_cuad_spans_distribution.png"><div class="caption">12_cuad_spans_distribution</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/13_maud_task_frequency.png" loading="lazy" alt="13_maud_task_frequency.png"><div class="caption">13_maud_task_frequency</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/14_maud_answer_distribution.png" loading="lazy" alt="14_maud_answer_distribution.png"><div class="caption">14_maud_answer_distribution</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/15_maud_category_coverage.png" loading="lazy" alt="15_maud_category_coverage.png"><div class="caption">15_maud_category_coverage</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/16_claim_amount_distribution.png" loading="lazy" alt="16_claim_amount_distribution.png"><div class="caption">16_claim_amount_distribution</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/17_coverage_determination.png" loading="lazy" alt="17_coverage_determination.png"><div class="caption">17_coverage_determination</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/18_claim_dates_timeline.png" loading="lazy" alt="18_claim_dates_timeline.png"><div class="caption">18_claim_dates_timeline</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/19_claim_subtype_fields.png" loading="lazy" alt="19_claim_subtype_fields.png"><div class="caption">19_claim_subtype_fields</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/20_corr_content_topic.png" loading="lazy" alt="20_corr_content_topic.png"><div class="caption">20_corr_content_topic</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/21_corr_intent.png" loading="lazy" alt="21_corr_intent.png"><div class="caption">21_corr_intent</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/22_corr_sentiment.png" loading="lazy" alt="22_corr_sentiment.png"><div class="caption">22_corr_sentiment</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/23_imbalance_treemap.png" loading="lazy" alt="23_imbalance_treemap.png"><div class="caption">23_imbalance_treemap</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/24_strata_imbalance_ratio.png" loading="lazy" alt="24_strata_imbalance_ratio.png"><div class="caption">24_strata_imbalance_ratio</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/25_minority_strata.png" loading="lazy" alt="25_minority_strata.png"><div class="caption">25_minority_strata</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/26_filing_date_timeline.png" loading="lazy" alt="26_filing_date_timeline.png"><div class="caption">26_filing_date_timeline</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/27_source_proportions.png" loading="lazy" alt="27_source_proportions.png"><div class="caption">27_source_proportions</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/28_date_span_by_type.png" loading="lazy" alt="28_date_span_by_type.png"><div class="caption">28_date_span_by_type</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/29_metadata_correlation.png" loading="lazy" alt="29_metadata_correlation.png"><div class="caption">29_metadata_correlation</div></div>
-    <div class="gallery-item" onclick="openLightbox(this)"><img src="figures/30_metadata_cardinality.png" loading="lazy" alt="30_metadata_cardinality.png"><div class="caption">30_metadata_cardinality</div></div>
+  <h2>All figures (36)</h2>
+  <p class="lede">Select a figure to enlarge it; use the arrow keys to move between figures.</p>
+  <div class="chips" id="gchips"><button class="chip on" data-filter="all" type="button" aria-pressed="true">All</button><button class="chip" data-filter="composition" type="button" aria-pressed="false">Composition &amp; imbalance</button><button class="chip" data-filter="text" type="button" aria-pressed="false">Text &amp; token budgets</button><button class="chip" data-filter="cuad" type="button" aria-pressed="false">Contracts · CUAD</button><button class="chip" data-filter="maud" type="button" aria-pressed="false">Mergers · MAUD</button><button class="chip" data-filter="claims" type="button" aria-pressed="false">Insurance claims</button><button class="chip" data-filter="corr" type="button" aria-pressed="false">Correspondence</button><button class="chip" data-filter="provenance" type="button" aria-pressed="false">Time, sources &amp; metadata</button><button class="chip" data-filter="quality" type="button" aria-pressed="false">Label quality &amp; splits</button></div>
+  <div class="gallery">
+<figure class="gitem" data-group="composition" data-idx="0" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 01: Classes &amp; subclasses" data-title="01 · Classes &amp; subclasses" data-desc="Row counts per doc_type and expected_subclass."><img src="figures/01_type_and_subclass_distribution.png" loading="lazy" alt="Classes &amp; subclasses: Row counts per doc_type and expected_subclass."><figcaption><b>01</b> Classes &amp; subclasses<span>Row counts per doc_type and expected_subclass.</span></figcaption></figure>
+<figure class="gitem" data-group="composition" data-idx="1" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 02: Strata by split" data-title="02 · Strata by split" data-desc="Train/test rows for each of the 55 strata."><img src="figures/02_strata_train_test.png" loading="lazy" alt="Strata by split: Train/test rows for each of the 55 strata."><figcaption><b>02</b> Strata by split<span>Train/test rows for each of the 55 strata.</span></figcaption></figure>
+<figure class="gitem" data-group="provenance" data-idx="2" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 03: Metadata fill rate" data-title="03 · Metadata fill rate" data-desc="Share of rows carrying each blind metadata key, per class."><img src="figures/03_metadata_fill_rate_heatmap.png" loading="lazy" alt="Metadata fill rate: Share of rows carrying each blind metadata key, per class."><figcaption><b>03</b> Metadata fill rate<span>Share of rows carrying each blind metadata key, per class.</span></figcaption></figure>
+<figure class="gitem" data-group="text" data-idx="3" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 04: Text length" data-title="04 · Text length" data-desc="Log-scale character length per class."><img src="figures/04_text_length_violin.png" loading="lazy" alt="Text length: Log-scale character length per class."><figcaption><b>04</b> Text length<span>Log-scale character length per class.</span></figcaption></figure>
+<figure class="gitem" data-group="text" data-idx="4" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 05: Token budget coverage" data-title="05 · Token budget coverage" data-desc="Share of documents that fit common context windows."><img src="figures/05_token_budget_coverage.png" loading="lazy" alt="Token budget coverage: Share of documents that fit common context windows."><figcaption><b>05</b> Token budget coverage<span>Share of documents that fit common context windows.</span></figcaption></figure>
+<figure class="gitem" data-group="text" data-idx="5" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 06: Length ECDF" data-title="06 · Length ECDF" data-desc="Cumulative distribution of document length per class."><img src="figures/06_text_length_ecdf.png" loading="lazy" alt="Length ECDF: Cumulative distribution of document length per class."><figcaption><b>06</b> Length ECDF<span>Cumulative distribution of document length per class.</span></figcaption></figure>
+<figure class="gitem" data-group="text" data-idx="6" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 07: Length by subclass" data-title="07 · Length by subclass" data-desc="Median and spread of length for every subclass."><img src="figures/07_length_by_subclass.png" loading="lazy" alt="Length by subclass: Median and spread of length for every subclass."><figcaption><b>07</b> Length by subclass<span>Median and spread of length for every subclass.</span></figcaption></figure>
+<figure class="gitem" data-group="cuad" data-idx="7" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 08: CUAD clause presence" data-title="08 · CUAD clause presence" data-desc="Contracts annotated with each of the 41 CUAD clauses."><img src="figures/08_cuad_clause_presence.png" loading="lazy" alt="CUAD clause presence: Contracts annotated with each of the 41 CUAD clauses."><figcaption><b>08</b> CUAD clause presence<span>Contracts annotated with each of the 41 CUAD clauses.</span></figcaption></figure>
+<figure class="gitem" data-group="cuad" data-idx="8" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 09: CUAD spans per contract" data-title="09 · CUAD spans per contract" data-desc="How many labelled spans each contract carries."><img src="figures/09_cuad_span_counts.png" loading="lazy" alt="CUAD spans per contract: How many labelled spans each contract carries."><figcaption><b>09</b> CUAD spans per contract<span>How many labelled spans each contract carries.</span></figcaption></figure>
+<figure class="gitem" data-group="cuad" data-idx="9" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 10: Top CUAD clauses" data-title="10 · Top CUAD clauses" data-desc="Most frequently annotated clause types."><img src="figures/10_cuad_top_clauses.png" loading="lazy" alt="Top CUAD clauses: Most frequently annotated clause types."><figcaption><b>10</b> Top CUAD clauses<span>Most frequently annotated clause types.</span></figcaption></figure>
+<figure class="gitem" data-group="cuad" data-idx="10" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 11: CUAD co-occurrence" data-title="11 · CUAD co-occurrence" data-desc="Which clauses appear together in the same contract."><img src="figures/11_cuad_cooccurrence.png" loading="lazy" alt="CUAD co-occurrence: Which clauses appear together in the same contract."><figcaption><b>11</b> CUAD co-occurrence<span>Which clauses appear together in the same contract.</span></figcaption></figure>
+<figure class="gitem" data-group="cuad" data-idx="11" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 12: CUAD span lengths" data-title="12 · CUAD span lengths" data-desc="Distribution of annotated span lengths."><img src="figures/12_cuad_spans_distribution.png" loading="lazy" alt="CUAD span lengths: Distribution of annotated span lengths."><figcaption><b>12</b> CUAD span lengths<span>Distribution of annotated span lengths.</span></figcaption></figure>
+<figure class="gitem" data-group="maud" data-idx="12" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 13: MAUD task frequency" data-title="13 · MAUD task frequency" data-desc="Agreements answering each MAUD question."><img src="figures/13_maud_task_frequency.png" loading="lazy" alt="MAUD task frequency: Agreements answering each MAUD question."><figcaption><b>13</b> MAUD task frequency<span>Agreements answering each MAUD question.</span></figcaption></figure>
+<figure class="gitem" data-group="maud" data-idx="13" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 14: MAUD answers" data-title="14 · MAUD answers" data-desc="Answer distribution across MAUD tasks."><img src="figures/14_maud_answer_distribution.png" loading="lazy" alt="MAUD answers: Answer distribution across MAUD tasks."><figcaption><b>14</b> MAUD answers<span>Answer distribution across MAUD tasks.</span></figcaption></figure>
+<figure class="gitem" data-group="maud" data-idx="14" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 15: MAUD category coverage" data-title="15 · MAUD category coverage" data-desc="Coverage of the MAUD deal-point categories."><img src="figures/15_maud_category_coverage.png" loading="lazy" alt="MAUD category coverage: Coverage of the MAUD deal-point categories."><figcaption><b>15</b> MAUD category coverage<span>Coverage of the MAUD deal-point categories.</span></figcaption></figure>
+<figure class="gitem" data-group="claims" data-idx="15" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 16: Claimed amounts" data-title="16 · Claimed amounts" data-desc="Claimed amount distribution by line of business."><img src="figures/16_claim_amount_distribution.png" loading="lazy" alt="Claimed amounts: Claimed amount distribution by line of business."><figcaption><b>16</b> Claimed amounts<span>Claimed amount distribution by line of business.</span></figcaption></figure>
+<figure class="gitem" data-group="claims" data-idx="16" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 17: Coverage determination" data-title="17 · Coverage determination" data-desc="Approved / denied / pending outcomes."><img src="figures/17_coverage_determination.png" loading="lazy" alt="Coverage determination: Approved / denied / pending outcomes."><figcaption><b>17</b> Coverage determination<span>Approved / denied / pending outcomes.</span></figcaption></figure>
+<figure class="gitem" data-group="claims" data-idx="17" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 18: Claim dates" data-title="18 · Claim dates" data-desc="Date of loss vs date filed, and the delay between them."><img src="figures/18_claim_dates_timeline.png" loading="lazy" alt="Claim dates: Date of loss vs date filed, and the delay between them."><figcaption><b>18</b> Claim dates<span>Date of loss vs date filed, and the delay between them.</span></figcaption></figure>
+<figure class="gitem" data-group="claims" data-idx="18" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 19: Claim field fill" data-title="19 · Claim field fill" data-desc="Ground-truth field coverage per claim subtype."><img src="figures/19_claim_subtype_fields.png" loading="lazy" alt="Claim field fill: Ground-truth field coverage per claim subtype."><figcaption><b>19</b> Claim field fill<span>Ground-truth field coverage per claim subtype.</span></figcaption></figure>
+<figure class="gitem" data-group="corr" data-idx="19" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 20: Correspondence topics" data-title="20 · Correspondence topics" data-desc="content_topic distribution."><img src="figures/20_corr_content_topic.png" loading="lazy" alt="Correspondence topics: content_topic distribution."><figcaption><b>20</b> Correspondence topics<span>content_topic distribution.</span></figcaption></figure>
+<figure class="gitem" data-group="corr" data-idx="20" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 21: Correspondence intent" data-title="21 · Correspondence intent" data-desc="The canonical 8-class intent labels."><img src="figures/21_corr_intent.png" loading="lazy" alt="Correspondence intent: The canonical 8-class intent labels."><figcaption><b>21</b> Correspondence intent<span>The canonical 8-class intent labels.</span></figcaption></figure>
+<figure class="gitem" data-group="corr" data-idx="21" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 22: Correspondence sentiment" data-title="22 · Correspondence sentiment" data-desc="sentiment_label and score distribution."><img src="figures/22_corr_sentiment.png" loading="lazy" alt="Correspondence sentiment: sentiment_label and score distribution."><figcaption><b>22</b> Correspondence sentiment<span>sentiment_label and score distribution.</span></figcaption></figure>
+<figure class="gitem" data-group="composition" data-idx="22" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 23: Imbalance treemap" data-title="23 · Imbalance treemap" data-desc="Every stratum sized by row count."><img src="figures/23_imbalance_treemap.png" loading="lazy" alt="Imbalance treemap: Every stratum sized by row count."><figcaption><b>23</b> Imbalance treemap<span>Every stratum sized by row count.</span></figcaption></figure>
+<figure class="gitem" data-group="composition" data-idx="23" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 24: Strata imbalance ratio" data-title="24 · Strata imbalance ratio" data-desc="Each stratum relative to its class."><img src="figures/24_strata_imbalance_ratio.png" loading="lazy" alt="Strata imbalance ratio: Each stratum relative to its class."><figcaption><b>24</b> Strata imbalance ratio<span>Each stratum relative to its class.</span></figcaption></figure>
+<figure class="gitem" data-group="composition" data-idx="24" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 25: Minority strata" data-title="25 · Minority strata" data-desc="Strata with fewer than 10 rows."><img src="figures/25_minority_strata.png" loading="lazy" alt="Minority strata: Strata with fewer than 10 rows."><figcaption><b>25</b> Minority strata<span>Strata with fewer than 10 rows.</span></figcaption></figure>
+<figure class="gitem" data-group="provenance" data-idx="25" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 26: Filing timeline" data-title="26 · Filing timeline" data-desc="Document dates over time per class."><img src="figures/26_filing_date_timeline.png" loading="lazy" alt="Filing timeline: Document dates over time per class."><figcaption><b>26</b> Filing timeline<span>Document dates over time per class.</span></figcaption></figure>
+<figure class="gitem" data-group="provenance" data-idx="26" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 27: Source proportions" data-title="27 · Source proportions" data-desc="Rows per upstream source dataset."><img src="figures/27_source_proportions.png" loading="lazy" alt="Source proportions: Rows per upstream source dataset."><figcaption><b>27</b> Source proportions<span>Rows per upstream source dataset.</span></figcaption></figure>
+<figure class="gitem" data-group="provenance" data-idx="27" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 28: Date span by class" data-title="28 · Date span by class" data-desc="Earliest to latest document date per class."><img src="figures/28_date_span_by_type.png" loading="lazy" alt="Date span by class: Earliest to latest document date per class."><figcaption><b>28</b> Date span by class<span>Earliest to latest document date per class.</span></figcaption></figure>
+<figure class="gitem" data-group="provenance" data-idx="28" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 29: Metadata correlation" data-title="29 · Metadata correlation" data-desc="Correlation between metadata fields."><img src="figures/29_metadata_correlation.png" loading="lazy" alt="Metadata correlation: Correlation between metadata fields."><figcaption><b>29</b> Metadata correlation<span>Correlation between metadata fields.</span></figcaption></figure>
+<figure class="gitem" data-group="provenance" data-idx="29" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 30: Metadata cardinality" data-title="30 · Metadata cardinality" data-desc="Distinct values per metadata key."><img src="figures/30_metadata_cardinality.png" loading="lazy" alt="Metadata cardinality: Distinct values per metadata key."><figcaption><b>30</b> Metadata cardinality<span>Distinct values per metadata key.</span></figcaption></figure>
+<figure class="gitem" data-group="quality" data-idx="30" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 31: Ground-truth presence" data-title="31 · Ground-truth presence" data-desc="Populated share of applicable label fields, and presence-code mix."><img src="figures/31_gt_presence.png" loading="lazy" alt="Ground-truth presence: Populated share of applicable label fields, and presence-code mix."><figcaption><b>31</b> Ground-truth presence<span>Populated share of applicable label fields, and presence-code mix.</span></figcaption></figure>
+<figure class="gitem" data-group="quality" data-idx="31" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 32: Annotation regimes" data-title="32 · Annotation regimes" data-desc="The six annotation methods per class, with confidence."><img src="figures/32_annotation_provenance.png" loading="lazy" alt="Annotation regimes: The six annotation methods per class, with confidence."><figcaption><b>32</b> Annotation regimes<span>The six annotation methods per class, with confidence.</span></figcaption></figure>
+<figure class="gitem" data-group="quality" data-idx="32" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 33: Routing &amp; provenance" data-title="33 · Routing &amp; provenance" data-desc="Class → expected_specialist → annotation regime."><img src="figures/33_routing_provenance.png" loading="lazy" alt="Routing &amp; provenance: Class → expected_specialist → annotation regime."><figcaption><b>33</b> Routing &amp; provenance<span>Class → expected_specialist → annotation regime.</span></figcaption></figure>
+<figure class="gitem" data-group="quality" data-idx="33" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 34: Context-window bands" data-title="34 · Context-window bands" data-desc="≤4k / ≤16k / ≤32k / &gt;32k share per class."><img src="figures/34_context_window_bands.png" loading="lazy" alt="Context-window bands: ≤4k / ≤16k / ≤32k / &gt;32k share per class."><figcaption><b>34</b> Context-window bands<span>≤4k / ≤16k / ≤32k / &gt;32k share per class.</span></figcaption></figure>
+<figure class="gitem" data-group="quality" data-idx="34" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 35: Quality watchlist" data-title="35 · Quality watchlist" data-desc="Near-empty texts (#63) and placeholders coded populated (#62)."><img src="figures/35_quality_watchlist.png" loading="lazy" alt="Quality watchlist: Near-empty texts (#63) and placeholders coded populated (#62)."><figcaption><b>35</b> Quality watchlist<span>Near-empty texts (#63) and placeholders coded populated (#62).</span></figcaption></figure>
+<figure class="gitem" data-group="quality" data-idx="35" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Enlarge figure 36: Split coverage" data-title="36 · Split coverage" data-desc="Test share per stratum vs the 10% md5 target."><img src="figures/36_split_coverage.png" loading="lazy" alt="Split coverage: Test share per stratum vs the 10% md5 target."><figcaption><b>36</b> Split coverage<span>Test share per stratum vs the 10% md5 target.</span></figcaption></figure>
   </div>
 </section>
 
 <section id="tables">
-  <h2>Data Tables (17)</h2>
-  <div class="tables-grid">
-    <a class="table-card" href="tables/claim_amount_stats.csv"><div class="icon">📊</div><div class="info"><div class="name">claim_amount_stats.csv</div><div class="desc">claim_amount_stats.csv</div></div></a>
-    <a class="table-card" href="tables/claim_field_coverage.csv"><div class="icon">📊</div><div class="info"><div class="name">claim_field_coverage.csv</div><div class="desc">claim_field_coverage.csv</div></div></a>
-    <a class="table-card" href="tables/correspondence_topic_intent.csv"><div class="icon">📊</div><div class="info"><div class="name">correspondence_topic_intent.csv</div><div class="desc">correspondence_topic_intent.csv</div></div></a>
-    <a class="table-card" href="tables/cuad_clause_stats.csv"><div class="icon">📊</div><div class="info"><div class="name">cuad_clause_stats.csv</div><div class="desc">cuad_clause_stats.csv</div></div></a>
-    <a class="table-card" href="tables/cuad_cooccurrence_matrix.csv"><div class="icon">📊</div><div class="info"><div class="name">cuad_cooccurrence_matrix.csv</div><div class="desc">cuad_cooccurrence_matrix.csv</div></div></a>
-    <a class="table-card" href="tables/imbalance_metrics.json"><div class="icon">📋</div><div class="info"><div class="name">imbalance_metrics.json</div><div class="desc">imbalance_metrics.json</div></div></a>
-    <a class="table-card" href="tables/integrity_report.json"><div class="icon">📋</div><div class="info"><div class="name">integrity_report.json</div><div class="desc">integrity_report.json</div></div></a>
-    <a class="table-card" href="tables/maud_task_stats.csv"><div class="icon">📊</div><div class="info"><div class="name">maud_task_stats.csv</div><div class="desc">maud_task_stats.csv</div></div></a>
-    <a class="table-card" href="tables/metadata_coverage_by_type.csv"><div class="icon">📊</div><div class="info"><div class="name">metadata_coverage_by_type.csv</div><div class="desc">metadata_coverage_by_type.csv</div></div></a>
-    <a class="table-card" href="tables/minority_strata_report.csv"><div class="icon">📊</div><div class="info"><div class="name">minority_strata_report.csv</div><div class="desc">minority_strata_report.csv</div></div></a>
-    <a class="table-card" href="tables/provenance_by_type.csv"><div class="icon">📊</div><div class="info"><div class="name">provenance_by_type.csv</div><div class="desc">provenance_by_type.csv</div></div></a>
-    <a class="table-card" href="tables/provenance_detailed.csv"><div class="icon">📊</div><div class="info"><div class="name">provenance_detailed.csv</div><div class="desc">provenance_detailed.csv</div></div></a>
-    <a class="table-card" href="tables/strata_counts.csv"><div class="icon">📊</div><div class="info"><div class="name">strata_counts.csv</div><div class="desc">strata_counts.csv</div></div></a>
-    <a class="table-card" href="tables/strata_imbalance_detailed.csv"><div class="icon">📊</div><div class="info"><div class="name">strata_imbalance_detailed.csv</div><div class="desc">strata_imbalance_detailed.csv</div></div></a>
-    <a class="table-card" href="tables/temporal_summary.csv"><div class="icon">📊</div><div class="info"><div class="name">temporal_summary.csv</div><div class="desc">temporal_summary.csv</div></div></a>
-    <a class="table-card" href="tables/text_length_stats_by_type.csv"><div class="icon">📊</div><div class="info"><div class="name">text_length_stats_by_type.csv</div><div class="desc">text_length_stats_by_type.csv</div></div></a>
-    <a class="table-card" href="tables/token_budget_coverage.csv"><div class="icon">📊</div><div class="info"><div class="name">token_budget_coverage.csv</div><div class="desc">token_budget_coverage.csv</div></div></a>
+  <h2>Data tables (22)</h2>
+  <p class="lede">Select a table to preview it. Select a column header to sort it.</p>
+  <div class="tgrid">
+<button class="tcard" type="button" data-table="annotation_provenance.csv"><span class="ext">csv</span><span class="tname">annotation_provenance.csv</span><span class="tdesc">Annotation regime counts per class.</span></button>
+<button class="tcard" type="button" data-table="claim_amount_stats.csv"><span class="ext">csv</span><span class="tname">claim_amount_stats.csv</span><span class="tdesc">Claimed amount statistics per subtype.</span></button>
+<button class="tcard" type="button" data-table="claim_field_coverage.csv"><span class="ext">csv</span><span class="tname">claim_field_coverage.csv</span><span class="tdesc">Insurance GT field fill rate per subtype.</span></button>
+<button class="tcard" type="button" data-table="context_window_bands.csv"><span class="ext">csv</span><span class="tname">context_window_bands.csv</span><span class="tdesc">Context-window band shares per class.</span></button>
+<button class="tcard" type="button" data-table="correspondence_topic_intent.csv"><span class="ext">csv</span><span class="tname">correspondence_topic_intent.csv</span><span class="tdesc">Topic × intent cross-tab for correspondence.</span></button>
+<button class="tcard" type="button" data-table="cuad_clause_stats.csv"><span class="ext">csv</span><span class="tname">cuad_clause_stats.csv</span><span class="tdesc">Per-clause CUAD presence and span counts.</span></button>
+<button class="tcard" type="button" data-table="cuad_cooccurrence_matrix.csv"><span class="ext">csv</span><span class="tname">cuad_cooccurrence_matrix.csv</span><span class="tdesc">CUAD clause co-occurrence counts.</span></button>
+<button class="tcard" type="button" data-table="data_quality_watchlist.csv"><span class="ext">csv</span><span class="tname">data_quality_watchlist.csv</span><span class="tdesc">Rows needing owner attention (read-only).</span></button>
+<button class="tcard" type="button" data-table="gt_presence_by_field.csv"><span class="ext">csv</span><span class="tname">gt_presence_by_field.csv</span><span class="tdesc">gt_presence codes per class and field.</span></button>
+<button class="tcard" type="button" data-table="imbalance_metrics.json"><span class="ext">json</span><span class="tname">imbalance_metrics.json</span><span class="tdesc">Imbalance ratios and entropy.</span></button>
+<button class="tcard" type="button" data-table="integrity_report.json"><span class="ext">json</span><span class="tname">integrity_report.json</span><span class="tdesc">P1 structural integrity and provenance audit.</span></button>
+<button class="tcard" type="button" data-table="maud_task_stats.csv"><span class="ext">csv</span><span class="tname">maud_task_stats.csv</span><span class="tdesc">Per-task MAUD answer counts.</span></button>
+<button class="tcard" type="button" data-table="metadata_coverage_by_type.csv"><span class="ext">csv</span><span class="tname">metadata_coverage_by_type.csv</span><span class="tdesc">Blind metadata key coverage per class.</span></button>
+<button class="tcard" type="button" data-table="minority_strata_report.csv"><span class="ext">csv</span><span class="tname">minority_strata_report.csv</span><span class="tdesc">Strata with fewer than 10 rows.</span></button>
+<button class="tcard" type="button" data-table="provenance_by_type.csv"><span class="ext">csv</span><span class="tname">provenance_by_type.csv</span><span class="tdesc">Source datasets per class.</span></button>
+<button class="tcard" type="button" data-table="provenance_detailed.csv"><span class="ext">csv</span><span class="tname">provenance_detailed.csv</span><span class="tdesc">Source, revision and annotation provenance detail.</span></button>
+<button class="tcard" type="button" data-table="split_coverage_by_stratum.csv"><span class="ext">csv</span><span class="tname">split_coverage_by_stratum.csv</span><span class="tdesc">Train/test counts and test share per stratum.</span></button>
+<button class="tcard" type="button" data-table="strata_counts.csv"><span class="ext">csv</span><span class="tname">strata_counts.csv</span><span class="tdesc">Rows per doc_type × subclass stratum.</span></button>
+<button class="tcard" type="button" data-table="strata_imbalance_detailed.csv"><span class="ext">csv</span><span class="tname">strata_imbalance_detailed.csv</span><span class="tdesc">Per-stratum counts, shares and test share.</span></button>
+<button class="tcard" type="button" data-table="temporal_summary.csv"><span class="ext">csv</span><span class="tname">temporal_summary.csv</span><span class="tdesc">Date ranges per class.</span></button>
+<button class="tcard" type="button" data-table="text_length_stats_by_type.csv"><span class="ext">csv</span><span class="tname">text_length_stats_by_type.csv</span><span class="tdesc">Character-length percentiles per class.</span></button>
+<button class="tcard" type="button" data-table="token_budget_coverage.csv"><span class="ext">csv</span><span class="tname">token_budget_coverage.csv</span><span class="tdesc">Share of documents within each token budget.</span></button>
   </div>
+  <div class="tbar"><b id="tname"></b><input id="tq" type="search" placeholder="Filter rows" aria-label="Filter rows">
+    <span id="tcount" class="qnote"></span><a id="tdl" href="#" download>Download</a></div>
+  <div class="tablewrap" id="tview"></div>
 </section>
 
 <section id="report">
-  <h2>Full Summary Report</h2>
-  <div class="report-md" id="report-content">Loading...</div>
+  <h2>Summary report</h2>
+  <div class="report" id="report-body">Loading…</div>
 </section>
+</main>
 
+<footer><div class="wrap">
+  Generated by <code>scripts/reports/generate_index.py</code> from <code>run_all.py</code> (P0–P6) output ·
+  <a href="https://github.com/Exios66/Mailroom-Corpus-EDA">Source</a> · <a href="https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset">Dataset</a> ·
+  <a href="https://exios66.github.io/claims-data-eda/">Claims EDA</a> ·
+  <a href="https://exios66.github.io/Enron-Evaluation-Environment/">Enron EDA</a>
+</div></footer>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Figure viewer">
+  <button class="x" type="button" aria-label="Close">×</button>
+  <button class="prev" type="button" aria-label="Previous figure">‹</button>
+  <button class="next" type="button" aria-label="Next figure">›</button>
+  <img alt=""><div class="cap"></div>
 </div>
-
-<footer>
-  <p>mailroom-dataset Corpus EDA &mdash; Generated by <code>run_all.py</code> (P0&ndash;P6) &mdash; <a href="https://github.com/Exios66/Mailroom-Corpus-EDA">Source</a></p>
-  <div class="sibling-links">
-    <a href="https://exios66.github.io/claims-data-eda/">Claims EDA &rarr;</a>
-    <a href="https://exios66.github.io/Enron-Evaluation-Environment/">Enron EDA &rarr;</a>
-  </div>
-</footer>
-
-<div class="lightbox" id="lightbox" onclick="closeLightbox()">
-  <div class="close">&times;</div>
-  <img id="lightbox-img" src="" alt="">
-  <div class="caption-bar" id="lightbox-caption"></div>
-</div>
-
-<button class="scroll-top" id="scrollTop" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="Scroll to top">&uarr;</button>
-
 <script>
-/* ── Lightbox ── */
-function openLightbox(el) {
-  const img = el.querySelector('img');
-  const cap = el.querySelector('.caption');
-  document.getElementById('lightbox-img').src = img.src;
-  document.getElementById('lightbox-caption').textContent = cap ? cap.textContent : '';
-  document.getElementById('lightbox').classList.add('active');
-}
-function closeLightbox() { document.getElementById('lightbox').classList.remove('active'); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
-
-/* ── Render markdown ── */
-function renderMd(url, elId) {
-  fetch(url).then(r => r.text()).then(md => {
-    let html = md
-      .replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
-      .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-      .replace(/^## (.+)$/gm, '<h2>$1</h2>')
-      .replace(/^# (.+)$/gm, '<h1>$1</h1>')
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/^>\s?(.+)$/gm, '<blockquote>$1</blockquote>')
-      .replace(/<\/blockquote>\s*<blockquote>/g, '<br>')
-      .replace(/\|(.+)\|/g, (m) => {
-        const cells = m.split('|').filter(c => c.trim());
-        if (cells.every(c => /^[\s\-:]+$/.test(c))) return '';
-        return '<tr>' + cells.map(c => `<td>${c.trim()}</td>`).join('') + '</tr>';
-      })
-      .replace(/(<tr>[\s\S]*?<\/tr>)/g, '<table>$1</table>')
-      .replace(/<\/table>\s*<table>/g, '')
-      .replace(/^- (.+)$/gm, '<li>$1</li>')
-      .replace(/(<li>[\s\S]*?<\/li>)/g, (m) => { return m.includes('</ul>') ? m : '<ul>' + m + '</ul>'; })
-      .replace(/<\/ul>\s*<ul>/g, '')
-      .replace(/\n{2,}/g, '</p><p>')
-      .replace(/\n/g, '<br>');
-    document.getElementById(elId).innerHTML = '<p>' + html + '</p>';
-  }).catch(() => {
-    document.getElementById(elId).innerHTML = '<p><a href="' + url + '">View raw markdown</a></p>';
-  });
-}
-renderMd('SUMMARY_REPORT.md', 'report-content');
-
-/* ── Smooth scroll ── */
-document.querySelectorAll('.nav a[href^="#"]').forEach(a => {
-  a.addEventListener('click', e => {
-    e.preventDefault();
-    const target = document.querySelector(a.getAttribute('href'));
-    if (target) target.scrollIntoView({ behavior:'smooth', block:'start' });
-  });
-});
-
-/* ── Scroll spy ── */
-const sections = document.querySelectorAll('section[id]');
-const navLinks = document.querySelectorAll('.nav a[href^="#"]');
-const observer = new IntersectionObserver(entries => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      navLinks.forEach(l => l.classList.remove('active'));
-      const active = document.querySelector(`.nav a[href="#${entry.target.id}"]`);
-      if (active) active.classList.add('active');
-    }
-  });
-}, { rootMargin: '-20% 0px -70% 0px' });
-sections.forEach(s => observer.observe(s));
-
-/* ── Scroll to top ── */
-const scrollBtn = document.getElementById('scrollTop');
-window.addEventListener('scroll', () => {
-  scrollBtn.classList.toggle('visible', window.scrollY > 400);
-});
+(() => {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  // theme
+  const root = document.documentElement, tbtn = $('#theme');
+  const setTheme = t => { if (t) root.dataset.theme = t; else delete root.dataset.theme;
+    tbtn.textContent = (t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark' ? '☀ Light' : '☾ Dark'; };
+  try { setTheme(localStorage.getItem('theme')); } catch (e) { setTheme(null); }
+  tbtn.addEventListener('click', () => { const cur = root.dataset.theme ||
+      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    const next = cur === 'dark' ? 'light' : 'dark'; setTheme(next);
+    try { localStorage.setItem('theme', next); } catch (e) {} });
+  // interactive: load on demand (each legacy chart embeds ~4 MB of plotly.js)
+  $$('.icard .load').forEach(b => b.addEventListener('click', () => {
+    const card = b.closest('.icard'), f = document.createElement('iframe');
+    f.src = card.dataset.src; f.title = $('h3', card).textContent; f.loading = 'lazy';
+    b.replaceWith(f); }));
+  $('#load-all')?.addEventListener('click', () => $$('.icard:not(.hidden) .load').forEach(b => b.click()));
+  // filters
+  const filter = (chipsSel, itemsSel) => $$(chipsSel).forEach(c => c.addEventListener('click', () => {
+    $$(chipsSel).forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-pressed', String(x === c)); });
+    $$(itemsSel).forEach(it => it.classList.toggle('hidden', c.dataset.filter !== 'all' && it.dataset.group !== c.dataset.filter)); }));
+  filter('#gchips .chip', '.gitem'); filter('#ichips .chip', '.icard');
+  // lightbox
+  const lb = $('#lb'), items = () => $$('.gitem:not(.hidden)'); let cur = 0, opener = null;
+  const closeLb = () => { lb.classList.remove('on'); if (opener) opener.focus(); opener = null; };
+  const show = i => { const list = items(); if (!list.length) return; cur = (i + list.length) % list.length;
+    const it = list[cur]; $('img', lb).src = $('img', it).src; $('img', lb).alt = $('img', it).alt;
+    $('.cap', lb).innerHTML = ''; const t = document.createElement('b'); t.textContent = it.dataset.title;
+    const d = document.createElement('span'); d.textContent = it.dataset.desc; $('.cap', lb).append(t, d);
+    if (!lb.classList.contains('on')) { opener = document.activeElement; lb.classList.add('on'); $('.x', lb).focus(); } };
+  $$('.gitem').forEach(it => { const open = () => show(items().indexOf(it));
+    it.addEventListener('click', open); it.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }); });
+  $('.x', lb).onclick = closeLb;
+  $('.prev', lb).onclick = e => { e.stopPropagation(); show(cur - 1); };
+  $('.next', lb).onclick = e => { e.stopPropagation(); show(cur + 1); };
+  lb.addEventListener('click', e => { if (e.target === lb) closeLb(); });
+  document.addEventListener('keydown', e => { if (!lb.classList.contains('on')) return;
+    if (e.key === 'Escape') closeLb(); if (e.key === 'ArrowLeft') show(cur - 1);
+    if (e.key === 'Tab') { const f = $$('button', lb), i = f.indexOf(document.activeElement);
+      e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); }
+    if (e.key === 'ArrowRight') show(cur + 1); });
+  // table viewer: CSV parse + sort + filter, JSON pretty-print
+  const parseCSV = txt => { const rows = []; let row = [], f = '', q = false;
+    for (let i = 0; i < txt.length; i++) { const c = txt[i];
+      if (q) { if (c === '"' && txt[i + 1] === '"') { f += '"'; i++; } else if (c === '"') q = false; else f += c; }
+      else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
+      else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; } else if (c !== '\r') f += c; }
+    if (f || row.length) { row.push(f); rows.push(row); } return rows; };
+  const view = $('#tview'), tq = $('#tq'), tname = $('#tname'), tdl = $('#tdl');
+  let data = null, sortCol = -1, asc = true, req = 0;
+  const isNum = v => v !== '' && !isNaN(+v);
+  const render = () => { if (!data) return; const [head, ...body] = data; const q = tq.value.toLowerCase();
+    let rows = body.filter(r => !q || r.join(' ').toLowerCase().includes(q));
+    if (sortCol >= 0) rows.sort((a, b) => { const x = a[sortCol], y = b[sortCol];
+      const r = isNum(x) && isNum(y) ? x - y : String(x).localeCompare(String(y)); return asc ? r : -r; });
+    const t = document.createElement('table'), th = t.createTHead().insertRow();
+    head.forEach((h, i) => { const c = document.createElement('th'), b = document.createElement('button');
+      c.scope = 'col'; c.setAttribute('aria-sort', i === sortCol ? (asc ? 'ascending' : 'descending') : 'none');
+      b.type = 'button'; b.className = 'sort'; b.textContent = h + (i === sortCol ? (asc ? ' ▲' : ' ▼') : '');
+      b.onclick = () => { asc = sortCol === i ? !asc : true; sortCol = i; render();
+        view.querySelectorAll('th button')[i].focus(); };
+      c.append(b); th.append(c); });
+    const tb = t.createTBody(); rows.slice(0, 1000).forEach(r => { const tr = tb.insertRow();
+      r.forEach(v => { const td = tr.insertCell(); td.textContent = v; if (isNum(v)) td.className = 'n'; }); });
+    view.replaceChildren(t); $('#tcount').textContent = `${rows.length.toLocaleString()} of ${body.length.toLocaleString()} rows`; };
+  const open = name => { $$('.tcard').forEach(c => c.classList.toggle('on', c.dataset.table === name));
+    // Each selection supersedes the last: clear its state, and drop any late response.
+    const mine = ++req; data = null; tq.disabled = true; tq.value = ''; sortCol = -1;
+    tname.textContent = name; tdl.href = 'tables/' + name; view.textContent = 'Loading…'; $('#tcount').textContent = '';
+    fetch('tables/' + name).then(r => { if (!r.ok) throw r.status; return r.text(); }).then(txt => {
+      if (mine !== req) return;
+      if (name.endsWith('.json')) { data = null; tq.disabled = true; const pre = document.createElement('pre');
+        try { pre.textContent = JSON.stringify(JSON.parse(txt), null, 2); } catch (e) { pre.textContent = txt; }
+        view.replaceChildren(pre); $('#tcount').textContent = ''; }
+      else { tq.disabled = false; data = parseCSV(txt.trim()); render(); } })
+    .catch(() => { if (mine === req) view.textContent = 'Could not load this table here — use the download link.'; }); };
+  $$('.tcard').forEach(c => c.addEventListener('click', () => open(c.dataset.table)));
+  tq.addEventListener('input', render);
+  if ($$('.tcard').length) open(($('.tcard[data-table="data_quality_watchlist.csv"]') || $('.tcard')).dataset.table);
+  // report markdown: marked renders, DOMPurify strips any raw HTML/script; without both, show plain text
+  // deferred marked.js runs before DOMContentLoaded, after this inline script
+  const loadReport = () => fetch('SUMMARY_REPORT.md').then(r => r.text()).then(md => { const el = $('#report-body');
+    if (window.marked && window.DOMPurify) el.innerHTML = DOMPurify.sanitize(marked.parse(md)); else { const pre = document.createElement('pre');
+      pre.textContent = md; el.replaceChildren(pre); } })
+  .catch(() => { $('#report-body').innerHTML = '<p><a href="SUMMARY_REPORT.md">Open the raw report</a></p>'; });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadReport); else loadReport();
+  // scroll spy
+  const links = $$('nav.top a[href^="#"]');
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting)
+    links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id)); }),
+    { rootMargin: '-30% 0px -65% 0px' });
+  $$('section[id]').forEach(s => io.observe(s));
+})();
 </script>
 </body>
 </html>

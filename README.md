@@ -2,13 +2,13 @@
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/assets/readme/hero-mobile.svg"/>
-  <img src="docs/assets/readme/hero.svg" alt="Mailroom Corpus EDA: a bar chart of the five document classes in the v9.2 corpus beside the seven analysis phases P0 to P6" width="100%"/>
+  <img src="docs/assets/readme/hero.svg" alt="Mailroom Corpus EDA: a bar chart of the five document classes in the v9.3 corpus beside the seven analysis phases P0 to P6" width="100%"/>
 </picture>
 
 <br/>
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](pyproject.toml)
-[![Corpus v9.2](https://img.shields.io/badge/corpus-v9.2-6C63FF?style=for-the-badge)](src/mailroom_eda/config.py)
+[![Corpus v9.3](https://img.shields.io/badge/corpus-v9.3-6C63FF?style=for-the-badge)](src/mailroom_eda/config.py)
 [![Seven phases](https://img.shields.io/badge/analysis-P0–P6-22C55E?style=for-the-badge)](run_all.py)
 [![Dataset](https://img.shields.io/badge/🤗_HF-mailroom--dataset-FFD21E?style=for-the-badge)](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset)
 
@@ -53,8 +53,8 @@ inspect document composition and provenance, identify quality gaps, produce
 static and interactive reports, and stage cast-safe exports through the
 centralized Hugging Face helpers.
 
-The loader pins **mailroom-dataset v9.2**: tag/card commit `670e8bc6`, data
-commit `d49f60a4`, **3,302 documents across five classes and 55 strata**.
+The loader pins **mailroom-dataset v9.3**: tag/card commit `ccd040f6`, data
+commit `7fd99b40`, **3,302 documents across five classes and 55 strata**.
 The pin is defined in [`src/mailroom_eda/config.py`](src/mailroom_eda/config.py);
 consumer repositories keep their own explicit revisions. The frozen v8
 [`mailroom-corpus`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-corpus)
@@ -69,7 +69,7 @@ analysis and publication helpers.
 <div align="center">
 <picture>
   <source media="(max-width: 640px)" srcset="docs/assets/readme/stats-mobile.svg"/>
-  <img src="docs/assets/readme/stats.svg" alt="By the numbers: 3,302 documents in the v9.2 pin, five document classes, 55 strata, 13,753 CUAD spans, seven analysis phases and 48 figures" width="100%"/>
+  <img src="docs/assets/readme/stats.svg" alt="By the numbers: 3,302 documents in the v9.3 pin, five document classes, 55 strata, 13,753 CUAD spans, seven analysis phases and 59 figures" width="100%"/>
 </picture>
 </div>
 
@@ -81,7 +81,7 @@ analysis and publication helpers.
 | :--- | :--- |
 | You want to know what is in `mailroom-dataset` before trusting a model trained or evaluated on it | You want to train or score a model. Training lives in [mailroom-ml](https://github.com/LLM-Mailroom-Services/mailroom-ml) and metrics in [llm-dojo-scoring](https://github.com/Exios66/llm-dojo-scoring) |
 | You need to publish to the Hugging Face Hub with cast-safe metadata, safe JSONL line boundaries and SHA-256 verification | You only want to read the data. Download the pinned revision from the Hub; public reads need no token |
-| You want reproducible figures and tables from a pinned corpus revision | You want to analyze the frozen v8 baseline. The analysis reads v9.2; v8 is the separate [`mailroom-corpus`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-corpus) dataset, with its tooling archived under `scripts/archive/v8/` |
+| You want reproducible figures and tables from a pinned corpus revision | You want to analyze the frozen v8 baseline. The analysis reads v9.3; v8 is the separate [`mailroom-corpus`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-corpus) dataset, with its tooling archived under `scripts/archive/v8/` |
 
 <a id="quickstart"></a>
 
@@ -126,7 +126,7 @@ committed reports incidentally.
 ## 📊 Corpus at a glance
 
 <div align="center">
-<img src="docs/assets/readme/tui.svg" alt="Terminal dashboard: the five document classes with counts and shares of the 3,302-document v9.2 corpus, beside a log of what the analysis produced" width="90%"/>
+<img src="docs/assets/readme/tui.svg" alt="Terminal dashboard: the five document classes with counts and shares of the 3,302-document v9.3 corpus, beside a log of what the analysis produced" width="90%"/>
 </div>
 
 <div align="center">
@@ -194,8 +194,9 @@ Subset runs and `--no-interactive` leave the full summary untouched.
 | Artifact | Description |
 |:---|:---|
 | [`reports/SUMMARY_REPORT.md`](reports/SUMMARY_REPORT.md) | Narrative summary of all findings |
-| [`reports/figures/`](reports/figures/) | 30 static PNGs (text/token, CUAD, MAUD, claims, correspondence, imbalance, temporal, metadata) |
-| [`reports/figures_interactive/`](reports/figures_interactive/) | 18 Plotly HTML figures |
+| [`reports/figures/`](reports/figures/) | 36 static PNGs (text/token, CUAD, MAUD, claims, correspondence, imbalance, temporal, metadata, and 31–36: label quality, annotation provenance, routing, context bands, quality watchlist, split coverage) |
+| [`reports/figures_interactive/`](reports/figures_interactive/) | 23 Plotly HTML figures (the five new ones, 31–34 and 36, load plotly.js from a CDN, ~10–25 KB each; 35 is static only) |
+| [`reports/index.html`](reports/index.html) | The [live report site](https://exios66.github.io/Mailroom-Corpus-EDA/), built by `scripts/reports/generate_index.py` and published to `gh-pages` with `scripts/reports/deploy_site.py --push` |
 | [`reports/tables/`](reports/tables/) | CSV/JSON tables |
 
 <a id="dataset-cards"></a>
@@ -323,7 +324,7 @@ are not dependency-free tests. For the read-only corpus coverage audit:
 | | Neighbour | Relationship |
 | :---: | :--- | :--- |
 | 🏛️ | [`Digital-Mailroom`](https://github.com/LLM-Mailroom-Services/Digital-Mailroom) | The integration hub. It imports this repository as a virtual, nonbuilt uv member |
-| 🤗 | [`mailroom-dataset`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset) | The corpus published through this repository's centralized helpers, pinned here at v9.2 |
+| 🤗 | [`mailroom-dataset`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset) | The corpus published through this repository's centralized helpers, pinned here at v9.3 |
 | 🧠 | [`llm-mailroom`](https://github.com/Exios66/llm-mailroom) | The pipeline. It keeps its own explicit dataset revision, and the taxonomy integration tests here need a sibling llm-mailroom checkout |
 | 🥋 | [`llm-dojo-scoring`](https://github.com/Exios66/llm-dojo-scoring) | The scoring engine in the same constellation; this repository does not redefine metrics |
 
@@ -348,7 +349,7 @@ No. `run_all.py` writes local reports and staged exports only. Reports and expor
 <details>
 <summary><b>Which revision does the analysis read?</b></summary>
 
-**mailroom-dataset v9.2**: tag/card commit `670e8bc6`, data commit `d49f60a4`, pinned in [`src/mailroom_eda/config.py`](src/mailroom_eda/config.py). Consumer repositories keep their own explicit revisions.
+**mailroom-dataset v9.3**: tag/card commit `ccd040f6`, data commit `7fd99b40`, pinned in [`src/mailroom_eda/config.py`](src/mailroom_eda/config.py). Consumer repositories keep their own explicit revisions.
 
 </details>
 

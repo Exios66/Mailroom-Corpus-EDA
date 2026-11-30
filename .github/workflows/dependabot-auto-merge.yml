@@ -14,16 +14,50 @@ permissions:
 jobs:
   dependabot:
     runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]'
+    # Gate on the PR author, not the actor (github.actor can be spoofed or stale on a re-run).
+    # The job runs on EVERY head update of a Dependabot PR, including a maintainer's push, so
+    # that auto-merge enabled by an earlier run is switched off once anyone else's commit lands.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
       - name: Dependabot metadata
         id: metadata
+        # Never let a metadata failure skip the disable step below (enable then stays off,
+        # because update-type is empty).
+        continue-on-error: true
         uses: dependabot/fetch-metadata@v3
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
 
+      # fetch-metadata classifies only the first commit, so check every commit: the author must
+      # be dependabot[bot]; the committer may be dependabot[bot] or web-flow (GitHub's web/API
+      # committer), never anyone else. One other commit keeps the PR out of auto-merge.
+      - name: Every commit is from Dependabot
+        id: authors
+        run: |
+          others="$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100" --paginate \
+            --jq '.[] | select(.author.login != "dependabot[bot]" or (.committer.login != "dependabot[bot]" and .committer.login != "web-flow")) | "\(.sha[0:7]) author=\(.author.login) committer=\(.committer.login)"')"
+          if [ -n "$others" ]; then
+            echo "Not auto-merging, non-Dependabot commits: $(echo "$others" | paste -sd, -)"
+            echo "only_dependabot=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "only_dependabot=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Auto-merge stays on across pushes by users with write access, so turn it off here.
+      - name: Disable auto-merge when any commit is not Dependabot's
+        if: steps.authors.outputs.only_dependabot != 'true'
+        run: gh pr merge --disable-auto "$PR_URL" || echo "auto-merge was not enabled"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Enable auto-merge (squash) for patch/minor
         if: >-
+          steps.authors.outputs.only_dependabot == 'true' &&
           contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'),
                    steps.metadata.outputs.update-type)
         run: gh pr merge --auto --squash "$PR_URL"

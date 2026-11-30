@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 340" width="900" height="340" role="img" aria-labelledby="t d" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace">
   <title id="t">~/Mailroom-Corpus-EDA — run_all.py</title>
-  <desc id="d">Dashboard: the five document classes with their counts and share of the 3,302-document v9.2 corpus, and a log of what the analysis produced.</desc>
+  <desc id="d">Dashboard: the five document classes with their counts and share of the 3,302-document v9.3 corpus, and a log of what the analysis produced.</desc>
   <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1117"/><stop offset="1" stop-color="#161b2e"/></linearGradient><linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
   <style>@media (prefers-reduced-motion: reduce){.motion{display:none}}</style>
   <rect x="1" y="1" width="898" height="338" rx="16" fill="url(#bg)" stroke="#30363d" stroke-width="2"/>
@@ -45,7 +45,7 @@
 <text x="356" y="240" font-size="13" fill="#e2e8f0" font-weight="700">152 · 5%</text>
 <rect x="474" y="90" width="50" height="19" rx="4" fill="#7ee787" fill-opacity=".16"/>
 <text x="499" y="104" font-size="11" fill="#7ee787" font-weight="700" text-anchor="middle">OK</text>
-<text x="534" y="104" font-size="13" fill="#c9d1d9">P0 fetched the pinned v9.2 corpus</text>
+<text x="534" y="104" font-size="13" fill="#c9d1d9">P0 fetched the pinned v9.3 corpus</text>
 <rect x="474" y="118" width="50" height="19" rx="4" fill="#7ee787" fill-opacity=".16"/>
 <text x="499" y="132" font-size="11" fill="#7ee787" font-weight="700" text-anchor="middle">OK</text>
 <text x="534" y="132" font-size="13" fill="#c9d1d9">3,302 documents · five classes</text>
@@ -57,7 +57,7 @@
 <text x="534" y="188" font-size="13" fill="#c9d1d9">13,753 CUAD spans counted</text>
 <rect x="474" y="202" width="50" height="19" rx="4" fill="#7ee787" fill-opacity=".16"/>
 <text x="499" y="216" font-size="11" fill="#7ee787" font-weight="700" text-anchor="middle">OK</text>
-<text x="534" y="216" font-size="13" fill="#c9d1d9">30 PNG + 18 interactive figures</text>
+<text x="534" y="216" font-size="13" fill="#c9d1d9">36 PNG + 23 interactive figures</text>
 <rect x="474" y="230" width="50" height="19" rx="4" fill="#e3b341" fill-opacity=".16"/>
 <text x="499" y="244" font-size="11" fill="#e3b341" font-weight="700" text-anchor="middle">WARN</text>
 <text x="534" y="244" font-size="13" fill="#c9d1d9">publishing is opt-in: nothing uploads</text>
