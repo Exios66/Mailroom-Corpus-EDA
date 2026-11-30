@@ -256,7 +256,8 @@ def build_index_html(summary: dict) -> str:
     for i, f in enumerate(figs):
         group, title, desc = figure_meta(f[:-4])
         gallery.append(
-            f'<figure class="gitem" data-group="{group}" data-idx="{i}" tabindex="0" '
+            f'<figure class="gitem" data-group="{group}" data-idx="{i}" tabindex="0" role="button" '
+            f'aria-haspopup="dialog" aria-label="Enlarge figure {f[:2]}: {_e(title)}" '
             f'data-title="{_e(f[:2] + " · " + title)}" data-desc="{_e(desc)}">'
             f'<img src="figures/{f}" loading="lazy" alt="{_e(title)}: {_e(desc)}">'
             f'<figcaption><b>{f[:2]}</b> {_e(title)}<span>{_e(desc)}</span></figcaption></figure>')
@@ -318,7 +319,8 @@ section{padding:36px 0 8px;scroll-margin-top:52px}
 section h2{font-size:1.25rem;margin-bottom:6px}
 .lede{color:var(--muted);max-width:75ch;margin-bottom:18px}
 .bar{display:flex;height:34px;border-radius:8px;overflow:hidden;gap:2px}
-.seg{display:flex;align-items:center;justify-content:center;color:#fff;font-size:.75rem;font-weight:600;min-width:28px}
+.seg{display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:700;min-width:30px}
+.seg span{background:rgba(255,255,255,.94);color:#14171f;border-radius:4px;padding:0 4px;line-height:1.5}
 .legend{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 18px;font-size:.85rem;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .legend b{color:var(--text);font-variant-numeric:tabular-nums}
@@ -336,7 +338,8 @@ border-radius:var(--radius);padding:14px 16px}
 .tablewrap{overflow-x:auto;background:var(--card);border:1px solid var(--border);border-radius:var(--radius)}
 table{border-collapse:collapse;width:100%;font-size:.84rem}
 th,td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
-th{position:sticky;top:0;background:var(--surface);color:var(--muted);font-weight:600;cursor:pointer;white-space:nowrap}
+th{position:sticky;top:0;background:var(--surface);color:var(--muted);font-weight:600;white-space:nowrap}
+th .sort{all:unset;cursor:pointer;display:block}th .sort:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .chip{border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:999px;padding:4px 12px;
@@ -410,20 +413,24 @@ JS = r"""
     $$(itemsSel).forEach(it => it.classList.toggle('hidden', c.dataset.filter !== 'all' && it.dataset.group !== c.dataset.filter)); }));
   filter('#gchips .chip', '.gitem'); filter('#ichips .chip', '.icard');
   // lightbox
-  const lb = $('#lb'), items = () => $$('.gitem:not(.hidden)'); let cur = 0;
+  const lb = $('#lb'), items = () => $$('.gitem:not(.hidden)'); let cur = 0, opener = null;
+  const closeLb = () => { lb.classList.remove('on'); if (opener) opener.focus(); opener = null; };
   const show = i => { const list = items(); if (!list.length) return; cur = (i + list.length) % list.length;
     const it = list[cur]; $('img', lb).src = $('img', it).src; $('img', lb).alt = $('img', it).alt;
     $('.cap', lb).innerHTML = ''; const t = document.createElement('b'); t.textContent = it.dataset.title;
     const d = document.createElement('span'); d.textContent = it.dataset.desc; $('.cap', lb).append(t, d);
-    lb.classList.add('on'); };
+    if (!lb.classList.contains('on')) { opener = document.activeElement; lb.classList.add('on'); $('.x', lb).focus(); } };
   $$('.gitem').forEach(it => { const open = () => show(items().indexOf(it));
-    it.addEventListener('click', open); it.addEventListener('keydown', e => { if (e.key === 'Enter') open(); }); });
-  $('.x', lb).onclick = () => lb.classList.remove('on');
+    it.addEventListener('click', open); it.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }); });
+  $('.x', lb).onclick = closeLb;
   $('.prev', lb).onclick = e => { e.stopPropagation(); show(cur - 1); };
   $('.next', lb).onclick = e => { e.stopPropagation(); show(cur + 1); };
-  lb.addEventListener('click', e => { if (e.target === lb) lb.classList.remove('on'); });
+  lb.addEventListener('click', e => { if (e.target === lb) closeLb(); });
   document.addEventListener('keydown', e => { if (!lb.classList.contains('on')) return;
-    if (e.key === 'Escape') lb.classList.remove('on'); if (e.key === 'ArrowLeft') show(cur - 1);
+    if (e.key === 'Escape') closeLb(); if (e.key === 'ArrowLeft') show(cur - 1);
+    if (e.key === 'Tab') { const f = $$('button', lb), i = f.indexOf(document.activeElement);
+      e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); }
     if (e.key === 'ArrowRight') show(cur + 1); });
   // table viewer: CSV parse + sort + filter, JSON pretty-print
   const parseCSV = txt => { const rows = []; let row = [], f = '', q = false;
@@ -440,8 +447,12 @@ JS = r"""
     if (sortCol >= 0) rows.sort((a, b) => { const x = a[sortCol], y = b[sortCol];
       const r = isNum(x) && isNum(y) ? x - y : String(x).localeCompare(String(y)); return asc ? r : -r; });
     const t = document.createElement('table'), th = t.createTHead().insertRow();
-    head.forEach((h, i) => { const c = document.createElement('th'); c.textContent = h + (i === sortCol ? (asc ? ' ▲' : ' ▼') : '');
-      c.onclick = () => { asc = sortCol === i ? !asc : true; sortCol = i; render(); }; th.append(c); });
+    head.forEach((h, i) => { const c = document.createElement('th'), b = document.createElement('button');
+      c.scope = 'col'; c.setAttribute('aria-sort', i === sortCol ? (asc ? 'ascending' : 'descending') : 'none');
+      b.type = 'button'; b.className = 'sort'; b.textContent = h + (i === sortCol ? (asc ? ' ▲' : ' ▼') : '');
+      b.onclick = () => { asc = sortCol === i ? !asc : true; sortCol = i; render();
+        view.querySelectorAll('th button')[i].focus(); };
+      c.append(b); th.append(c); });
     const tb = t.createTBody(); rows.slice(0, 1000).forEach(r => { const tr = tb.insertRow();
       r.forEach(v => { const td = tr.insertCell(); td.textContent = v; if (isNum(v)) td.className = 'n'; }); });
     view.replaceChildren(t); $('#tcount').textContent = `${rows.length.toLocaleString()} of ${body.length.toLocaleString()} rows`; };
