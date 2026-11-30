@@ -142,12 +142,12 @@ footer{padding:36px 0;color:var(--muted);font-size:.84rem;border-top:1px solid v
 <section id="overview">
   <h2>Corpus composition</h2>
   <p class="lede">Every document belongs to one of five classes; each class splits into subclasses (strata).</p>
-  <div class="bar" role="img" aria-label="Share of documents per class">
-<div class="seg c-insurance_claim" style="flex:1100" title="insurance_claim: 1,100 (33.3%)"><span>33%</span></div>
-<div class="seg c-correspondence" style="flex:1000" title="correspondence: 1,000 (30.3%)"><span>30%</span></div>
-<div class="seg c-contract" style="flex:600" title="contract: 600 (18.2%)"><span>18%</span></div>
-<div class="seg c-corporate_record" style="flex:450" title="corporate_record: 450 (13.6%)"><span>14%</span></div>
-<div class="seg c-merger_agreement" style="flex:152" title="merger_agreement: 152 (4.6%)"><span>5%</span></div>
+  <div class="bar" role="img" aria-label="Share of documents per class: insurance claim 1,100 (33.3%); correspondence 1,000 (30.3%); contract 600 (18.2%); corporate record 450 (13.6%); merger agreement 152 (4.6%)">
+<div class="seg c-insurance_claim" style="flex:1100" title="insurance_claim: 1,100 (33.3%)" aria-hidden="true"><span>33%</span></div>
+<div class="seg c-correspondence" style="flex:1000" title="correspondence: 1,000 (30.3%)" aria-hidden="true"><span>30%</span></div>
+<div class="seg c-contract" style="flex:600" title="contract: 600 (18.2%)" aria-hidden="true"><span>18%</span></div>
+<div class="seg c-corporate_record" style="flex:450" title="corporate_record: 450 (13.6%)" aria-hidden="true"><span>14%</span></div>
+<div class="seg c-merger_agreement" style="flex:152" title="merger_agreement: 152 (4.6%)" aria-hidden="true"><span>5%</span></div>
   </div>
   <div class="legend">
 <span><i class="c-insurance_claim"></i>insurance claim <b>1,100</b></span>
@@ -191,7 +191,7 @@ footer{padding:36px 0;color:var(--muted);font-size:.84rem;border-top:1px solid v
 <section id="interactive">
   <h2>Interactive charts (23)</h2>
   <p class="lede">Hover, zoom and filter. Charts load when you open them, so the page stays fast. <button class="chip" id="load-all" type="button">Load all shown</button></p>
-  <div class="chips" id="ichips"><button class="chip on" data-filter="all" type="button">All</button><button class="chip" data-filter="composition" type="button">Composition &amp; imbalance</button><button class="chip" data-filter="text" type="button">Text &amp; token budgets</button><button class="chip" data-filter="cuad" type="button">Contracts · CUAD</button><button class="chip" data-filter="maud" type="button">Mergers · MAUD</button><button class="chip" data-filter="claims" type="button">Insurance claims</button><button class="chip" data-filter="corr" type="button">Correspondence</button><button class="chip" data-filter="provenance" type="button">Time, sources &amp; metadata</button><button class="chip" data-filter="quality" type="button">Label quality &amp; splits</button></div>
+  <div class="chips" id="ichips"><button class="chip on" data-filter="all" type="button" aria-pressed="true">All</button><button class="chip" data-filter="composition" type="button" aria-pressed="false">Composition &amp; imbalance</button><button class="chip" data-filter="text" type="button" aria-pressed="false">Text &amp; token budgets</button><button class="chip" data-filter="cuad" type="button" aria-pressed="false">Contracts · CUAD</button><button class="chip" data-filter="maud" type="button" aria-pressed="false">Mergers · MAUD</button><button class="chip" data-filter="claims" type="button" aria-pressed="false">Insurance claims</button><button class="chip" data-filter="corr" type="button" aria-pressed="false">Correspondence</button><button class="chip" data-filter="provenance" type="button" aria-pressed="false">Time, sources &amp; metadata</button><button class="chip" data-filter="quality" type="button" aria-pressed="false">Label quality &amp; splits</button></div>
   <div class="igrid">
 <article class="icard" data-group="text" data-src="figures_interactive/04_text_length_violin.html"><header><span class="num">04</span><h3>Text length</h3><a class="open" href="figures_interactive/04_text_length_violin.html" target="_blank" rel="noopener" aria-label="Open Text length full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.4 MB · embeds plotly.js</small></button></div><p>Log-scale character length per class.</p></article>
 <article class="icard" data-group="text" data-src="figures_interactive/05_token_budget_coverage.html"><header><span class="num">05</span><h3>Token budget coverage</h3><a class="open" href="figures_interactive/05_token_budget_coverage.html" target="_blank" rel="noopener" aria-label="Open Token budget coverage full screen">↗</a></header><div class="frame"><button class="load" type="button">Load interactive chart<small>4.3 MB · embeds plotly.js</small></button></div><p>Share of documents that fit common context windows.</p></article>
@@ -222,7 +222,7 @@ footer{padding:36px 0;color:var(--muted);font-size:.84rem;border-top:1px solid v
 <section id="gallery">
   <h2>All figures (36)</h2>
   <p class="lede">Select a figure to enlarge it; use the arrow keys to move between figures.</p>
-  <div class="chips" id="gchips"><button class="chip on" data-filter="all" type="button">All</button><button class="chip" data-filter="composition" type="button">Composition &amp; imbalance</button><button class="chip" data-filter="text" type="button">Text &amp; token budgets</button><button class="chip" data-filter="cuad" type="button">Contracts · CUAD</button><button class="chip" data-filter="maud" type="button">Mergers · MAUD</button><button class="chip" data-filter="claims" type="button">Insurance claims</button><button class="chip" data-filter="corr" type="button">Correspondence</button><button class="chip" data-filter="provenance" type="button">Time, sources &amp; metadata</button><button class="chip" data-filter="quality" type="button">Label quality &amp; splits</button></div>
+  <div class="chips" id="gchips"><button class="chip on" data-filter="all" type="button" aria-pressed="true">All</button><button class="chip" data-filter="composition" type="button" aria-pressed="false">Composition &amp; imbalance</button><button class="chip" data-filter="text" type="button" aria-pressed="false">Text &amp; token budgets</button><button class="chip" data-filter="cuad" type="button" aria-pressed="false">Contracts · CUAD</button><button class="chip" data-filter="maud" type="button" aria-pressed="false">Mergers · MAUD</button><button class="chip" data-filter="claims" type="button" aria-pressed="false">Insurance claims</button><button class="chip" data-filter="corr" type="button" aria-pressed="false">Correspondence</button><button class="chip" data-filter="provenance" type="button" aria-pressed="false">Time, sources &amp; metadata</button><button class="chip" data-filter="quality" type="button" aria-pressed="false">Label quality &amp; splits</button></div>
   <div class="gallery">
 <figure class="gitem" data-group="composition" data-idx="0" tabindex="0" data-title="01 · Classes &amp; subclasses" data-desc="Row counts per doc_type and expected_subclass."><img src="figures/01_type_and_subclass_distribution.png" loading="lazy" alt="Classes &amp; subclasses: Row counts per doc_type and expected_subclass."><figcaption><b>01</b> Classes &amp; subclasses<span>Row counts per doc_type and expected_subclass.</span></figcaption></figure>
 <figure class="gitem" data-group="composition" data-idx="1" tabindex="0" data-title="02 · Strata by split" data-desc="Train/test rows for each of the 55 strata."><img src="figures/02_strata_train_test.png" loading="lazy" alt="Strata by split: Train/test rows for each of the 55 strata."><figcaption><b>02</b> Strata by split<span>Train/test rows for each of the 55 strata.</span></figcaption></figure>
@@ -334,7 +334,7 @@ footer{padding:36px 0;color:var(--muted);font-size:.84rem;border-top:1px solid v
   $('#load-all')?.addEventListener('click', () => $$('.icard:not(.hidden) .load').forEach(b => b.click()));
   // filters
   const filter = (chipsSel, itemsSel) => $$(chipsSel).forEach(c => c.addEventListener('click', () => {
-    $$(chipsSel).forEach(x => x.classList.toggle('on', x === c));
+    $$(chipsSel).forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-pressed', String(x === c)); });
     $$(itemsSel).forEach(it => it.classList.toggle('hidden', c.dataset.filter !== 'all' && it.dataset.group !== c.dataset.filter)); }));
   filter('#gchips .chip', '.gitem'); filter('#ichips .chip', '.icard');
   // lightbox
