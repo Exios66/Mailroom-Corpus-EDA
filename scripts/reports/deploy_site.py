@@ -3,7 +3,7 @@
 
 https://exios66.github.io/Mailroom-Corpus-EDA/ is served from `gh-pages`. This
 repository does not use GitHub Actions, so the site is deployed by hand with
-this script, from a clean checkout of main.
+this script, from a clean, up-to-date checkout of main (`--push` refuses any other commit).
 
 It publishes the committed bytes only: it never re-runs the pipeline, so the
 canonical figures_interactive/ files (HUB-008) are served exactly as committed.
@@ -32,6 +32,16 @@ def _run(*cmd: str, cwd: Path = ROOT, capture: bool = False) -> str:
     return res.stdout.strip() if capture else ""
 
 
+def require_main(remote: str) -> None:
+    """Only main is ever published: gh-pages is force-replaced, so a branch would overwrite the live site."""
+    _run("git", "fetch", "-q", remote, "main")
+    head = _run("git", "rev-parse", "HEAD", capture=True)
+    main = _run("git", "rev-parse", "FETCH_HEAD", capture=True)
+    if head != main:
+        raise SystemExit(f"refusing to publish: HEAD {head[:8]} is not {remote}/main {main[:8]}; "
+                         "check out an up-to-date main first")
+
+
 def preflight() -> str:
     """Run the site checks; return the commit the site is built from."""
     here = Path(__file__).resolve().parent
@@ -56,6 +66,7 @@ def main() -> int:
         print("dry run: re-run with --push to publish to gh-pages")
         return 0
 
+    require_main(args.remote)
     url = _run("git", "remote", "get-url", args.remote, capture=True)
     with tempfile.TemporaryDirectory() as tmp:
         site = Path(tmp) / "site"
