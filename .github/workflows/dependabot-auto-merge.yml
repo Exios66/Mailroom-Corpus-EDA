@@ -25,8 +25,27 @@ jobs:
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
 
+      # fetch-metadata classifies only the first commit, so check every commit's author
+      # (and committer): one commit from anyone else keeps the PR out of auto-merge.
+      - name: Every commit is from Dependabot
+        id: authors
+        run: |
+          others="$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100" --paginate \
+            --jq '.[] | [.author.login, .committer.login] | .[] | select(. != "dependabot[bot]" and . != "web-flow")')"
+          if [ -n "$others" ]; then
+            echo "Not auto-merging: commits from $(echo "$others" | sort -u | paste -sd, -)"
+            echo "only_dependabot=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "only_dependabot=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Enable auto-merge (squash) for patch/minor
         if: >-
+          steps.authors.outputs.only_dependabot == 'true' &&
           contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'),
                    steps.metadata.outputs.update-type)
         run: gh pr merge --auto --squash "$PR_URL"
