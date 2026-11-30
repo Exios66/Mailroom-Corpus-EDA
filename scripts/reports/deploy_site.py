@@ -19,12 +19,12 @@ from __future__ import annotations
 import argparse
 import shutil
 import subprocess
+import tarfile
 import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-REPORTS = ROOT / "reports"
 
 
 def _run(*cmd: str, cwd: Path = ROOT, capture: bool = False) -> str:
@@ -53,6 +53,22 @@ def preflight() -> str:
     return _run("git", "rev-parse", "HEAD", capture=True)
 
 
+def committed_files(sha: str) -> list[str]:
+    """The reports/ files tracked at ``sha`` (never untracked or gitignored scratch)."""
+    out = _run("git", "ls-tree", "-r", "--name-only", sha, "--", "reports", capture=True)
+    return [line for line in out.splitlines() if line]
+
+
+def export_committed(sha: str, dest: Path) -> None:
+    """Write the committed bytes of reports/ at ``sha`` into ``dest`` (no working-tree files)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / "reports.tar"
+        _run("git", "archive", "--format=tar", "-o", str(archive), sha, "reports")
+        with tarfile.open(archive) as tar:
+            tar.extractall(tmp, filter="data")
+        shutil.copytree(Path(tmp) / "reports", dest)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--push", action="store_true", help="force-push the site to gh-pages (default: dry run)")
@@ -60,8 +76,8 @@ def main() -> int:
     args = ap.parse_args()
 
     sha = preflight()
-    files = sum(1 for p in REPORTS.rglob("*") if p.is_file())
-    print(f"site ready: {files} files from reports/ at {sha[:8]}")
+    files = committed_files(sha)
+    print(f"site ready: {len(files)} committed files from reports/ at {sha[:8]}")
     if not args.push:
         print("dry run: re-run with --push to publish to gh-pages")
         return 0
@@ -70,7 +86,7 @@ def main() -> int:
     url = _run("git", "remote", "get-url", args.remote, capture=True)
     with tempfile.TemporaryDirectory() as tmp:
         site = Path(tmp) / "site"
-        shutil.copytree(REPORTS, site)
+        export_committed(sha, site)
         (site / ".nojekyll").touch()
         _run("git", "init", "-q", "-b", "gh-pages", cwd=site)
         _run("git", "add", "-A", cwd=site)

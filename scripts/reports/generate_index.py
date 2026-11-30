@@ -440,7 +440,7 @@ JS = r"""
       else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; } else if (c !== '\r') f += c; }
     if (f || row.length) { row.push(f); rows.push(row); } return rows; };
   const view = $('#tview'), tq = $('#tq'), tname = $('#tname'), tdl = $('#tdl');
-  let data = null, sortCol = -1, asc = true;
+  let data = null, sortCol = -1, asc = true, req = 0;
   const isNum = v => v !== '' && !isNaN(+v);
   const render = () => { if (!data) return; const [head, ...body] = data; const q = tq.value.toLowerCase();
     let rows = body.filter(r => !q || r.join(' ').toLowerCase().includes(q));
@@ -457,22 +457,25 @@ JS = r"""
       r.forEach(v => { const td = tr.insertCell(); td.textContent = v; if (isNum(v)) td.className = 'n'; }); });
     view.replaceChildren(t); $('#tcount').textContent = `${rows.length.toLocaleString()} of ${body.length.toLocaleString()} rows`; };
   const open = name => { $$('.tcard').forEach(c => c.classList.toggle('on', c.dataset.table === name));
-    tname.textContent = name; tdl.href = 'tables/' + name; tq.value = ''; sortCol = -1;
+    // Each selection supersedes the last: clear its state, and drop any late response.
+    const mine = ++req; data = null; tq.disabled = true; tq.value = ''; sortCol = -1;
+    tname.textContent = name; tdl.href = 'tables/' + name; view.textContent = 'Loading…'; $('#tcount').textContent = '';
     fetch('tables/' + name).then(r => { if (!r.ok) throw r.status; return r.text(); }).then(txt => {
+      if (mine !== req) return;
       if (name.endsWith('.json')) { data = null; tq.disabled = true; const pre = document.createElement('pre');
         try { pre.textContent = JSON.stringify(JSON.parse(txt), null, 2); } catch (e) { pre.textContent = txt; }
         view.replaceChildren(pre); $('#tcount').textContent = ''; }
       else { tq.disabled = false; data = parseCSV(txt.trim()); render(); } })
-    .catch(() => { view.textContent = 'Could not load this table here — use the download link.'; }); };
+    .catch(() => { if (mine === req) view.textContent = 'Could not load this table here — use the download link.'; }); };
   $$('.tcard').forEach(c => c.addEventListener('click', () => open(c.dataset.table)));
   tq.addEventListener('input', render);
   if ($$('.tcard').length) open(($('.tcard[data-table="data_quality_watchlist.csv"]') || $('.tcard')).dataset.table);
-  // report markdown (marked from cdnjs, with a raw fallback)
+  // report markdown: marked renders, DOMPurify strips any raw HTML/script; without both, show plain text
   // deferred marked.js runs before DOMContentLoaded, after this inline script
-  const loadReport = () => fetch('SUMMARY_REPORT.md').then(r => r.text()).then(md => { const el = $('#report');
-    if (window.marked) el.innerHTML = marked.parse(md); else { const pre = document.createElement('pre');
+  const loadReport = () => fetch('SUMMARY_REPORT.md').then(r => r.text()).then(md => { const el = $('#report-body');
+    if (window.marked && window.DOMPurify) el.innerHTML = DOMPurify.sanitize(marked.parse(md)); else { const pre = document.createElement('pre');
       pre.textContent = md; el.replaceChildren(pre); } })
-  .catch(() => { $('#report').innerHTML = '<p><a href="SUMMARY_REPORT.md">Open the raw report</a></p>'; });
+  .catch(() => { $('#report-body').innerHTML = '<p><a href="SUMMARY_REPORT.md">Open the raw report</a></p>'; });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadReport); else loadReport();
   // scroll spy
   const links = $$('nav.top a[href^="#"]');
@@ -497,6 +500,7 @@ TEMPLATE = """<!DOCTYPE html>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
 <style>{css}</style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" defer></script>
 </head>
 <body>
 <header class="hero"><div class="wrap">
@@ -577,7 +581,7 @@ TEMPLATE = """<!DOCTYPE html>
 
 <section id="report">
   <h2>Summary report</h2>
-  <div class="report" id="report">Loading…</div>
+  <div class="report" id="report-body">Loading…</div>
 </section>
 </main>
 
