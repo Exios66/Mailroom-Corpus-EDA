@@ -303,6 +303,41 @@ def test_index_is_replaced_whole(tmp_path):
     assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
 
 
+class _FakeRenderer:
+    """Stands in for Chromium (``workers=1`` looks ``Renderer`` up as a module global)."""
+
+    chromium_version = "fake-1"
+
+    def __init__(self, *_a, **_k):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return None
+
+    def render(self, text, ident, style=None):
+        return FAKE_PDF + f"{ident.document_id}|{ident.release}|{self.chromium_version}".encode(), R.detect_style(text)
+
+
+def test_render_documents_reuse_rules_without_a_browser(tmp_path, monkeypatch):
+    monkeypatch.setattr(R, "Renderer", _FakeRenderer)
+    kw = {"dataset": "Org/ds", "release": "v10", "progress": False}
+    assert R.render_documents(DOCS, tmp_path, **kw)["rendered"] == 3
+    assert R.render_documents(DOCS, tmp_path, **kw)["reused"] == 3
+    assert R.render_documents(DOCS, tmp_path, **{**kw, "release": "v11"})["rendered"] == 3
+    monkeypatch.setattr(_FakeRenderer, "chromium_version", "fake-2")
+    assert R.render_documents(DOCS, tmp_path, **{**kw, "release": "v11"})["rendered"] == 3
+    edited = [dict(DOCS[0], doc_text=EMAIL + " edited")] + DOCS[1:2]  # DOC-c leaves the input
+    s = R.render_documents(edited, tmp_path, **{**kw, "release": "v11"})
+    assert (s["rendered"], s["reused"]) == (1, 1)
+    assert sorted(R._read_index(tmp_path)) == ["DOC-a", "DOC-b"]
+    assert sorted(p.name for p in (tmp_path / "pdf").iterdir()) == ["DOC-a.pdf", "DOC-b.pdf"]
+    (tmp_path / "pdf" / "DOC-a.pdf").write_bytes(b"tampered")
+    assert R.render_documents(edited, tmp_path, **{**kw, "release": "v11"})["rendered"] == 1
+
+
 def test_cli_never_publishes():
     with pytest.raises(SystemExit, match="never publishes"):
         R.main(["--publish"])
