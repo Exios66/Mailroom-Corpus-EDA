@@ -123,6 +123,14 @@ def test_render_keeps_every_word(text):
     _assert_faithful(text)
 
 
+@pytest.mark.parametrize("text", [
+    "**Schedule**\n\n| a | b |\n-----\nx\n",   # a bare dash rule after a table is text, not a separator
+    "**Schedule**\n\nIntro\n--- | ---\nafter\n",  # a pipe separator row outside a table is dropped
+])
+def test_table_separator_rows_follow_one_rule(text):
+    _assert_faithful(text)
+
+
 def test_fixture_rows_render_faithfully():
     for line in FIXTURES.read_text(encoding="utf-8").splitlines():
         _assert_faithful(json.loads(line)["doc_text"])
@@ -279,6 +287,22 @@ def test_renders_config_refuses_a_stale_or_missing_render(tmp_path):
         R.write_renders_config(out, DOCS)
 
 
+def test_renders_config_checks_every_pdf_before_replacing_the_old_one(tmp_path):
+    out = tmp_path / "r"
+    _fake_renders(out, DOCS)
+    before = R.write_renders_config(out, DOCS)
+    (out / "pdf" / "DOC-c.pdf").write_bytes(b"tampered")  # the test split is written last
+    with pytest.raises(SystemExit, match="changed on disk"):
+        R.write_renders_config(out, DOCS)
+    assert all(R.sha256_bytes((out / k).read_bytes()) == v for k, v in before["files"].items())
+
+
+def test_index_is_replaced_whole(tmp_path):
+    _fake_renders(tmp_path, DOCS)
+    assert sorted(R._read_index(tmp_path)) == ["DOC-a", "DOC-b", "DOC-c"]
+    assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
+
+
 def test_cli_never_publishes():
     with pytest.raises(SystemExit, match="never publishes"):
         R.main(["--publish"])
@@ -330,3 +354,7 @@ def test_render_documents_reuses_current_renders(tmp_path, renderer):
     s3 = R.render_documents(docs[:1], tmp_path, release="v11", **kw)
     assert s3["rendered"] == 1  # the footer changed, so the PDF must too
     assert sorted(p.name for p in (tmp_path / "pdf").iterdir()) == ["DOC-0.pdf"]  # the rest left the input
+    index = R._read_index(tmp_path)
+    index["DOC-0"]["chromium"] = "0.0.0"  # rendered by another Chromium build
+    R._write_index(tmp_path, index)
+    assert R.render_documents(docs[:1], tmp_path, release="v11", **kw)["rendered"] == 1

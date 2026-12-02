@@ -111,6 +111,12 @@ _BOLD = re.compile(r"(?<![*\[])\*\*(?=[^\s*\]])([^*\n]*?[^\s*\[])\*\*(?![*\]])")
 _MD_HEADING = re.compile(r"^#{1,6}\s+")
 _TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
 _TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
+
+
+def _is_sep_row(line: str) -> bool:
+    """A markdown table separator row (``|---|---|``): dashes with at least one pipe. A bare dash
+    rule is not one; it stays as written."""
+    return "|" in line and bool(_TABLE_SEP.match(line))
 _TOC_SPLIT = re.compile(r"\s{2,}(?=(?:SECTION|Section|ARTICLE|Article)\s+[0-9IVXLC])")
 _TOC_ENTRY = re.compile(r"^((?:SECTION|Section|ARTICLE|Article)\s.{1,140}?)\s{2,}([0-9]{1,3}|[ivxlc]{1,6})$")
 _GAP = re.compile(r"[ \t]{3,}")
@@ -153,7 +159,7 @@ def _source_lines(text: str) -> list[str]:
 def _line_block(line: str) -> tuple[str, str]:
     """The block one non-table line makes: gap, toc, heading, title or para."""
     s = line.strip()
-    if not s:
+    if not s or _is_sep_row(s):
         return ("gap", "")
     if _TOC_ENTRY.match(s):
         return ("toc", s)
@@ -194,7 +200,7 @@ def _legal_blocks(text: str) -> list[tuple[str, str]]:
             i += 1
             continue
         start = i
-        while i < len(lines) and (_TABLE_ROW.match(lines[i]) or _TABLE_SEP.match(lines[i])):
+        while i < len(lines) and (_TABLE_ROW.match(lines[i]) or _is_sep_row(lines[i])):
             i += 1
         blocks.append(("table", "\n".join(lines[start:i])))
     _centre_cover_lines(blocks)
@@ -202,7 +208,7 @@ def _legal_blocks(text: str) -> list[tuple[str, str]]:
 
 
 def _table_html(raw: str) -> str:
-    rows = [r for r in raw.split("\n") if not _TABLE_SEP.match(r)]
+    rows = [r for r in raw.split("\n") if not _is_sep_row(r)]
     out = []
     for r in rows:
         cells = r.strip().strip("|").split("|")
@@ -334,7 +340,7 @@ def fidelity_key(text: str, style: str | None = None) -> str:
         return " ".join(t.split())
     kept = []
     for line in _split_bold(t).split("\n"):
-        if _TABLE_SEP.match(line) and "|" in line:
+        if _is_sep_row(line):
             continue
         line = _MD_HEADING.sub("", line.strip())
         if _TABLE_ROW.match(line):
@@ -482,7 +488,10 @@ def _read_index(out: Path) -> dict[str, dict[str, Any]]:
 
 def _write_index(out: Path, index: Mapping[str, Mapping[str, Any]]) -> None:
     lines = [json.dumps(index[k], sort_keys=True) for k in sorted(index)]
-    (Path(out) / INDEX).write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    final = Path(out) / INDEX
+    tmp = final.with_name(INDEX + ".tmp")  # write then rename: an interrupted write never truncates the index
+    tmp.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    tmp.replace(final)
 
 
 _WORKER: Renderer | None = None
@@ -514,34 +523,41 @@ def _render_task(args: tuple[list[dict[str, str]], str, str, str]) -> list[dict[
     return [_render_one(_WORKER, d, Path(out), dataset, release) for d in docs]
 
 
+def _worker_version() -> str:
+    return _WORKER.chromium_version if _WORKER else ""
+
+
+def _is_fresh(rec: Mapping[str, Any] | None, d: Mapping[str, str], pdf: Path, dataset: str, release: str,
+              browser: str) -> bool:
+    """Whether ``rec`` is a current render of ``d``: same inputs, same Chromium build, file intact."""
+    return bool(rec and rec["text_sha256"] == text_sha256(d["doc_text"]) and rec["split"] == d["split"]
+                and rec["renderer_version"] == RENDERER_VERSION and rec["dataset"] == dataset
+                and rec["release"] == release and rec.get("chromium") == browser
+                and pdf.exists() and sha256_bytes(pdf.read_bytes()) == rec["pdf_sha256"])
+
+
 def render_documents(docs: Sequence[Mapping[str, str]], out: Path, *, dataset: str, release: str,
                      workers: int = 1, chromium: str | None = None, progress: bool = True) -> dict[str, Any]:
     """Render every doc into ``<out>/pdf/<document_id>.pdf``; reuse a render whose inputs match.
 
     A render is reused when its index entry has the same text sha256, split, renderer version,
-    dataset and release and the file on disk still has the recorded sha256. ``workers > 1``
-    renders in that many fresh (spawned) processes, one browser each. The index is saved after
-    every task, so an interrupted run resumes where it stopped. Returns a summary.
+    Chromium build, dataset and release and the file on disk still has the recorded sha256.
+    ``workers > 1`` renders in that many fresh (spawned) processes, one browser each. The index
+    is saved after every task, so an interrupted run resumes where it stopped. Returns a summary.
     """
+    import contextlib
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
     out = Path(out)
     (out / "pdf").mkdir(parents=True, exist_ok=True)
     index = _read_index(out)
-    todo = []
-    for d in docs:
-        rec = index.get(d["document_id"])
-        p = out / "pdf" / f"{d['document_id']}.pdf"
-        fresh = (rec and rec["text_sha256"] == text_sha256(d["doc_text"]) and rec["split"] == d["split"]
-                 and rec["renderer_version"] == RENDERER_VERSION and rec["dataset"] == dataset
-                 and rec["release"] == release and p.exists() and sha256_bytes(p.read_bytes()) == rec["pdf_sha256"])
-        if not fresh:
-            todo.append(dict(d))
     wanted = {d["document_id"] for d in docs}
     for stale in set(index) - wanted:  # a document no longer in the input
         index.pop(stale)
         (out / "pdf" / f"{stale}.pdf").unlink(missing_ok=True)
-    _write_index(out, index)
-    todo.sort(key=lambda d: -len(d["doc_text"]))  # biggest first, so the workers finish together
     done = 0
+    todo: list[dict[str, str]] = []
 
     def absorb(recs: Sequence[Mapping[str, Any]]) -> None:
         nonlocal done
@@ -552,18 +568,28 @@ def render_documents(docs: Sequence[Mapping[str, str]], out: Path, *, dataset: s
         if progress:
             print(f"rendered {done}/{len(todo)}", flush=True)
 
-    if todo and workers <= 1:
-        with Renderer(chromium) as r:
-            for k in range(0, len(todo), CHUNK):
-                absorb([_render_one(r, d, out, dataset, release) for d in todo[k:k + CHUNK]])
-    elif todo:
-        import multiprocessing
-        from concurrent.futures import ProcessPoolExecutor, as_completed
-
-        tasks = [(todo[k:k + CHUNK], str(out), dataset, release) for k in range(0, len(todo), CHUNK)]
-        with ProcessPoolExecutor(max_workers=min(workers, len(tasks)), initializer=_worker_start,
-                                 initargs=(chromium,), mp_context=multiprocessing.get_context("spawn")) as pool:
-            for fut in as_completed([pool.submit(_render_task, t) for t in tasks]):
+    with contextlib.ExitStack() as stack:
+        # the browser starts first: a reused render must come from the same Chromium build
+        if workers <= 1:
+            r = stack.enter_context(Renderer(chromium))
+            browser = r.chromium_version
+        else:
+            pool = stack.enter_context(ProcessPoolExecutor(
+                max_workers=workers, initializer=_worker_start, initargs=(chromium,),
+                mp_context=multiprocessing.get_context("spawn")))
+            browser = pool.submit(_worker_version).result()
+        todo = [dict(d) for d in docs
+                if not _is_fresh(index.get(d["document_id"]), d, out / "pdf" / f"{d['document_id']}.pdf",
+                                 dataset, release, browser)]
+        _write_index(out, index)
+        todo.sort(key=lambda d: -len(d["doc_text"]))  # biggest first, so the workers finish together
+        chunks = [todo[k:k + CHUNK] for k in range(0, len(todo), CHUNK)]
+        if workers <= 1:
+            for chunk in chunks:
+                absorb([_render_one(r, d, out, dataset, release) for d in chunk])
+        else:
+            futures = [pool.submit(_render_task, (chunk, str(out), dataset, release)) for chunk in chunks]
+            for fut in as_completed(futures):
                 absorb(fut.result())
     return {"documents": len(docs), "rendered": len(todo), "reused": len(docs) - len(todo),
             "chromium": sorted({index[d["document_id"]].get("chromium", "") for d in docs})}
@@ -624,6 +650,10 @@ def write_renders_config(out: Path, docs: Sequence[Mapping[str, str]], *, shard_
                or index[d["document_id"]]["text_sha256"] != text_sha256(d["doc_text"])]
     if missing:
         raise SystemExit(f"{len(missing)} documents have no current render (first: {missing[0]})")
+    for d in docs:  # check every PDF before the old config is removed
+        p = out / "pdf" / f"{d['document_id']}.pdf"
+        if not p.exists() or sha256_bytes(p.read_bytes()) != index[d["document_id"]]["pdf_sha256"]:
+            raise SystemExit(f"{d['document_id']}.pdf is missing or changed on disk since it was rendered")
     cdir = out / "parquet" / "renders"
     if cdir.exists():
         shutil.rmtree(cdir)
