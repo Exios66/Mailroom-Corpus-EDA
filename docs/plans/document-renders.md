@@ -67,10 +67,11 @@ are joined from `ground_truth` by `filename`, which is then dropped) or a v10 st
 
 ### Measured on the v9.3 snapshot (2026-12-02, 4 CPUs, Chromium 158)
 
-3,302 documents, 41,216 pages, 233 MB of PDF, rendered in about 2 minutes with
-`--workers 4`. The `renders` config is 176 MB of parquet (train 166 MB in one shard, test
-18 MB). Layouts: 974 `fixed`, 551 `plain`, 240 `email` and 1,537 `legal`. The 152 merger
-agreements are the bulk of the pages: the longest runs to about 100 pages.
+3,302 documents, 41,223 pages, 233 MB of PDF, rendered in 1 min 49 s with `--workers 4`.
+The `renders` config is 176 MB of parquet (train 159 MB in one shard, test 17 MB). Layouts:
+974 `fixed`, 534 `plain`, 240 `email` and 1,554 `legal`. The 152 merger agreements make up
+most of the pages; one runs to 102 pages. A re-render of 61 documents in fresh processes
+matched every PDF byte for byte.
 
 ## Shipping it in a release (not done here)
 
