@@ -8,6 +8,18 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- Document renders. New `mailroom_eda.doc_render` and `scripts/build/render_documents.py` print every
+  `doc_text` to a US Letter PDF laid out like its kind of document. Email header blocks, fixed-width claim
+  notices, hard-wrapped messages and legal documents (centred titles, justified paragraphs, bold, tables,
+  dotted-leader tables of contents) each get their own layout. A footer line in the bottom margin carries
+  dataset · release · `document_id` · text sha256 · page n of N. The CLI stages a `renders` parquet config
+  (`document_id`, `pdf` as `datasets.Pdf`, `page_count`, `pdf_sha256`, `text_sha256`), split-aligned with
+  `default`, plus a sha256 manifest. Renders are blind: the layout comes from the text alone, never from
+  `filename`, class or source. They keep the words of `doc_text`, checked on all 3,302 snapshot rows, and
+  are byte-deterministic (the PDF dates are pinned). Nothing is published: shipping the config is a
+  decision for the next major release (`docs/plans/document-renders.md`). New optional extra `render`
+  (`playwright`).
+
 - EDA audit and site rebuild. New `mailroom_eda.visualizations_quality` adds figures 31–36 (static PNGs,
   plus interactive versions of all but the watchlist): `gt_presence` fill per field × class, the six annotation regimes with confidence, a class →
   specialist → regime Sankey, context-window bands, a read-only data-quality watchlist (109 near-empty

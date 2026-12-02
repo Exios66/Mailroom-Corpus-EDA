@@ -64,6 +64,12 @@ uv member (no build).
   - `docclass_uploader.py` — docclass v7 publish, surgical card render, leak guard
   - `intent_backfill.py` — correspondence intent hydration (issue #5):
     cross-walk, Enron/AESLC sha256 join, constrained LLM pass, provenance
+  - `doc_render.py` — document renders: each `doc_text` printed to a US Letter PDF laid out like
+    its kind of document (email / fixed-width printout / plain / legal), a footer in the bottom
+    margin with dataset · release · `document_id` · text sha256 · page n of N, and the `renders`
+    parquet config (`datasets.Pdf`). Blind: the layout comes from the text alone, never from
+    `filename` or a label. Same words as `doc_text`, byte-deterministic PDFs. Staging only
+    (`scripts/build/render_documents.py`; plan `docs/plans/document-renders.md`)
   - `token_budget.py` — token estimation & budget coverage
   - `identity.py` — P0 document identity (document_id, content hashes,
     source provenance — cast-safe, absence is '')
@@ -78,6 +84,8 @@ uv member (no build).
     bands, arbiter scenarios, failure-stage matrix; publish rides §84)
 - `scripts/` — CLI wrappers, organized by purpose:
   - `build/build_v9.py` — build + publish the v9 `mailroom-dataset`
+  - `build/render_documents.py` — render every document to PDF and stage the `renders` config
+    (needs the `render` extra and a Chromium; never publishes)
   - `publish/verify_hf.py` — byte-verify a local export against the Hub
   - `publish/verify_release.py` — verify a published release on the Hub against its
     frozen spec (`--all` for every release; `--freeze` after a new publish)
@@ -156,6 +164,7 @@ uv member (no build).
 .venv/bin/python scripts/build/build_v9.py --help
 .venv/bin/python scripts/audit/coverage_matrix.py --check
 PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling doctor   # labeling readiness, no paid call
+.venv/bin/python scripts/build/render_documents.py --workers 4    # PDFs + renders config -> data/renders
 ```
 
 **Release verification** (after every Hub publish or tag move, before re-pinning
