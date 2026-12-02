@@ -139,56 +139,65 @@ def _is_title(line: str) -> bool:
     return len(line) <= 100 and len(letters) >= 2 and letters.isupper()
 
 
-def _legal_blocks(text: str) -> list[tuple[str, str]]:
-    """``(kind, raw)`` blocks of a legal text: title, heading, para, toc, table, gap."""
-    raw_lines: list[str] = []
+def _source_lines(text: str) -> list[str]:
+    """The text's lines, with a table of contents that was run together on one line split apart."""
+    lines: list[str] = []
     for line in _split_bold(text).split("\n"):
-        if len(_TOC_SPLIT.findall(line)) >= 2:  # a table of contents run together on one line
-            raw_lines.extend(_TOC_SPLIT.split(line))
+        if len(_TOC_SPLIT.findall(line)) >= 2:
+            lines.extend(_TOC_SPLIT.split(line))
         else:
-            raw_lines.append(line)
-    blocks: list[tuple[str, str]] = []
-    i = 0
-    while i < len(raw_lines):
-        line = raw_lines[i]
-        if _TABLE_ROW.match(line):
-            rows = []
-            while i < len(raw_lines) and (_TABLE_ROW.match(raw_lines[i]) or _TABLE_SEP.match(raw_lines[i])):
-                rows.append(raw_lines[i])
-                i += 1
-            blocks.append(("table", "\n".join(rows)))
-            continue
-        i += 1
-        s = line.strip()
-        if not s:
-            blocks.append(("gap", ""))
-            continue
-        toc = _TOC_ENTRY.match(s)
-        if toc:
-            blocks.append(("toc", s))
-        elif _MD_HEADING.match(s):
-            blocks.append(("heading", _MD_HEADING.sub("", s)))
-        elif _is_title(_BOLD.sub(r"\1", s)):
-            blocks.append(("title", s))
-        else:
-            blocks.append(("para", s))
-    # cover-page lines ("dated as of ...", "among", "and") set between two titles are centred too:
-    # a run of one to three short paragraphs with a title on each side
+            lines.append(line)
+    return lines
+
+
+def _line_block(line: str) -> tuple[str, str]:
+    """The block one non-table line makes: gap, toc, heading, title or para."""
+    s = line.strip()
+    if not s:
+        return ("gap", "")
+    if _TOC_ENTRY.match(s):
+        return ("toc", s)
+    if _MD_HEADING.match(s):
+        return ("heading", _MD_HEADING.sub("", s))
+    if _is_title(_BOLD.sub(r"\1", s)):
+        return ("title", s)
+    return ("para", s)
+
+
+def _centre_cover_lines(blocks: list[tuple[str, str]]) -> None:
+    """Make cover-page lines ("dated as of ...", "among", "and") set between two titles titles too:
+    a run of one to three short paragraphs with a title on each side."""
     solid = [k for k, b in enumerate(blocks) if b[0] != "gap"]
     j = 0
     while j < len(solid):
         if blocks[solid[j]][0] != "title":
             j += 1
             continue
-        run = []
         k = j + 1
-        while k < len(solid) and blocks[solid[k]][0] == "para" and len(blocks[solid[k]][1]) <= 60 and len(run) < 4:
-            run.append(solid[k])
+        while k < len(solid) and k - j <= 4 and blocks[solid[k]][0] == "para" and len(blocks[solid[k]][1]) <= 60:
             k += 1
+        run = solid[j + 1:k]
         if 1 <= len(run) <= 3 and k < len(solid) and blocks[solid[k]][0] == "title":
             for idx in run:
                 blocks[idx] = ("title", blocks[idx][1])
         j = k if run else j + 1
+
+
+def _legal_blocks(text: str) -> list[tuple[str, str]]:
+    """``(kind, raw)`` blocks of a legal text: title, heading, para, toc, table, gap."""
+    lines = _source_lines(text)
+    blocks: list[tuple[str, str]] = []
+    i = 0
+    while i < len(lines):
+        if not _TABLE_ROW.match(lines[i]):
+            blocks.append(_line_block(lines[i]))
+            i += 1
+            continue
+        start = i
+        while i < len(lines) and (_TABLE_ROW.match(lines[i]) or _TABLE_SEP.match(lines[i])):
+            i += 1
+        blocks.append(("table", "\n".join(lines[start:i])))
+    _centre_cover_lines(blocks)
     return blocks
 
 
