@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any, Self
 
 #: bump when a layout change alters any PDF; recorded in the manifest and the index
-RENDERER_VERSION = "1"
+RENDERER_VERSION = "2"
 #: ``/CreationDate`` and ``/ModDate`` are rewritten to this (Chromium writes the print time)
 PINNED_PDF_DATE = b"D:20000101000000+00'00'"
 _PDF_DATE = re.compile(rb"D:\d{14}[+\-Z]\d{2}'\d{2}'")
@@ -313,7 +313,7 @@ class Ident:
 def footer_template(ident: Ident) -> str:
     """Chromium footer: one small grey line inside the bottom margin, below the document body."""
     return ("<div style=\"width:100%;padding:0 1in 0.32in;font:7.5pt 'Liberation Sans',Arial,sans-serif;"
-            "color:#777;display:flex;justify-content:space-between;-webkit-print-color-adjust:exact\">"
+            "color:#767676;display:flex;justify-content:space-between;-webkit-print-color-adjust:exact\">"
             f"<span>{html.escape(ident.footer_text())}</span>"
             "<span>page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></span></div>")
 
