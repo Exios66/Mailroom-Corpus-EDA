@@ -390,7 +390,7 @@ The analysis and publishing stack:
 | :--- | :--- |
 | **Contributing** | Read [`AGENTS.md`](AGENTS.md) for the publishing, determinism and report policy. All Hub writes go through the centralized helpers, never ad-hoc upload code. The hub [contributing guide](https://github.com/LLM-Mailroom-Services/Digital-Mailroom/blob/main/CONTRIBUTING.md) covers the card workflow and the import into Digital-Mailroom. |
 | **Security** | Report vulnerabilities, including leaked tokens, privately as described in the hub [security policy](https://github.com/LLM-Mailroom-Services/Digital-Mailroom/blob/main/SECURITY.md), which covers this package. |
-| **License** | No license file is published for the code yet. Each source corpus keeps its own license; see the [dataset cards](docs/dataset-cards/). |
+| **License** | The code is under the [MIT License](LICENSE). Each source corpus keeps its own license; see the [dataset cards](docs/dataset-cards/). |
 
 ---
 
