@@ -19,7 +19,16 @@ authors:
 version: v9.3
 date-released: "2026-11-06"
 repository-code: "https://github.com/Exios66/Mailroom-Corpus-EDA"
-url: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset"
+# The v9.3 tag was re-pointed on its release day (see the dataset CHANGELOG), so the
+# citation names the immutable Hub revision that the audit code pins (config.py).
+url: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/ccd040f6a1b6b414bdefd161cdc622b68f6dacf8"
+identifiers:
+  - type: url
+    value: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/ccd040f6a1b6b414bdefd161cdc622b68f6dacf8"
+    description: "Hub revision ccd040f6, which tag v9.3 resolves to and the audit code pins."
+  - type: url
+    value: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/7fd99b406ab1b627f43602dd6a3af5fb5b7a3ac5"
+    description: "Data commit 7fd99b40 that the revision builds on: the v9.3 rows with the merger routing amendment."
 keywords:
   - document classification
   - legal NLP
