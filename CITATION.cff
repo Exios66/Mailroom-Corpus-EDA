@@ -16,8 +16,8 @@ abstract: >-
 authors:
   - family-names: Burleson
     given-names: Jack J.
-version: v9.2
-date-released: "2026-10-06"
+version: v9.3
+date-released: "2026-11-06"
 repository-code: "https://github.com/Exios66/Mailroom-Corpus-EDA"
 url: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset"
 keywords:
