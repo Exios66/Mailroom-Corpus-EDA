@@ -16,8 +16,9 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
   (`document_id`, `pdf` as `datasets.Pdf`, `page_count`, `pdf_sha256`, `text_sha256`), split-aligned with
   `default`, plus a sha256 manifest. Renders are blind: the layout comes from the text alone, never from
   `filename`, class or source. They keep the words of `doc_text`, checked on all 3,302 snapshot rows, and
-  are byte-deterministic (the PDF dates are pinned). Nothing is published: shipping the config is a
-  decision for the next major release (`docs/plans/document-renders.md`). New optional extra `render`
+  are byte-deterministic (the PDF dates are pinned). Nothing is published: the config is planned for
+  v9.5, the v9.4 dedup release plus `renders`, rendered from v9.3.1 text (`docs/plans/document-renders.md`).
+  `--release` is required, since it is printed into every PDF. New optional extra `render`
   (`playwright`).
 
 - EDA audit and site rebuild. New `mailroom_eda.visualizations_quality` adds figures 31–36 (static PNGs,

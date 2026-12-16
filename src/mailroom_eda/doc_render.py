@@ -717,10 +717,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(prog="render_documents.py", description=__doc__.split("\n")[0])
     ap.add_argument("--input", type=Path, default=config.PARQUET_DIR,
-                    help="parquet root with default/<split>/*.parquet (the snapshot, or a v10 stage)")
+                    help="parquet root with default/<split>/*.parquet (the snapshot, or a release stage "
+                    "such as data/v9_4/stage)")
     ap.add_argument("--out", type=Path, default=config.DATA_DIR / "renders")
     ap.add_argument("--dataset", default=config.REPO_ID, help="dataset id printed in the footer")
-    ap.add_argument("--release", default=config.REPO_TAG, help="release printed in the footer, e.g. v10")
+    ap.add_argument("--release", default=None,
+                    help="release printed in every footer, e.g. v9.5 (required: it is fixed in the PDF bytes)")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--chromium", default=None, help="Chromium executable (default: $MAILROOM_CHROMIUM, "
                     "the cloud image's, or Playwright's own)")
@@ -731,6 +733,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.publish:
         raise SystemExit("render_documents never publishes; a release build ships the renders config")
+    if not args.release:
+        ap.error("--release is required: name the release the renders ship in, e.g. --release v9.5")
     docs = load_documents(args.input)
     partial = bool(args.document_id or args.limit)
     if args.document_id:

@@ -1,8 +1,26 @@
 # Document renders: a PDF beside every `doc_text`
 
 **Status:** the renderer and the staging CLI are in this repository (`mailroom_eda.doc_render`,
-`scripts/build/render_documents.py`). Nothing is published. Shipping the `renders` config is a
-decision for the next major release (v10 or later), made when that release is cut.
+`scripts/build/render_documents.py`). Nothing is published. The renders ship in **v9.5**: the
+v9.4 dedup release plus one new `renders` config, so that every document can be read by a
+model that takes page images or PDFs as well as by a text-only one. v9.4 is kept for the dedup
+release and is not changed by this plan.
+
+## Release: v9.5
+
+| | |
+|---|---|
+| base | the v9.4 dedup stage (`data/v9_4/stage`), built on **v9.3.1** |
+| change | adds the `renders` config; every other config is byte-identical to v9.4 |
+| SemVer (Hub CHANGELOG rules) | minor: a new config, no rows added or removed, no label changed |
+| footer release | `v9.5` |
+
+The v9.4 stage must be built on v9.3.1, not on v9.3. v9.3.1 restored the Enron mail headers
+(`Date`, `From`, `To`, `Cc`, `Subject`, `X-From` ...) in the 1,000 correspondence texts, and a
+render prints exactly the text it is given. On v9.3 text those documents lose their headers and
+most of them print in the `plain` or `legal` layout; on v9.3.1 text all 1,000 print as emails.
+`v9_4_revision.BASE_STAGE_DIR` and `EXPECTED_BASE_ROWS` still point at the v9.3 stage, so the
+v9.4 build is re-based first (see "Shipping it").
 
 ## What it is
 
@@ -20,7 +38,7 @@ laid out like its kind of document:
 Every page has one grey footer line in the bottom margin, outside the document body:
 
 ```
-Lucius-Morningstar/mailroom-dataset · v10 · DOC-dc7f18df501aec90 · sha256 0a24bf58a8cc        page 1 of 102
+Lucius-Morningstar/mailroom-dataset · v9.5 · DOC-dc7f18df501aec90 · sha256 0a24bf58a8cc        page 1 of 102
 ```
 
 The footer shows the dataset, the release, the `document_id`, the first 12 hex digits of the
@@ -61,39 +79,52 @@ the `document_id`.
 * `<out>/parquet/renders/dataset_info.json` and `<out>/renders_manifest.json` (the sha256 of
   every file, row and page counts, layout counts, renderer and Chromium versions).
 
-The input may be the v9.x snapshot (`data/parquet`, whose `default` has no `document_id`; ids
-are joined from `ground_truth` by `filename`, which is then dropped) or a v10 stage
-(`data/v10/stage`, whose `default` carries `document_id`).
+The input may be the snapshot (`data/parquet`) or a release stage such as `data/v9_4/stage`.
+In both, `default` has no `document_id`; ids are joined from `ground_truth` by `filename`,
+which is then dropped. A v10 stage's `default` carries `document_id` and is read directly.
+`--release` is required: it is printed into every PDF, so it is never taken from the config pin.
 
-### Measured on the v9.3 snapshot (2026-12-02, 4 CPUs, Chromium 158)
+### Measured on the v9.3.1 snapshot (2026-12-16, 4 CPUs, Chromium 158)
 
-3,302 documents, 41,223 pages, 233 MB of PDF, rendered in 1 min 49 s with `--workers 4`.
-The `renders` config is 176 MB of parquet (train 159 MB in one shard, test 17 MB). Layouts:
-974 `fixed`, 534 `plain`, 240 `email` and 1,554 `legal`. The 152 merger agreements make up
-most of the pages; one runs to 102 pages. A re-render of 61 documents in fresh processes
-matched every PDF byte for byte.
+3,302 documents, 41,428 pages, 237 MB of PDF, rendered in 2 min 20 s with `--workers 4` (with
+a test suite running beside it). The `renders` config is 186 MB of parquet (train 168 MB in one
+shard, test 18 MB). Layouts: 1,000 `email`, 939 `fixed`, 50 `plain` and 1,313 `legal`; every
+correspondence document prints as an email. The 152 merger agreements make up most of the
+pages; one runs to 102 pages. All 3,302 renders keep the words of their `doc_text`.
 
-## Shipping it in a release (not done here)
+On the v9.3 text (2026-12-02) the same run gave 41,223 pages and 240 `email`, 974 `fixed`,
+534 `plain` and 1,554 `legal`, and a re-render of 61 documents in fresh processes matched every
+PDF byte for byte. v9.4 removes 10 duplicate rows, so the v9.5 numbers will be slightly lower.
 
-1. Build the release stage (`python -m mailroom_eda.v10_build --out data/v10/stage ...`).
-2. `scripts/build/render_documents.py --input data/v10/stage --out data/v10/renders --release v10`.
-3. Copy `data/v10/renders/parquet/renders/` into the stage as the `renders` config: add it to
-   `v10_build.CONFIGS` after `default`, to the card's `configs:` list, and to
-   `release_specs/<tag>.json` on `--freeze`. Add a conformance gate: every `default`
-   `document_id` has exactly one `renders` row, and its `text_sha256` equals the sha256 of that
-   row's `doc_text`.
-4. Publish with the release's own runbook (`publish_v10.py`, a human, `--confirm`).
+## Shipping it in v9.5 (not done here)
 
-Open questions for that release: whether `bundles`/`streams`/`fixtures` rows get renders too,
-and whether to ship page images (PNG) for vision models as well as PDFs. The renderer can
-produce both, but page images would make the config many times larger.
+1. Re-base the v9.4 dedup stage on v9.3.1: fetch the `v9.3.1` tag into the base stage dir,
+   point `v9_4_revision` at it, and rebuild `data/v9_4/stage`. Its conformance gates
+   (`scripts/audit/verify_v9_4_conformance.py`) must still pass, and the survivors' `doc_text`
+   must equal v9.3.1's (the restored headers kept), not v9.3's. Publish v9.4 first.
+2. `scripts/build/render_documents.py --input data/v9_4/stage --out data/v9_5/renders --release v9.5`.
+3. Build the v9.5 stage: a copy of the v9.4 stage plus `data/v9_5/renders/parquet/renders/` as
+   the `renders` config. Add `renders` to the card's `configs:` list (after `default`) and to
+   `manifest.txt`'s sha table, and note it in the Hub CHANGELOG under `v9.5`.
+4. Teach `release_verify` the new config before freezing: today `CONFIGS` names five configs and
+   skips any other, so a `renders` invariant is needed. Every `default` row has exactly one
+   `renders` row with the same `document_id` and split; its `text_sha256` is the sha256 of that
+   row's `doc_text`; its `pdf_sha256` is the sha256 of its `pdf.bytes`; `renders` carries only
+   the five columns above.
+5. Publish with a human and `HF_TOKEN` through the centralized helpers, tag `v9.5`, then
+   `verify_release.py --tag v9.5 --freeze`, review the diff and commit the spec.
+
+Open questions for v9.5: whether `bundles`/`streams`/`fixtures` rows get renders too, and
+whether to ship page images (PNG) for vision models as well as PDFs. Most models that take
+images want pages, not PDFs; the renderer can produce both, but page images would make the
+config many times larger. A reader can rasterise the PDFs (for example with `pdf2image`).
 
 ## Running it
 
 ```bash
 pip install playwright && playwright install chromium     # or: --chromium /path/to/chrome
 .venv/bin/python run_all.py --phases P0                    # fetch the snapshot
-.venv/bin/python scripts/build/render_documents.py --workers 4
-.venv/bin/python scripts/build/render_documents.py --document-id DOC-dc7f18df501aec90   # -> data/renders/partial
+.venv/bin/python scripts/build/render_documents.py --release v9.3 --workers 4
+.venv/bin/python scripts/build/render_documents.py --release v9.3 --document-id DOC-dc7f18df501aec90   # -> data/renders/partial
 .venv/bin/python -m pytest tests/test_doc_render.py
 ```
