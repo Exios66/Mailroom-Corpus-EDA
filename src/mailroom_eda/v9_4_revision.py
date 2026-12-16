@@ -4,15 +4,13 @@ Plan: ``docs/plans/v9.4-dedup-label-completion.md``. Input: the published
 v9.3.1 release (Hub tag ``v9.3.1``, commit ``BASE_REVISION``), fetched into
 ``data/v9_3_1/base`` by :func:`fetch_base` (``--fetch-base``). v9.3.1 is v9.3
 with the email headers of the 1,000 correspondence documents restored, so the
-v9.4 survivors keep those headers. Output: ``data/v9_4_release/stage``. Nothing here
+v9.4 survivors keep those headers. Output: ``data/v9_4/stage``. Nothing here
 uploads; ``--publish`` raises.
 
-``--base-tag v9.3`` builds the v10 labeling campaign's input instead: the same
-revision over the locally built v9.3 stage (``data/v9_3/stage``, from
-``mailroom_eda.v9_3_revision``), written to ``data/v9_4/stage``. Its
-``ground_truth_hardened.jsonl`` is the file ``campaign.yaml`` pins
-(``stage_sha256``); the campaign's finished intent runs read that text, so it
-stays on v9.3 until the campaign owner moves it.
+The v10 labeling campaign reads this same stage: ``campaign.yaml`` pins the sha256
+of its ``ground_truth_hardened.jsonl`` (``stage_sha256``). The campaign follows the
+newest release, so when ``BASE_TAG`` moves, rebuild the stage and re-pin it in the
+same change (``test_stage_matches_the_campaign_pin`` fails until both agree).
 
 What this revision changes, in order:
 
@@ -93,13 +91,7 @@ BASE_GT_SHA256 = "6963bef2af8b6f0f6e317266f80e1d50236418ba5d1304ea7f1103110a5587
 CARRIED_FILES = ("CHANGELOG.md", "header_restoration.jsonl", "header_restoration_refused.jsonl")
 
 BASE_STAGE_DIR = DATA_DIR / "v9_3_1" / "base"
-STAGE_DIR_DEFAULT = DATA_DIR / "v9_4_release" / "stage"
-#: The v10 labeling campaign's input: the same revision over the v9.3 stage, without the
-#: restored headers. ``labeling stage`` builds it; ``campaign.yaml`` pins its sha256.
-CAMPAIGN_BASE_TAG = "v9.3"
-CAMPAIGN_BASE_DIR = DATA_DIR / "v9_3" / "stage"
-CAMPAIGN_STAGE_DIR = DATA_DIR / "v9_4" / "stage"
-BASES = {BASE_TAG: (BASE_STAGE_DIR, STAGE_DIR_DEFAULT), CAMPAIGN_BASE_TAG: (CAMPAIGN_BASE_DIR, CAMPAIGN_STAGE_DIR)}
+STAGE_DIR_DEFAULT = DATA_DIR / "v9_4" / "stage"
 LLM_DIR = DATA_DIR / "v9_4" / "llm_raw"
 QUEUE_DIR = DATA_DIR / "v9_4" / "queues"
 AUDIT_DIR = ROOT / "docs" / "reports" / "audits"
@@ -1465,7 +1457,7 @@ def stage_payload(base_dir: Path, stage_dir: Path, rows: list[dict], raw_lines: 
             fh.write((safe_jsonl_line(r) if r["filename"] in touched else raw_lines[r["filename"]]) + "\n")
     (stage_dir / "dedup_removed.jsonl").write_text(
         "".join(safe_jsonl_line(g.as_dict()) + "\n" for g in groups), encoding="utf-8")
-    for name in ("bundles.jsonl", "streams.jsonl", "fixtures.jsonl", *carried_files(base_dir)):
+    for name in ("bundles.jsonl", "streams.jsonl", "fixtures.jsonl", *CARRIED_FILES):
         shutil.copyfile(base_dir / name, stage_dir / name)
     for cfg in ("bundles", "streams", "fixtures"):
         shutil.copytree(base_dir / "parquet" / cfg, stage_dir / "parquet" / cfg)
@@ -1638,20 +1630,16 @@ def verify_stage(stage_dir: Path = STAGE_DIR_DEFAULT, base_dir: Path = BASE_STAG
     gates["b_zero_drift"] = (f"PASS {untouched} rows byte-identical to the base, "
                              f"{changed} within the fill allowlist")
 
-    # (b2) on a v9.3.1 base the header restoration survives: its sidecars ship unchanged, and
-    # every restored document is still staged (gate b already holds its doc_text to the base bytes)
-    if (base_dir / "header_restoration.jsonl").is_file():
-        for name in CARRIED_FILES:
-            _gate((stage_dir / name).is_file() and (base_dir / name).is_file()
-                  and sha256_file(stage_dir / name) == sha256_file(base_dir / name),
-                  f"{name} is not carried unchanged from {BASE_TAG}")
-        restored = {r["document_id"] for r in load_jsonl(stage_dir / "header_restoration.jsonl")}
-        staged_ids = {r["document_id"] for r in rows}
-        _gate(restored <= staged_ids, f"{len(restored - staged_ids)} header-restored documents not staged")
-        gates["b2_headers_kept"] = (f"PASS {len(restored)} header-restored documents staged with their "
-                                    f"{BASE_TAG} text")
-    else:
-        gates["b2_headers_kept"] = f"SKIP the {CAMPAIGN_BASE_TAG} base has no restored headers"
+    # (b2) the v9.3.1 header restoration survives: its sidecars ship unchanged, and every
+    # restored document is still staged (gate b already holds its doc_text to the base bytes)
+    for name in CARRIED_FILES:
+        _gate((stage_dir / name).is_file() and (base_dir / name).is_file()
+              and sha256_file(stage_dir / name) == sha256_file(base_dir / name),
+              f"{name} is not carried unchanged from {BASE_TAG}")
+    restored = {r["document_id"] for r in load_jsonl(stage_dir / "header_restoration.jsonl")}
+    staged_ids = {r["document_id"] for r in rows}
+    _gate(restored <= staged_ids, f"{len(restored - staged_ids)} header-restored documents not staged")
+    gates["b2_headers_kept"] = f"PASS {len(restored)} header-restored documents staged with their {BASE_TAG} text"
 
     # (c) placeholders
     bad = sum(1 for r in rows for k, v in r["gt_fields"].items()
@@ -1864,11 +1852,6 @@ def fetch_base(dest: Path = BASE_STAGE_DIR, *, repo_id: str | None = None) -> Pa
     return dest
 
 
-def carried_files(base_dir: Path) -> tuple[str, ...]:
-    """The ``CARRIED_FILES`` this base has: all of them for v9.3.1, none for the v9.3 stage."""
-    return tuple(n for n in CARRIED_FILES if (base_dir / n).is_file())
-
-
 def base_problems(base_dir: Path) -> list[str]:
     """Why ``base_dir`` is not the v9.3.1 release (empty when it is)."""
     out = []
@@ -1898,7 +1881,6 @@ def build_all(
     stage_dir: Path = STAGE_DIR_DEFAULT,
     *,
     base_dir: Path = BASE_STAGE_DIR,
-    base_tag: str = BASE_TAG,
     cuad_journal: str | None = None,
     use_cuad_journal: bool = True,
     cuad_calibration_journal: str | None = None,
@@ -1908,9 +1890,6 @@ def build_all(
     publish: bool = False,
 ) -> dict[str, Any]:
     """Build the v9.4 stage from the v9.3.1 base and return its audit report.
-
-    ``base_tag="v9.3"`` builds the labeling campaign's input from the local v9.3
-    stage instead; that base is checked by row count only, as before v9.3.1.
 
     Calibration journals are scored first; a label journal is ingested only
     when its model is ``LABEL_MODEL`` and that model's calibration passed,
@@ -1922,21 +1901,17 @@ def build_all(
     """
     if publish:
         raise SystemExit(f"v9.4 is a STAGING revision; publishing is gated off (see {PLAN_REF})")
-    if base_tag not in BASES:
-        raise SystemExit(f"unknown base tag {base_tag!r}; one of {sorted(BASES)}")
     base_path = base_dir / "ground_truth_hardened.jsonl"
     if not base_path.exists():
-        how = ("scripts/build/build_v9_4_dedup_labels.py --fetch-base" if base_tag == BASE_TAG
-               else "python -m mailroom_eda.v9_3_revision, or `labeling stage`")
-        raise SystemExit(f"{base_path} missing: build the {base_tag} base first ({how})")
-    if base_tag == BASE_TAG:
-        problems = base_problems(base_dir)
-        if problems:
-            raise AssertionError(f"{base_dir} is not the {BASE_TAG} release: {problems[:5]}")
+        raise SystemExit(f"{base_path} missing: fetch the {BASE_TAG} base first "
+                         "(scripts/build/build_v9_4_dedup_labels.py --fetch-base)")
+    problems = base_problems(base_dir)
+    if problems:
+        raise AssertionError(f"{base_dir} is not the {BASE_TAG} release: {problems[:5]}")
     raw = read_raw_lines(base_path)
     base_rows = [json.loads(ln) for ln in raw]
     if len(base_rows) != EXPECTED_BASE_ROWS:
-        raise AssertionError(f"{base_tag} base has {len(base_rows)} rows, expected {EXPECTED_BASE_ROWS}")
+        raise AssertionError(f"{BASE_TAG} base has {len(base_rows)} rows, expected {EXPECTED_BASE_ROWS}")
     raw_by_fn = {r["filename"]: ln for r, ln in zip(base_rows, raw)}
     vocab = cuad_vocabulary(base_rows)
 
@@ -1948,7 +1923,7 @@ def build_all(
     kept = [r for r in base_rows if r["filename"] not in removed]
     removed_rows = [r for r in base_rows if r["filename"] in removed]
     sidecars = {n: (base_dir / n).read_text(encoding="utf-8")
-                for n in ("bundles.jsonl", "streams.jsonl", "fixtures.jsonl", *carried_files(base_dir))
+                for n in ("bundles.jsonl", "streams.jsonl", "fixtures.jsonl", *CARRIED_FILES)
                 if n.endswith(".jsonl")}
     hits = dangling_references(kept, removed_rows, sidecars)
     if hits:
@@ -2028,7 +2003,7 @@ def build_all(
         "flagged_intents": len(flagged_intent_rows(kept)),
     }
     report = {
-        "base_tag": base_tag,
+        "base_tag": BASE_TAG,
         "labels_version": LABELS_VERSION,
         "dedup": {"stats": dedup_stats, "groups": [g.as_dict() for g in groups]},
         "near_duplicates": near,
@@ -2083,13 +2058,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     v9.4 is staging-only.
     """
     ap = argparse.ArgumentParser(description="v9.4 dedup + label-completion staging build")
-    ap.add_argument("--base-tag", choices=sorted(BASES), default=BASE_TAG,
-                    help=f"{BASE_TAG}: the release build (default). {CAMPAIGN_BASE_TAG}: the v10 labeling "
-                         "campaign's pinned input, without the restored email headers")
-    ap.add_argument("--stage-dir", type=Path, default=None, help="default: data/v9_4_release/stage for "
-                    f"{BASE_TAG}, data/v9_4/stage for {CAMPAIGN_BASE_TAG}")
-    ap.add_argument("--base-dir", type=Path, default=None, help="default: data/v9_3_1/base for "
-                    f"{BASE_TAG}, data/v9_3/stage for {CAMPAIGN_BASE_TAG}")
+    ap.add_argument("--stage-dir", type=Path, default=STAGE_DIR_DEFAULT)
+    ap.add_argument("--base-dir", type=Path, default=BASE_STAGE_DIR)
     ap.add_argument("--cuad-journal", default=None,
                     help="sandbox EX-10 journal (default: sibling local-mailroom-sandbox checkout)")
     ap.add_argument("--no-cuad-journal", action="store_true", help="skip CUAD ingestion")
@@ -2107,12 +2077,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.publish:
         raise SystemExit(f"v9.4 is a STAGING revision; publishing is gated off (see {PLAN_REF})")
-    args.base_dir = args.base_dir or BASES[args.base_tag][0]
-    args.stage_dir = args.stage_dir or BASES[args.base_tag][1]
     if args.fetch_base:
-        if args.base_tag != BASE_TAG:
-            raise SystemExit(f"--fetch-base fetches {BASE_TAG}; the {CAMPAIGN_BASE_TAG} stage is built "
-                             "by python -m mailroom_eda.v9_3_revision")
         fetch_base(args.base_dir)
         print(f"fetched {BASE_TAG} ({BASE_REVISION[:8]}) into {args.base_dir}; it verifies")
 
@@ -2138,7 +2103,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     build_all(
         args.stage_dir,
         base_dir=args.base_dir,
-        base_tag=args.base_tag,
         cuad_journal=args.cuad_journal,
         use_cuad_journal=not args.no_cuad_journal,
         cuad_calibration_journal=args.cuad_calibration_journal,

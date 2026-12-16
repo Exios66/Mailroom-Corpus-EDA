@@ -57,9 +57,10 @@ uv member (no build).
     `Qwen/Qwen3-32B-FP8` only, held until it passes expert calibration)
     (`scripts/build/build_v9_4_dedup_labels.py`, `scripts/audit/verify_v9_4_conformance.py`).
     The release build reads the published v9.3.1 tag (`--fetch-base` → `data/v9_3_1/base`) so the
-    restored email headers survive, and writes `data/v9_4_release/stage`. `--base-tag v9.3` builds
-    the v10 labeling campaign's pinned input (`data/v9_4/stage`, `campaign.yaml` `stage_sha256`)
-    from the v9.3 stage instead; never point the campaign at the release stage without re-pinning
+    restored email headers survive, and writes `data/v9_4/stage`. That stage is also the v10
+    labeling campaign's input (`campaign.yaml` `stage_sha256`). The campaign follows the newest
+    release: when `v9_4_revision.BASE_TAG` moves, rebuild the stage and re-pin it in the same change
+    (`test_stage_matches_the_campaign_pin` enforces it)
   - `labeling/` — v10 label-completion playbook (OpenRouter or Modal): field registry,
     prompts, pinned provider routing, spend gate, campaign chunks and gates; start at
     `labeling/campaigns/v10/runbook.md`. `labeling/integrations/` is the cross-repo runbook for

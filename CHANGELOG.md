@@ -181,6 +181,13 @@ module `src/mailroom_eda/v9_4_revision.py`). Nothing is published. Gates:
 `scripts/audit/verify_v9_4_conformance.py`, where (a)–(g) pass and (h) calibration is
 PENDING, so the payload is not publish-ready yet.
 
+- **Base moved to v9.3.1 (2026-12-16).** `--fetch-base` downloads and verifies the `v9.3.1`
+  tag; gate (b2) keeps the 1,000 restored email headers. Same dedup result as on v9.3. The v10
+  labeling campaign reads this stage and now follows the newest release: `stage_sha256`
+  `eccb0acf…` → `4ad9427b…`, the 7c/7e caps $0.88 → $0.90 (headers raise the correspondence
+  projections by $0.06 in all), and `costs.md` is regenerated. Evidence from finished intent
+  chunks still verifies (702 of 766 quotes found, the same as on v9.3).
+
 - **Duplicates removed, 3,302 → 3,292 rows** (train 2,971 / test 321).
   - There were 6 `content_sha256` groups: CUAD 1, MAUD 1, EX-10 1 group of 3, and
     corporate 3 groups, one of which leaked across train and test.

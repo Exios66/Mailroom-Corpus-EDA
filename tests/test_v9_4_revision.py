@@ -816,29 +816,17 @@ def test_parquet_and_manifest_gates_cover_every_column_config_and_file(tmp_path)
         v94.verify_stage(stage, v94.BASE_STAGE_DIR)
 
 
-
-@pytest.mark.skipif(not (v94.CAMPAIGN_BASE_DIR / "ground_truth_hardened.jsonl").exists(),
-                    reason="v9.3 stage not built (python -m mailroom_eda.v9_3_revision)")
-def test_campaign_stage_stays_on_v9_3_and_matches_its_pin(tmp_path):
-    """``--base-tag v9.3`` rebuilds the labeling campaign's pinned input byte for byte, without headers."""
+@pytest.mark.skipif(not (v94.BASE_STAGE_DIR / "ground_truth_hardened.jsonl").exists(),
+                    reason="v9.3.1 base not fetched (build_v9_4_dedup_labels.py --fetch-base)")
+def test_stage_matches_the_campaign_pin(tmp_path):
+    """The labeling campaign reads this stage: moving the base without re-pinning fails here."""
     import hashlib
 
+    from mailroom_eda.labeling import runner
     from mailroom_eda.labeling.registry import campaign
 
+    assert runner.DEFAULT_STAGE == v94.STAGE_DIR_DEFAULT
     stage = tmp_path / "stage"
-    v94.build_all(stage, base_dir=v94.CAMPAIGN_BASE_DIR, base_tag=v94.CAMPAIGN_BASE_TAG,
-                  use_cuad_journal=False, write_audit=False)
+    v94.build_all(stage, use_cuad_journal=False, write_audit=False)
     gt = stage / "ground_truth_hardened.jsonl"
     assert hashlib.sha256(gt.read_bytes()).hexdigest() == campaign("v10")["stage_sha256"]
-    assert not any((stage / n).exists() for n in v94.CARRIED_FILES)
-    result = v94.verify_stage(stage, v94.CAMPAIGN_BASE_DIR)
-    assert result["gates"]["b2_headers_kept"].startswith("SKIP")
-
-
-def test_release_and_campaign_stages_never_share_a_directory():
-    """Building the release stage must not overwrite the campaign's pinned input."""
-    assert v94.STAGE_DIR_DEFAULT != v94.CAMPAIGN_STAGE_DIR
-    from mailroom_eda.labeling import runner
-
-    assert runner.DEFAULT_STAGE == v94.CAMPAIGN_STAGE_DIR
-    assert v94.BASES[v94.BASE_TAG] == (v94.BASE_STAGE_DIR, v94.STAGE_DIR_DEFAULT)
