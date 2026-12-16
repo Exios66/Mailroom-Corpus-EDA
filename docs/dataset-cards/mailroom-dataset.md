@@ -72,7 +72,7 @@ configs:
 
 3,302 real and synthetic business documents across five classes (contracts, merger agreements, correspondence, insurance claims and corporate records) for **evaluating** document triage: classification, routing, field extraction, grouping and recovery. Documents arrive *blind*; ground truth is kept in a separate config so a model under test never sees a label.
 
-**Current release: v9.3** (Hub tag [`v9.3`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.3)). Pin a tag in evaluations; `main` moves.
+**Current release: v9.3.1** (Hub tag [`v9.3.1`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.3.1)). Pin a tag in evaluations; `main` moves.
 
 | class | train | test | total | subclasses |
 |---|---:|---:|---:|---:|
@@ -90,8 +90,8 @@ import json
 from datasets import load_dataset
 
 repo = "Lucius-Morningstar/mailroom-dataset"
-docs = load_dataset(repo, "default", revision="v9.3")["test"]       # documents
-gold = load_dataset(repo, "ground_truth", revision="v9.3")["test"]  # labels, identity, eval contract
+docs = load_dataset(repo, "default", revision="v9.3.1")["test"]       # documents
+gold = load_dataset(repo, "ground_truth", revision="v9.3.1")["test"]  # labels, identity, eval contract
 gold_by_name = {r["filename"]: r for r in gold}
 
 # The model sees text and prompt only: filename and metadata can reveal answers.
@@ -196,15 +196,15 @@ The correspondence class is real Enron email: it contains the names and addresse
 
 | tag | change |
 |---|---|
+| [`v9.3.1`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.3.1) | Correspondence `doc_text` gets each email's own `Date` / `From` / `To` / `Cc` / `Subject` / `X-From` / `X-To` / `X-cc` header back, verbatim from the CMU maildir; text hashes and token fields recomputed; rows, ids and labels unchanged |
 | [`v9.3`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.3) | Corporate records gain per-subclass presence keys; merger agreements route to `merger_agreement_specialist` (labels only; rows and text unchanged). Labels are versioned separately (`labels_version` in `manifest.txt`). |
-| `correspondence-headers-v9.3` (branch) | Correspondence `doc_text` gets each email's own `Date` / `From` / `To` / `Cc` / `Subject` / `X-From` / `X-To` / `X-cc` header back, verbatim from the CMU maildir; text hashes and token fields recomputed; rows, ids and labels unchanged |
 | `v9.2.1` (branch) | Corporate-record label repair: `entity_name`, `record_type`, grounded `subject_matter` |
 | [`v9.2`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.2) | Six-regime annotation provenance; `related_document_ids` populated; build-internal column removed |
 | [`v9.1`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.1) | Label-derived counts moved out of the blind config; presence codes; context-window bands |
 | v9 | 3,302 rows: correspondence, corporate records, EX-10 contracts and insurance narratives added to the v8 base |
 | v8 | [`mailroom-corpus`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-corpus), 2,000 rows (frozen at `eafe1ab4`) |
 
-Every release since v9 keeps the row set and `document_id`s unchanged. Document text is unchanged except on the `correspondence-headers-v9.3` branch, which restores the email headers of the 1,000 correspondence documents. Release notes: [`CHANGELOG.md`](CHANGELOG.md). Byte checksums for every file are in this revision's [`manifest.txt`](manifest.txt).
+Every release since v9 keeps the row set and `document_id`s unchanged. Document text is unchanged except in v9.3.1, which restores the email headers of the 1,000 correspondence documents. Release notes: [`CHANGELOG.md`](CHANGELOG.md). Byte checksums for every file are in this revision's [`manifest.txt`](manifest.txt).
 
 ## Citation
 
