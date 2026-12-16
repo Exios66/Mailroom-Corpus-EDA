@@ -155,7 +155,7 @@ Every failure names what is wrong, quotes the underlying error and says what to 
 | `requires` | external release landed (`requires:`) | bump the Dojo pin, or tick the acknowledge box (becomes a warning) |
 | `models` | `winner_of_<id>` resolved, models approved in `models.yaml` on OpenRouter, model-count rules | approve the winner's chunk; use the CLI for Modal or mixed arms |
 | `reasoning` | each model's level and `max_tokens` (answer budget plus its measured reasoning allowance); informational | none (it explains the cap and the projection) |
-| `stage` | `data/v9_4/stage` present and equal to `stage_sha256` | `scripts/build/build_v9_3_corporate_presence.py` then `scripts/build/build_v9_4_dedup_labels.py --no-cuad-journal` (or `labeling stage`) |
+| `stage` | `data/v9_4/stage` present and equal to `stage_sha256` | `scripts/build/build_v9_3_corporate_presence.py` then `scripts/build/build_v9_4_dedup_labels.py --base-tag v9.3 --no-cuad-journal` (or `labeling stage`) |
 | `public_source` (trial) | public dataset downloaded | check network to huggingface.co |
 | `documents` (trial) | 1 to 5 | choose a size in range |
 | `selection` | non-empty | pick another arm or type |

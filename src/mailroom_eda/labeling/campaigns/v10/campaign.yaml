@@ -20,7 +20,9 @@
 name: v10
 max_wall_seconds: 5400
 # sha256 of data/v9_4/stage/ground_truth_hardened.jsonl the selections and costs were made
-# from (`labeling stage` rebuilds it byte-identically from the public v9.2 Hub tag).
+# from (`labeling stage` rebuilds it byte-identically from the public v9.2 Hub tag, with
+# `v9_4_revision --base-tag v9.3`). It is the v9.3 text: the v9.4 release stage
+# (data/v9_4/release) is built on v9.3.1, whose 1,000 emails carry restored headers.
 stage_sha256: eccb0acff441914865bf75d8985863d4250e3b161c4afd9d6debfde9ea77ea84
 chunks:
   # Chunk 1 is the CUAD model bake-off (2026-11-06 re-plan): the newest DeepSeek is chosen

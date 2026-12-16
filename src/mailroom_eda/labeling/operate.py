@@ -1685,7 +1685,9 @@ def cmd_stage(args: argparse.Namespace) -> int:
     if not target.exists():
         env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
         for module, extra in (("mailroom_eda.v9_3_revision", []),
-                              ("mailroom_eda.v9_4_revision", ["--no-cuad-journal", "--no-audit"])):
+                              # the campaign's pinned input is the v9.3 text (no restored headers)
+                              ("mailroom_eda.v9_4_revision", ["--base-tag", "v9.3", "--no-cuad-journal",
+                                                              "--no-audit"])):
             print(f"building: python -m {module} {' '.join(extra)}", file=sys.stderr)
             subprocess.run([sys.executable, "-m", module, *extra], cwd=ROOT, env=env, check=True)
     return 0 if _stage_check(args.stage, args.campaign)[0] else 1
