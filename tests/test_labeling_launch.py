@@ -403,7 +403,7 @@ def test_missing_stage_gives_the_exact_build_commands(env):
     item = failed(res)["stage"]
     assert str(env.stage) in item["detail"]
     assert "scripts/build/build_v9_3_corporate_presence.py" in item["fix"]
-    assert "scripts/build/build_v9_4_dedup_labels.py --no-cuad-journal" in item["fix"]
+    assert "scripts/build/build_v9_4_dedup_labels.py --base-tag v9.3 --no-cuad-journal" in item["fix"]
 
 
 def test_a_stage_that_differs_from_the_campaign_pin_fails(env):

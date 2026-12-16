@@ -176,7 +176,7 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## v9.4 — dedup + label-completion (STAGING, 2026-11-04)
 
-STAGING revision over the v9.3 stage (plan `docs/plans/v9.4-dedup-label-completion.md`;
+STAGING revision, now over the **v9.3.1** release (plan `docs/plans/v9.4-dedup-label-completion.md`;
 module `src/mailroom_eda/v9_4_revision.py`). Nothing is published. Gates:
 `scripts/audit/verify_v9_4_conformance.py`, where (a)–(g) pass and (h) calibration is
 PENDING, so the payload is not publish-ready yet.
