@@ -164,7 +164,7 @@ uv member (no build).
 .venv/bin/python scripts/build/build_v9.py --help
 .venv/bin/python scripts/audit/coverage_matrix.py --check
 PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling doctor   # labeling readiness, no paid call
-.venv/bin/python scripts/build/render_documents.py --workers 4    # PDFs + renders config -> data/renders
+.venv/bin/python scripts/build/render_documents.py --release v9.5 --workers 4    # PDFs + renders config -> data/renders
 ```
 
 **Release verification** (after every Hub publish or tag move, before re-pinning

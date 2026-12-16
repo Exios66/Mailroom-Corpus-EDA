@@ -343,6 +343,14 @@ def test_cli_never_publishes():
         R.main(["--publish"])
 
 
+def test_cli_requires_the_release(capsys):
+    """The release is printed into every PDF, so it is never guessed from the config pin."""
+    with pytest.raises(SystemExit) as exc:
+        R.main(["--input", "/nonexistent"])
+    assert exc.value.code == 2
+    assert "--release is required" in capsys.readouterr().err
+
+
 # ---------------------------------------------------------------------------
 # Chromium (skips without Playwright and a browser)
 # ---------------------------------------------------------------------------

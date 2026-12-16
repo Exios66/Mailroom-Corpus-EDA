@@ -6,10 +6,11 @@ Needs Playwright and a Chromium (``pip install playwright`` then ``playwright in
 or point ``--chromium`` / ``$MAILROOM_CHROMIUM`` at one). STAGING only: ``--publish`` raises.
 
 Usage:
-    .venv/bin/python scripts/build/render_documents.py                                 # the snapshot -> data/renders
-    .venv/bin/python scripts/build/render_documents.py --input data/v10/stage \\
-        --out data/v10/renders --release v10                                           # the next release
-    .venv/bin/python scripts/build/render_documents.py --document-id DOC-dc7f18df501aec90   # one document
+    .venv/bin/python scripts/build/render_documents.py --release v9.3                  # the pinned snapshot -> data/renders
+    .venv/bin/python scripts/build/render_documents.py --input data/v9_4/stage \\
+        --out data/v9_5/renders --release v9.5                                         # the v9.5 release
+    .venv/bin/python scripts/build/render_documents.py --release v9.5 \\
+        --document-id DOC-dc7f18df501aec90                                             # one document
 """
 from __future__ import annotations
 
