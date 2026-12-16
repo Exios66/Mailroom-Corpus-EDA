@@ -2,8 +2,8 @@
 """CLI: stage the v9.4 dedup + label-completion revision.
 
 Input is the published v9.3.1 release (``--fetch-base`` downloads and verifies it into
-``data/v9_3_1/base``); output ``data/v9_4_release/stage``. ``--base-tag v9.3`` builds the v10
-labeling campaign's pinned input from the v9.3 stage into ``data/v9_4/stage`` instead.
+``data/v9_3_1/base``); output ``data/v9_4/stage``, which is also the v10 labeling campaign's
+input (``campaign.yaml`` pins its sha256).
 Plan: ``docs/plans/v9.4-dedup-label-completion.md``; module:
 ``src/mailroom_eda/v9_4_revision.py``. STAGING only: ``--publish`` raises.
 
