@@ -1683,7 +1683,7 @@ def cmd_stage(args: argparse.Namespace) -> int:
         raise SystemExit(f"{target} is missing; `labeling stage` builds only the default stage "
                          f"({runner.DEFAULT_STAGE}). Build that, then copy it or pass --stage to it.")
     if not target.exists():
-        from .. import v9_4_revision as v94  # noqa: PLC0415
+        from .. import v9_4_revision as v94
 
         env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
         # the v9.4 stage is built on the newest release (v94.BASE_TAG), fetched when missing
