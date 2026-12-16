@@ -283,6 +283,28 @@ registers the five quality-revision meta keys (`clause_count`, `maud_label_count
 so the §64 checker skips them instead of failing on the B2/B4 additions.
 `scripts/audit/coverage_matrix.py --check` is the read-only corpus audit.
 
+## HF facts (verified 2026-12-16 UTC, dataset v1 / corpus v9.3.1)
+
+Patch release on `v9.3`: the 1,000 correspondence `doc_text`s get their own Enron mail header
+back (`Date`, `From`, `To`, `Cc`, `Subject`, `X-From`, `X-To`, `X-cc`, verbatim from the CMU
+maildir). Built by `mailroom_eda.correspondence_headers`.
+
+- Repo: `Lucius-Morningstar/mailroom-dataset`, tag `v9.3.1` (tag object `fd574531`) at commit
+  `bac8d66d650863218d70a243530835558054ca1f` (2026-12-06), which is also `main`. The Hub
+  branch `correspondence-headers-v9.3` (`cb1e8c98`, first published 2026-11-29) serves
+  byte-identical files.
+- Same 3,302 rows, `document_id`s, splits and labels as v9.3. On the restored rows and on the
+  2 bundle and 8 stream rows that copy them, `content_sha256`, `normalized_text_sha256`,
+  `token_estimate` and `context_window_band` are recomputed. New sidecars
+  `header_restoration.jsonl` (1,000 rows) and `header_restoration_refused.jsonl` (empty).
+- Frozen spec: `src/mailroom_eda/release_specs/v9.3.1.json`; `verify_release.py --all` passes
+  for v9.2, v9.3 and v9.3.1.
+- `config.py` still pins `v9.3`. Re-pinning to `v9.3.1` changes the trial namespace
+  (`public-v9.3.1:`) and makes the recorded labeling smoke fixtures stale, so it waits for a
+  paid fixture re-record that a person signs off with their initials.
+- Builds that start from v9.3 must start from v9.3.1 instead, or they drop the headers. The
+  v9.4 dedup stage (`v9_4_revision.BASE_STAGE_DIR`) still reads the v9.3 stage.
+
 ## HF facts (verified 2026-11-07 UTC, dataset v1 / corpus v9.3)
 
 Labels-only revision of v9.2; same 3,302 rows (train 2,979 / test 323),
