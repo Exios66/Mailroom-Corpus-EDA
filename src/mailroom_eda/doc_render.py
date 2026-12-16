@@ -718,7 +718,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="render_documents.py", description=__doc__.split("\n")[0])
     ap.add_argument("--input", type=Path, default=config.PARQUET_DIR,
                     help="parquet root with default/<split>/*.parquet (the snapshot, or a release stage "
-                    "such as data/v9_4_release/stage)")
+                    "such as data/v9_4/stage)")
     ap.add_argument("--out", type=Path, default=config.DATA_DIR / "renders")
     ap.add_argument("--dataset", default=config.REPO_ID, help="dataset id printed in the footer")
     ap.add_argument("--release", default=None,
