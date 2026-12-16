@@ -21,9 +21,9 @@ _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402,F401
+from _bootstrap import ROOT  # noqa: F401
 
-from mailroom_eda import doc_render  # noqa: E402
+from mailroom_eda import doc_render
 
 if __name__ == "__main__":
     raise SystemExit(doc_render.main())
