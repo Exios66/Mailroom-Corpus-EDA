@@ -10,7 +10,7 @@ release and is not changed by this plan.
 
 | | |
 |---|---|
-| base | the v9.4 dedup stage (`data/v9_4/stage`), built on **v9.3.1** |
+| base | the v9.4 dedup release stage (`data/v9_4_release/stage`), built on **v9.3.1** |
 | change | adds the `renders` config; every other config is byte-identical to v9.4 |
 | SemVer (Hub CHANGELOG rules) | minor: a new config, no rows added or removed, no label changed |
 | footer release | `v9.5` |
@@ -19,8 +19,9 @@ The v9.4 stage must be built on v9.3.1, not on v9.3. v9.3.1 restored the Enron m
 (`Date`, `From`, `To`, `Cc`, `Subject`, `X-From` ...) in the 1,000 correspondence texts, and a
 render prints exactly the text it is given. On v9.3 text those documents lose their headers and
 most of them print in the `plain` or `legal` layout; on v9.3.1 text all 1,000 print as emails.
-`v9_4_revision.BASE_STAGE_DIR` and `EXPECTED_BASE_ROWS` still point at the v9.3 stage, so the
-v9.4 build is re-based first (see "Shipping it").
+PR #77 builds v9.4 on v9.3.1 (`build_v9_4_dedup_labels.py --fetch-base`, output
+`data/v9_4_release/stage`). The v10 labeling campaign's own stage, `data/v9_4/stage`, stays on
+the v9.3 text and is not a renders input.
 
 ## What it is
 
@@ -79,7 +80,7 @@ the `document_id`.
 * `<out>/parquet/renders/dataset_info.json` and `<out>/renders_manifest.json` (the sha256 of
   every file, row and page counts, layout counts, renderer and Chromium versions).
 
-The input may be the snapshot (`data/parquet`) or a release stage such as `data/v9_4/stage`.
+The input may be the snapshot (`data/parquet`) or a release stage such as `data/v9_4_release/stage`.
 In both, `default` has no `document_id`; ids are joined from `ground_truth` by `filename`,
 which is then dropped. A v10 stage's `default` carries `document_id` and is read directly.
 `--release` is required: it is printed into every PDF, so it is never taken from the config pin.
@@ -98,11 +99,11 @@ PDF byte for byte. v9.4 removes 10 duplicate rows, so the v9.5 numbers will be s
 
 ## Shipping it in v9.5 (not done here)
 
-1. Re-base the v9.4 dedup stage on v9.3.1: fetch the `v9.3.1` tag into the base stage dir,
-   point `v9_4_revision` at it, and rebuild `data/v9_4/stage`. Its conformance gates
-   (`scripts/audit/verify_v9_4_conformance.py`) must still pass, and the survivors' `doc_text`
-   must equal v9.3.1's (the restored headers kept), not v9.3's. Publish v9.4 first.
-2. `scripts/build/render_documents.py --input data/v9_4/stage --out data/v9_5/renders --release v9.5`.
+1. Build the v9.4 release stage on v9.3.1 (PR #77):
+   `scripts/build/build_v9_4_dedup_labels.py --fetch-base`, then
+   `scripts/audit/verify_v9_4_conformance.py`. Gate (b2) checks that the restored headers are
+   kept. Publish v9.4 first.
+2. `scripts/build/render_documents.py --input data/v9_4_release/stage --out data/v9_5/renders --release v9.5`.
 3. Build the v9.5 stage: a copy of the v9.4 stage plus `data/v9_5/renders/parquet/renders/` as
    the `renders` config. Add `renders` to the card's `configs:` list (after `default`) and to
    `manifest.txt`'s sha table, and note it in the Hub CHANGELOG under `v9.5`.
