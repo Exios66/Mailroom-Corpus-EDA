@@ -260,7 +260,7 @@ always writable; create the sibling taxonomy clone with `sudo` before
 sudo apt-get update
 sudo apt-get install -y python3.12-venv
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt 'pytest>=8.0' 'openpyxl==3.1.5'
+.venv/bin/pip install -r requirements.txt 'pytest>=8.0' 'openpyxl==3.1.5' 'ruff==0.17.7'
 sudo mkdir -p ../llm-mailroom
 sudo chown "$(id -u):$(id -g)" ../llm-mailroom
 git init ../llm-mailroom
@@ -272,7 +272,7 @@ git -C ../llm-mailroom checkout --force --detach FETCH_HEAD
 .venv/bin/python scripts/audit/coverage_matrix.py --check
 ```
 
-`pytest` and `openpyxl` are dev extras (`pyproject.toml`) absent from `requirements.txt`;
+`pytest`, `openpyxl` and `ruff` are dev extras (`pyproject.toml`) absent from `requirements.txt`;
 without `openpyxl` collection fails on `tests/test_labeling_review_packet.py`. Without the
 sibling pin, `test_mailroom_contract_fixture` and
 `test_expected_specialist_matches_live_taxonomy_yaml` cannot read
