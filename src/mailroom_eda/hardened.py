@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -174,7 +173,6 @@ def _scalar(v: object) -> str:
 
 def stage_configs(rows: list[dict], bundle_rows: list[dict], fixture_rows: list[dict],
                   stream_rows: list[dict], stage_dir: Path) -> dict:
-    gt_dir = stage_dir / "parquet" / "ground_truth"
     counts: dict[tuple[str, str], int] = {}
     # '_'-prefixed keys are build-internal (e.g. the v8 `_published`
     # migration map) and must never reach a published config.

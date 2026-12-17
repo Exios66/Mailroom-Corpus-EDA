@@ -30,13 +30,11 @@ import os
 import sys
 from pathlib import Path
 
-import importlib.util
-import sys
 _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402
+from _bootstrap import ROOT
 
 
 def _load_env() -> None:
@@ -77,8 +75,8 @@ def main() -> int:
 
     _load_env()
 
-    from mailroom_eda.download import load_ground_truth, load_default
     from mailroom_eda import intent_backfill as ib
+    from mailroom_eda.download import load_default, load_ground_truth
 
     if args.check:
         assert ib.normalize_text("  Hello   World ") == "hello world"

@@ -7,7 +7,7 @@ from mailroom_eda import visualizations_quality as q
 
 
 def _gt():
-    pres = lambda **kw: json.dumps(kw)  # noqa: E731
+    pres = lambda **kw: json.dumps(kw)
     return pd.DataFrame({
         "filename": ["a.txt", "b.txt", "c.txt", "d.txt"],
         "document_id": ["D1", "D2", "D3", "D4"],
@@ -79,7 +79,11 @@ def test_summary_counts():
 
 def test_presence_frame_counts_omitted_corporate_entity_fields_as_unlabeled():
     """v9.3 drops applicable-but-blank entity fields from gt_presence; they must not vanish."""
-    from mailroom_eda.gt_presence import CORPORATE_SUBCLASS_ENTITY_KEYS, UNLABELED, core_applicable_for_subclass
+    from mailroom_eda.gt_presence import (
+        CORPORATE_SUBCLASS_ENTITY_KEYS,
+        UNLABELED,
+        core_applicable_for_subclass,
+    )
 
     sub = "articles_of_incorporation"
     gt = pd.DataFrame({"expected": ["corporate_record"], "expected_subclass": [sub],

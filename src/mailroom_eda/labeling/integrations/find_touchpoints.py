@@ -44,7 +44,7 @@ def registry_classes(path: Path = FIELDS_YAML) -> dict[str, str]:
     if not path.is_file():
         return out
     try:
-        import yaml  # noqa: PLC0415
+        import yaml
     except ImportError:
         yaml = None
     if yaml is not None:
@@ -136,8 +136,8 @@ def render(results: dict[Path, dict[str, list]], show_lines: int) -> str:
     lines = ["# Document-class touchpoints", ""]
     for root, res in results.items():
         lines += [f"## `{root}`", "",
-                  f"{len(res['registries'])} files hold class registries; "
-                  f"{len(res['mentions'])} more mention a class.", "", "### Class registries (must gain the new class)", ""]
+                  (f"{len(res['registries'])} files hold class registries; "
+                  f"{len(res['mentions'])} more mention a class."), "", "### Class registries (must gain the new class)", ""]
         for rel, hits in res["registries"]:
             lines.append(f"- `{rel}` ({len(hits)} lines)")
             lines += [f"  - L{n}: `{t}`" for n, t in hits[:show_lines]]

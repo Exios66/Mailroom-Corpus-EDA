@@ -30,7 +30,7 @@ _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402
+from _bootstrap import ROOT
 
 REPORT_DIR = ROOT / "reports"
 SITE_URL = "https://exios66.github.io/Mailroom-Corpus-EDA/"
@@ -199,8 +199,8 @@ def build_index_html(summary: dict) -> str:
     tb = token_budget_findings()
     findings = [
         f"<b>Context windows:</b> {'; '.join(tb) if tb else 'n/a'} of documents.",
-        f"<b>CUAD:</b> {_fnum(cuad['rows_with_labels'])} contracts × 41 clause types; "
-        f"{_fnum(cuad['total_spans'])} spans, {100 * cuad['match_rate']:.0f}% exact offset match.",
+        (f"<b>CUAD:</b> {_fnum(cuad['rows_with_labels'])} contracts × 41 clause types; "
+        f"{_fnum(cuad['total_spans'])} spans, {100 * cuad['match_rate']:.0f}% exact offset match."),
         f"<b>MAUD:</b> {_fnum(maud['rows_with_labels'])} merger agreements × {maud['distinct_tasks']} tasks.",
         f"<b>Insurance:</b> {n_full}/{n_fields} ground-truth fields fully filled across every subtype.",
         f"<b>Correspondence:</b> intent {corr['coverage_pct']:.0f}% hydrated over {corr['correspondence_rows']:,} "
@@ -215,14 +215,14 @@ def build_index_html(summary: dict) -> str:
     watch = load_csv("data_quality_watchlist.csv")
     qcards = [
         ("Applicable labels populated", f"{100 * codes.get('populated', 0) / applicable:.1f}%",
-         f"{_fnum(codes.get('unlabeled', 0))} unlabeled (#40) · {_fnum(codes.get('pending_annotation', 0))} pending · "
-         f"{_fnum(codes.get('schema_documented_absence', 0))} documented absences", "ok"),
+         (f"{_fnum(codes.get('unlabeled', 0))} unlabeled (#40) · {_fnum(codes.get('pending_annotation', 0))} pending · "
+         f"{_fnum(codes.get('schema_documented_absence', 0))} documented absences"), "ok"),
         ("Near-empty documents", str(quality.get("near_empty_rows", "–")),
          "under 200 characters of text · issue #63", "warn"),
         ("Placeholders coded populated", str(quality.get("sentinel_coded_populated", "–")),
          "e.g. N/A in a date field · issue #62", "warn"),
-        ("Strata without test rows", f"{quality.get('strata_without_test_rows', '–')} / "
-         f"{quality.get('strata_total', strata)}", "md5 split leaves them train-only", "warn"),
+        ("Strata without test rows", (f"{quality.get('strata_without_test_rows', '–')} / "
+         f"{quality.get('strata_total', strata)}"), "md5 split leaves them train-only", "warn"),
     ]
     qcards_html = "\n".join(
         f'<div class="qcard {tone}"><div class="qnum">{n}</div><div class="qlabel">{lbl}</div>'

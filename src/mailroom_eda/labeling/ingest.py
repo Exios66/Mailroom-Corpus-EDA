@@ -39,9 +39,10 @@ their v10 ``subclass`` (``source_subclass`` and the legacy ``expected_subclass``
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from . import export, verify
 from .registry import campaign, fields_registry
@@ -227,7 +228,7 @@ def _intent_labels(out: Ingested, d: Path, approval: Mapping[str, Any], label: s
 
 def _relabel_labels(out: Ingested, d: Path, approval: Mapping[str, Any], label: str) -> None:
     """Changed intents from a relabel chunk's ``decisions.csv`` (see the module docstring)."""
-    from .spend import INITIALS_RE  # noqa: PLC0415
+    from .spend import INITIALS_RE
 
     models = "".join(f"+llm:{configuration(m, approval)}" for m in approval.get("models") or [])
     for r in export.read_csv(d / "decisions.csv"):
@@ -255,7 +256,7 @@ def _relabel_labels(out: Ingested, d: Path, approval: Mapping[str, Any], label: 
 
 def _gold_corrections(out: Ingested, labels_root: Path) -> None:
     """User-accepted corrections of gold labels (``gold-corrections.csv``), as overrides."""
-    from .operate import GOLD_CORRECTIONS, correction_is_absence  # noqa: PLC0415
+    from .operate import GOLD_CORRECTIONS, correction_is_absence
 
     path = Path(labels_root) / GOLD_CORRECTIONS
     if not path.exists():
@@ -282,7 +283,7 @@ def _gold_corrections(out: Ingested, labels_root: Path) -> None:
 
 def ingest(name: str, labels_root: Path, approvals: Sequence[Mapping[str, Any]]) -> Ingested:
     """Labels from every approved chunk of campaign ``name`` (offline; raises on uncalibrated configs)."""
-    from . import operate  # noqa: PLC0415
+    from . import operate
 
     check_calibrated(approvals, operate.load_second_opinions(name))
     out = Ingested()

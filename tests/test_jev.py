@@ -38,9 +38,9 @@ def test_body_sends_full_text_and_never_the_label():
 
 def test_answers_are_never_bought_twice(tmp_path):
     calls = []
-    post = lambda b: calls.append(b) or _answer("request")  # noqa: E731
+    post = lambda b: calls.append(b) or _answer("request")
     rows = [_row(i) for i in range(3)]
-    kw = dict(cap_usd=0.01, max_wall_seconds=60, cfg=CFG, prompt=PROMPT, sha=SHA, post=post)
+    kw = {"cap_usd": 0.01, "max_wall_seconds": 60, "cfg": CFG, "prompt": PROMPT, "sha": SHA, "post": post}
     assert jev.ask(rows, tmp_path, "calibrate", **kw)["asked"] == 3
     assert jev.ask(rows, tmp_path, "calibrate", **kw)["asked"] == 0
     assert len(calls) == 3

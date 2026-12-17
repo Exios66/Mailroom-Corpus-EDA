@@ -38,27 +38,23 @@ import re
 import shutil
 import sys
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from mailroom_eda import identity  # noqa: E402
-from mailroom_eda import eval_contract as ec  # noqa: E402
-from mailroom_eda.config import DATA_DIR, V8_REPO_ID  # noqa: E402
-from mailroom_eda.dataset_export import (  # noqa: E402
+from mailroom_eda.config import DATA_DIR, V8_REPO_ID
+from mailroom_eda.dataset_export import (
     assign_split,
     normalize_metadata_rows,
     safe_jsonl_line,
     stage_parquet,
 )
-from mailroom_eda.hardened import (  # noqa: E402
+from mailroom_eda.hardened import (
     CONTRACT_FIELDS,
     IDENTITY_FIELDS,
-    MATTER_LISTS,
     MATTER_SCALARS,
     build_bundle_rows,
     build_fixture_rows,
@@ -654,9 +650,8 @@ def _validate_draw_row(r: dict) -> str:
     # no label leakage into metadata: metadata keys must never look like labels
     for key in r["metadata"]:
         kl = key.lower()
-        if any(tok in kl for tok in ("expected", "gt_", "intent", "label", "clause")):
-            if key not in {"label_evidence"}:
-                return f"metadata key {key!r} looks like a label — move to gt_fields"
+        if any(tok in kl for tok in ("expected", "gt_", "intent", "label", "clause")) and key != "label_evidence":
+            return f"metadata key {key!r} looks like a label — move to gt_fields"
     return ""
 
 
@@ -674,7 +669,6 @@ def conform_rows(rows: list[dict]) -> dict:
     for r in rows:
         cls = r["expected"]
         gt = r.get("gt_fields") or {}
-        is_test = r.get("split") == "test"
         for key in CLASS_GT_KEYS[cls]:
             v = gt.get(key)
             if v is None:
@@ -945,14 +939,14 @@ def build_manifest_v9(rows: list[dict], counts: dict, draw_counts: dict,
             f"version    : {V9_VERSION} (canonically v9 of the mailroom corpus family)",
             f"parent     : {V8_REPO_ID} (frozen v8 baseline, 2,000 rows)",
             f"rows       : {len(rows)} (train {split_c.get('train', 0)}, test {split_c.get('test', 0)})",
-            f"composition: " + ", ".join(f"{c} {n}" for c, n in sorted(comp.items())),
-            f"draws      : " + ", ".join(f"{c} +{n}" for c, n in sorted(draw_counts.items())),
-            f"configs    : ground_truth {counts[('ground_truth', 'train')] + counts[('ground_truth', 'test')]}"
+            "composition: " + ", ".join(f"{c} {n}" for c, n in sorted(comp.items())),
+            "draws      : " + ", ".join(f"{c} +{n}" for c, n in sorted(draw_counts.items())),
+            (f"configs    : ground_truth {counts[('ground_truth', 'train')] + counts[('ground_truth', 'test')]}"
             f"; bundles {counts[('bundles', 'train')] + counts[('bundles', 'test')]}"
             f"; streams {counts[('streams', 'train')] + counts[('streams', 'test')]}"
-            f"; fixtures {counts[('fixtures', 'train')] + counts[('fixtures', 'test')]}",
-            f"split_rule : md5(filename) % 10 == 0 -> test (evaluation partition, NOT ML semantics)",
-            f"built_utc  : {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}",
+            f"; fixtures {counts[('fixtures', 'train')] + counts[('fixtures', 'test')]}"),
+            "split_rule : md5(filename) % 10 == 0 -> test (evaluation partition, NOT ML semantics)",
+            f"built_utc  : {datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}",
             "sha256     :",
             *[f"  {k}  {v}" for k, v in sorted(sha_table.items())],
             "",

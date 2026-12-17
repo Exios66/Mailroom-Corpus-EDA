@@ -44,14 +44,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import time
 from pathlib import Path
 
 import pandas as pd
 
-from .config import DATA_DIR, RANDOM_STATE
+from .config import DATA_DIR
 from .release_sections import LEGACY_V7_GT_KEYS
 
 BACKFILL_DIR = DATA_DIR / "backfill"
@@ -125,9 +124,9 @@ CONFIDENCE_AUTO = 0.85
 HEADER_RE = re.compile(
     r"^(subject|from|to|date|cc|bcc|sent|importance|mime|content|received|"
     r"x-|reply-to|message-id|in-reply-to|references|body):",
-    re.I,
+    re.IGNORECASE,
 )
-SUBJECT_RE = re.compile(r"^subject:\s*(.*)$", re.I | re.M)
+SUBJECT_RE = re.compile(r"^subject:\s*(.*)$", re.IGNORECASE | re.MULTILINE)
 
 
 def normalize_text(text: str) -> str:
@@ -142,7 +141,7 @@ def strip_email_headers(text: str) -> str:
         s = ln.strip()
         if HEADER_RE.match(s):
             continue
-        if s.startswith("----") or s.startswith("***"):
+        if s.startswith(("----", "***")):
             continue
         lines.append(s)
     return "\n".join(lines)
@@ -204,7 +203,7 @@ def build_enron_index(force: bool = False) -> pd.DataFrame:
             "subject_line": aeslc["subject_line"].fillna(""),
         }))
         print(f"  AESLC: {len(aeslc)} emails hashed")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  (AESLC is optional: report and continue without it)
         print(f"  AESLC load skipped: {exc}")
 
     index = pd.concat(frames, ignore_index=True)
@@ -314,7 +313,7 @@ def llm_label_one(text: str, model: str, api_key: str, base_url: str, subject_li
             confidence = float(parsed.get("confidence", 0.0))
             confidence = min(max(confidence, 0.0), 1.0)
             return {"intent": intent, "confidence": round(confidence, 4)}
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  (any failed attempt is retried; the last error is raised)
             last_err = exc
             time.sleep(5 * (attempt + 1))
     raise RuntimeError(f"LLM labeling failed after 5 attempts: {last_err}")
@@ -400,7 +399,6 @@ def backfill_correspondence(
 
     Returns (enriched ground_truth frame, stats dict).
     """
-    from .download import load_ground_truth, load_jsonl
 
     corr_mask = gt["expected"] == "correspondence"
     corr = gt.loc[corr_mask].copy()
@@ -410,7 +408,7 @@ def backfill_correspondence(
           f"{len(need)} need intent")
 
     stats = {
-        "rows_total": int(len(corr)),
+        "rows_total": len(corr),
         "manual_preserved": int(len(corr) - len(need)),
         "aeslc_joined": 0,
         "llm_zero_shot": 0,
@@ -520,7 +518,7 @@ def backfill_correspondence(
         if k in gt.columns:
             gt = gt.drop(columns=k)
         gt[f"__{k}"] = gt["filename"].map(vals).map(
-            lambda v: v.get(k, "") if isinstance(v, dict) else ""
+            lambda v, k=k: v.get(k, "") if isinstance(v, dict) else ""
         )
     gt["intent"] = gt["__intent"].fillna("")
     gt["intent_source"] = gt["__intent_source"].fillna("")
@@ -581,7 +579,7 @@ def validate_intent_coverage(gt: pd.DataFrame, strict: bool = True) -> dict:
     corr = gt[gt["expected"] == "correspondence"]
     covered = corr["intent"].fillna("").str.strip().ne("")
     report = {
-        "correspondence_rows": int(len(corr)),
+        "correspondence_rows": len(corr),
         "intent_covered": int(covered.sum()),
         "coverage_pct": round(float(100 * covered.sum() / len(corr)), 2) if len(corr) else 100.0,
         "unknown_intents": sorted(set(corr.loc[covered, "intent"]) - set(CANONICAL_INTENTS)),
@@ -606,9 +604,9 @@ def test_split_intent_coverage(gt: pd.DataFrame) -> dict:
     test = corr[corr["split"] == "test"]
     test_intents = set(test["intent"].fillna("").str.strip())
     report = {
-        "test_rows": int(len(test)),
+        "test_rows": len(test),
         "test_intents": sorted(i for i in test_intents if i),
-        "missing_from_test": sorted(set(CANONICAL_INTENTS) - set(i for i in test_intents if i)),
+        "missing_from_test": sorted(set(CANONICAL_INTENTS) - {i for i in test_intents if i}),
     }
     return report
 
