@@ -4,10 +4,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from conftest import FIVE_CLASSES, load_fixture_rows
 
 import mailroom_eda.bundles as bd
 from mailroom_eda import eval_contract as ec
-from conftest import FIVE_CLASSES, load_fixture_rows
 
 
 @pytest.fixture(scope="module")
@@ -107,7 +107,7 @@ def test_unknown_family_rejected(anchors):
 
 
 def test_manifest_counts_add_up(anchors):
-    rows, manifest = bd.synthetic_bundles(anchors, seed=42, with_duplicates=True)
+    _rows, manifest = bd.synthetic_bundles(anchors, seed=42, with_duplicates=True)
     assert manifest["members_total"] == sum(
         f["members"] for f in manifest["families"].values()
     )

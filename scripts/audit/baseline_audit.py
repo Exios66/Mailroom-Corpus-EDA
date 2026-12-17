@@ -22,19 +22,17 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-import importlib.util
-import sys
 _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402
+from _bootstrap import ROOT
 
-from mailroom_eda.config import PARQUET_DIR, MANIFEST_PATH, REPO_ID, REPO_REVISION  # noqa: E402
-from mailroom_eda.dataset_export import assign_split  # noqa: E402
-from mailroom_eda.docclass_uploader import GT_SCALAR_KEYS  # noqa: E402
-from mailroom_eda.download import parse_manifest  # noqa: E402
-from mailroom_eda.identity import enrich_rows  # noqa: E402
+from mailroom_eda.config import MANIFEST_PATH, PARQUET_DIR, REPO_ID, REPO_REVISION
+from mailroom_eda.dataset_export import assign_split
+from mailroom_eda.docclass_uploader import GT_SCALAR_KEYS
+from mailroom_eda.download import parse_manifest
+from mailroom_eda.identity import enrich_rows
 
 MONOREPO_ROOT = ROOT
 OUT_DIR = MONOREPO_ROOT / "docs" / "reports" / "audits"
@@ -126,7 +124,7 @@ def audit() -> dict:
         "split_counts": {
             "ground_truth": dict(sorted(split_counts.items())),
             "default": {
-                s: int(len(frames[("default", s)])) for s in ("train", "test")
+                s: len(frames[("default", s)]) for s in ("train", "test")
             },
         },
         "strata": len(strata),

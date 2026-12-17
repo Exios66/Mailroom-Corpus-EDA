@@ -37,7 +37,14 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 110
-target-version = "py311"
+target-version = "py312"  # matches requires-python
+# Frozen v8 / one-time v9 sourcing tooling: kept byte-for-byte as it ran, never linted.
+extend-exclude = ["scripts/archive"]
+
+[tool.ruff.lint.per-file-ignores]
+# These import the `rows` fixture from test_labeling; pytest injects it by parameter name.
+"tests/test_labeling_reasoning.py" = ["F811"]
+"tests/test_labeling_review_export.py" = ["F811"]
 
 # Monorepo: EDA + scripts + reports, no distribution — resolve deps in the
 # shared workspace venv without building/installing a package. Mirror of the

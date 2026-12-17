@@ -162,7 +162,7 @@ class Chat:
 
 
 ENV = {"OPENROUTER_API_KEY": "proxy-injected"}
-NO_CREDIT_LIMIT = lambda backend: {"limit_remaining": None}  # noqa: E731
+NO_CREDIT_LIMIT = lambda backend: {"limit_remaining": None}
 
 
 def run_record(root, *, hub=None, chat=None, stdin=None, env=None, types=None, cap="1.00", extra=()):
@@ -222,7 +222,7 @@ def edit_jsonl(path, change):
 
 
 def test_record_writes_a_fixture_per_type_that_check_and_replay_accept(recorded, root):
-    _, out, hub, chat = recorded
+    _, _out, hub, chat = recorded
     assert sorted(p.name for p in root.iterdir()) == sorted(sf.DOC_TYPES)  # no staging leftovers
     for t in sf.DOC_TYPES:
         assert sorted(p.name for p in (root / t).iterdir()) == sorted(sf.FILES)
@@ -275,7 +275,7 @@ def test_plan_only_prints_the_plan_and_makes_no_chat_call(tmp_path):
 
 def test_a_failing_preflight_item_aborts_before_any_chat_call(tmp_path):
     root = tmp_path / "live_smoke"
-    rc, out, hub, chat = run_record(root, env={})  # no OPENROUTER_API_KEY
+    rc, out, _hub, chat = run_record(root, env={})  # no OPENROUTER_API_KEY
     assert rc == 1 and chat.sent == [] and not root.exists()
     assert "FAIL [contract] OpenRouter API key" in out and "fix: export OPENROUTER_API_KEY" in out
     assert "FAIL [correspondence]" in out  # every failing item of every type, not only the first
@@ -471,7 +471,7 @@ def test_replay_reproduces_billed_failures_and_reasoning_runaways(tmp_path):
         return providers.ProviderError("gave up after 5 attempts; last: network error: boom") if n == 3 else None
 
     root = tmp_path / "live_smoke"
-    rc, out, _, chat = run_record(root, chat=Chat(fail), types=["correspondence"], cap="0.10")
+    rc, out, _, _chat = run_record(root, chat=Chat(fail), types=["correspondence"], cap="0.10")
     assert rc == 3 and "failed" in out and "WARNING" in out
     fx = sf.load_fixture(root / "correspondence")
     assert fx.manifest["calls"]["errors"] == 2 and fx.manifest["calls"]["reasoning_runaways"] == 1
@@ -570,7 +570,7 @@ def test_verify_hub_confirms_each_stored_document(root):
     missing = sf.verify_hub(["correspondence"], root=root, hub=short)
     assert any("corr-05 is not in the public file" in p for p in missing)
     moved = Hub()
-    moved_rows = lambda rev: {**moved(rev), "source_sha256": "ee" * 32}  # noqa: E731
+    moved_rows = lambda rev: {**moved(rev), "source_sha256": "ee" * 32}
     assert any("has sha256" in p for p in sf.verify_hub(["contract"], root=root, hub=moved_rows))
 
 

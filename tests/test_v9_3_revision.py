@@ -11,9 +11,8 @@ import json
 import pytest
 
 from mailroom_eda import gt_presence as gp
-from mailroom_eda import v9_1_revision as v91
 from mailroom_eda import v9_3_revision as v93
-from mailroom_eda.gt_presence import ALL_GT_FIELDS, BASE_GT_FIELDS
+from mailroom_eda.gt_presence import BASE_GT_FIELDS
 
 
 def _gt_presence(**over):

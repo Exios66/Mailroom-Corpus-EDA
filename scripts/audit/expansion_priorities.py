@@ -33,15 +33,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import importlib.util
-import sys
 _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402
+from _bootstrap import ROOT
 
-from mailroom_eda.eval_contract import expected_gt_fields  # noqa: E402
+from mailroom_eda.eval_contract import expected_gt_fields
 
 
 def _audits_dir() -> Path:
@@ -81,7 +79,7 @@ EXPANSION_FAMILIES: tuple[dict[str, Any], ...] = (
     {
         "family": "grouping_scenarios",
         "title": "Grouping scenarios (§89: grouping scenarios; §14)",
-        "classes": tuple(),
+        "classes": (),
         "rationale": (
             "multi_document is zero for every class. §14A verified the honest "
             "source-field baseline (23/1,000 subject-thread rows on v9; header "
@@ -93,7 +91,7 @@ EXPANSION_FAMILIES: tuple[dict[str, Any], ...] = (
     {
         "family": "adversarial_ambiguous",
         "title": "Adversarial/ambiguous cases (§89; §30, §68)",
-        "classes": tuple(),
+        "classes": (),
         "rationale": (
             "challenge is zero for every class and the §68/§70/§72A fixture "
             "builders (fixtures.py) are scaffold-only until populated with "
@@ -182,7 +180,7 @@ EXPANSION_FAMILIES: tuple[dict[str, Any], ...] = (
     {
         "family": "format_diversity",
         "title": "Format diversity (§89: format diversity; §58 ingestion)",
-        "classes": tuple(),
+        "classes": (),
         "priority_override": "low",
         "rationale": (
             "The P3 ingestion failure stage needs genuinely unreadable/"

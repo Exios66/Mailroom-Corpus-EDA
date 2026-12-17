@@ -21,16 +21,15 @@ Usage:
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
-import sys
 _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402
 
-from mailroom_eda.v9_2_revision import main  # noqa: E402
+from mailroom_eda.v9_2_revision import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

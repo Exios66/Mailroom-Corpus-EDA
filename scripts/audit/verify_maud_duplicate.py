@@ -29,9 +29,9 @@ _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402,F401
+from _bootstrap import ROOT  # noqa: F401
 
-from mailroom_eda.v9_4_revision import UPSTREAM_DEFECT_SURVIVORS, maud_evidence_alignment  # noqa: E402
+from mailroom_eda.v9_4_revision import UPSTREAM_DEFECT_SURVIVORS, maud_evidence_alignment
 
 ZENODO_URL = "https://zenodo.org/records/7500064/files/maud_v1.zip?download=1"
 CONTRACTS_PREFIX = "data/contracts/"
@@ -42,7 +42,7 @@ def load_zip(path: Path | None) -> zipfile.ZipFile:
     """Open ``path``, or download the Zenodo release into memory when it is None."""
     if path is not None:
         return zipfile.ZipFile(path)
-    with urllib.request.urlopen(ZENODO_URL, timeout=300) as resp:  # noqa: S310 - fixed https URL
+    with urllib.request.urlopen(ZENODO_URL, timeout=300) as resp:
         return zipfile.ZipFile(io.BytesIO(resp.read()))
 
 

@@ -260,10 +260,9 @@ def test_snapshot_relation_ids_resolve(snapshot_rows):
 def test_registry_single_source():
     """v9.2 C5: the three stale inline 27-key GT lists are replaced by one
     single source; the v9.1 keys are never silently dropped on rebuild."""
+    from mailroom_eda import docclass_uploader, intent_backfill
     from mailroom_eda.release_sections import GT_SCALAR_KEYS, LEGACY_V7_GT_KEYS
     from mailroom_eda.v9_build import CLASS_GT_KEYS
-
-    from mailroom_eda import docclass_uploader, intent_backfill
 
     assert len(GT_SCALAR_KEYS) == 32 and len(LEGACY_V7_GT_KEYS) == 27
     assert set(LEGACY_V7_GT_KEYS) <= set(GT_SCALAR_KEYS)

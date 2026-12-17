@@ -1,8 +1,8 @@
 """Offline regression tests for labeling checks, distinct from official Dojo metrics."""
 from __future__ import annotations
 
-import copy
 import argparse
+import copy
 import json
 from pathlib import Path
 
@@ -297,9 +297,10 @@ def test_cli_exits_nonzero_for_invalid_or_empty_accepted_set(tmp_path, capsys):
     (["Timely Notice: " + NOTICE], True),
 ])
 def test_build_rechecks_ingested_checklists_even_when_reviewer_supplied_no_evidence(items, valid):
+    from test_v10_build import make_row
+
     from mailroom_eda import v10_build as v10
     from mailroom_eda.labeling.ingest import Label
-    from test_v10_build import make_row
 
     text = NOTICE + "\nInsurance covers rental loss for documented repair periods."
     row = v10.derive_row(make_row("p.txt", "insurance_claim", "property", text))
@@ -314,9 +315,10 @@ def test_build_rechecks_ingested_checklists_even_when_reviewer_supplied_no_evide
 
 
 def test_build_preserves_validated_source_occurrence_not_system_echo():
+    from test_v10_build import make_row
+
     from mailroom_eda import v10_build as v10
     from mailroom_eda.labeling.ingest import Label
-    from test_v10_build import make_row
 
     text = "CLAIM RECORD EXTRACT (system)\n" + NOTICE + "\nCLAIM NARRATIVE (source text)\n" + NOTICE
     row = v10.derive_row(make_row("repeat.txt", "insurance_claim", "property", text))

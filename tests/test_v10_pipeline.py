@@ -10,13 +10,12 @@ import sys
 from pathlib import Path
 
 import pytest
+from test_v10_build import contract_row, insurance_row, make_row, merger_row
 
 from mailroom_eda import card_v10
 from mailroom_eda import v10_build as v10
 from mailroom_eda import v10_conformance as conf
 from mailroom_eda.labeling import export, ingest, operate
-
-from test_v10_build import contract_row, insurance_row, make_row, merger_row
 
 ROOT = Path(__file__).resolve().parents[1]
 MAUD_OTHER = {"Absence of Litigation Closing Condition": {"answer": "Pending", "category": "Conditions to Closing"}}
@@ -137,8 +136,8 @@ def test_gates_give_the_same_answer_under_python_O(tmp_path, stage):
     cmd = [str(ROOT / "scripts/audit/verify_v10_conformance.py"), "--stage", str(out), "--source", str(stage),
            "--gates", "1-11"]
     env = {"PYTHONPATH": str(ROOT / "src"), "PATH": "/usr/bin:/bin", "HF_DATASETS_OFFLINE": "1"}
-    plain = subprocess.run([sys.executable, *cmd], capture_output=True, text=True, env=env)
-    opt = subprocess.run([sys.executable, "-O", *cmd], capture_output=True, text=True, env=env)
+    plain = subprocess.run([sys.executable, *cmd], check=False, capture_output=True, text=True, env=env)
+    opt = subprocess.run([sys.executable, "-O", *cmd], check=False, capture_output=True, text=True, env=env)
     assert plain.returncode == opt.returncode == 1
     p, o = json.loads(plain.stdout), json.loads(opt.stdout)
     assert {g: v["passed"] for g, v in p["gates"].items()} == {g: v["passed"] for g, v in o["gates"].items()}
@@ -159,6 +158,7 @@ def test_card_check_detects_a_stale_card(tmp_path, stage):
 def test_card_metadata_passes_the_hub_checks(tmp_path, stage):
     """license_name must match the Hub's ^[a-z0-9-.]+$ or every upload with the card is refused."""
     import re
+
     import yaml
     out = tmp_path / "out"
     v10.build(stage, out)
@@ -447,7 +447,6 @@ def test_gate_second_opinion_keeps_the_winner(tmp_path, monkeypatch):
 
 
 def test_labelled_build_overrides_gold_intent_and_gate_6_allows_it(tmp_path, monkeypatch):
-    import yaml
 
     rows = _rows()
     for r in rows:

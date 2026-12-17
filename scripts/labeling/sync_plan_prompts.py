@@ -26,7 +26,7 @@ def synced(plan: str) -> str:
             raise SystemExit(f"plan has no section {head}")
         pre, post = plan.split(head, 1)
         body = path.read_text(encoding="utf-8").rstrip("\n")
-        post, n = re.subn(r"```text\n.*?\n```", lambda _: f"```text\n{body}\n```", post, count=1, flags=re.S)
+        post, n = re.subn(r"```text\n.*?\n```", lambda _, body=body: f"```text\n{body}\n```", post, count=1, flags=re.DOTALL)
         if not n:
             raise SystemExit(f"{head} has no ```text block")
         plan = pre + head + post
