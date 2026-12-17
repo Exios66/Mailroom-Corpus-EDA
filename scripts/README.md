@@ -27,6 +27,7 @@
 | Script | Purpose |
 | :--- | :--- |
 | [`build/build_v9.py`](build/build_v9.py) | Build (and optionally publish) the v9 `mailroom-dataset` (stage-only by default; `--publish` uploads via `mailroom_eda.hf_interface`) |
+| [`build/render_documents.py`](build/render_documents.py) | Render every document to PDF and stage the `renders` config under `data/renders` (staging only; see `docs/plans/document-renders.md`) |
 | [`publish/verify_hf.py`](publish/verify_hf.py) | Byte-verify a local export against the Hub; list repo files |
 | [`audit/baseline_audit.py`](audit/baseline_audit.py) | §4 / §85 P0 baseline audit → `docs/reports/audits/` |
 | [`audit/coverage_matrix.py`](audit/coverage_matrix.py) | §40–§41 coverage matrix → `docs/reports/audits/docclass_coverage_matrix.*` |
