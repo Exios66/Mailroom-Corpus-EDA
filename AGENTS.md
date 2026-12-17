@@ -61,6 +61,10 @@ uv member (no build).
     `labeling/campaigns/v10/runbook.md`. `labeling/integrations/` is the cross-repo runbook for
     new document types and expanded labeling (lockstep table, drift checks, checklists,
     candidate types, `check-class`)
+    `labeling/strict_review.py` is the strict reviewer: prechecks, a calibrated Claude reviewer on
+    the user's own Anthropic key that accepts or rejects (never writes) proposed labels against
+    each field's full spec, gated by a calibration on gold labels plus seeded errors
+    (`docs/plans/v10-strict-label-review.md`)
   - `docclass_uploader.py` — docclass v7 publish, surgical card render, leak guard
   - `intent_backfill.py` — correspondence intent hydration (issue #5):
     cross-walk, Enron/AESLC sha256 join, constrained LLM pass, provenance
