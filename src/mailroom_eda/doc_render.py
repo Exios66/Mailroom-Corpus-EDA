@@ -135,6 +135,26 @@ def _split_bold(text: str) -> str:
     return _BOLD_SPAN.sub(per_line, text)
 
 
+def _split_whole(line: str, sep: re.Pattern) -> list[str]:
+    """``line`` split at ``sep``; a ``**bold**`` span the split cuts is closed and reopened, so
+    each part keeps its markers paired and the layout drops them."""
+    cuts = [(m.start(), m.end()) for m in sep.finditer(line)]
+    if not cuts:
+        return [line]
+    spans = [m.span() for m in _BOLD.finditer(line)]
+    bounds = [0] + [e for _, e in cuts]
+    ends = [b for b, _ in cuts] + [len(line)]
+    parts = []
+    for a, b in zip(bounds, ends):
+        part = line[a:b]
+        if any(x < a < y for x, y in spans) and part.strip():
+            part = "**" + part.lstrip()
+        if any(x < b < y for x, y in spans) and part.strip():
+            part = part.rstrip() + "**"
+        parts.append(part)
+    return parts
+
+
 def _inline(text: str) -> str:
     """Escape ``text`` and turn ``**bold**`` into ``<b>``; any other asterisk is kept as written."""
     return _BOLD.sub(lambda m: f"<b>{m.group(1)}</b>", html.escape(text, quote=False))
@@ -150,7 +170,7 @@ def _source_lines(text: str) -> list[str]:
     lines: list[str] = []
     for line in _split_bold(text).split("\n"):
         if len(_TOC_SPLIT.findall(line)) >= 2:
-            lines.extend(_TOC_SPLIT.split(line))
+            lines.extend(_split_whole(line, _TOC_SPLIT))
         else:
             lines.append(line)
     return lines
@@ -228,11 +248,11 @@ def _legal_html(text: str) -> str:
             label = re.sub(r"\s+", " ", m.group(1))
             out.append(f'<div class="toc"><span>{_inline(label)}</span><i></i><span>{m.group(2)}</span></div>')
         elif kind == "title":
-            out.append(f'<div class="title">{"<br>".join(_inline(p) for p in _GAP.split(s))}</div>')
+            out.append(f'<div class="title">{"<br>".join(_inline(p) for p in _split_whole(s, _GAP))}</div>')
         elif kind == "heading":
             out.append(f'<div class="heading">{_inline(" ".join(s.split()))}</div>')
         else:
-            parts = [_inline(" ".join(p.split())) for p in _GAP.split(s)]
+            parts = [_inline(" ".join(p.split())) for p in _split_whole(s, _GAP)]
             cls = "para just" if len(s) > 160 and len(parts) == 1 else "para"
             out.append(f'<p class="{cls}">{"<br>".join(parts)}</p>')
     return "\n".join(out)
@@ -402,16 +422,23 @@ class Renderer:
         from playwright.sync_api import sync_playwright
 
         self._pw = sync_playwright().start()
-        kw = {"executable_path": self.executable_path} if self.executable_path else {}
-        self._browser = self._pw.chromium.launch(**kw)
-        self._page = self._browser.new_page()
+        try:
+            kw = {"executable_path": self.executable_path} if self.executable_path else {}
+            self._browser = self._pw.chromium.launch(**kw)
+            self._page = self._browser.new_page()
+        except BaseException:
+            self.__exit__()  # a failed start must not leave Playwright running in this thread
+            raise
         return self
 
     def __exit__(self, *exc: object) -> None:
-        if self._browser:
-            self._browser.close()
-        if self._pw:
-            self._pw.stop()
+        try:
+            if self._browser:
+                self._browser.close()
+        finally:
+            if self._pw:
+                self._pw.stop()
+            self._pw = self._browser = self._page = None
 
     @property
     def chromium_version(self) -> str:
@@ -439,6 +466,9 @@ def sha256_bytes(data: bytes) -> str:
 def text_sha256(text: str) -> str:
     """The ``content_sha256`` rule: sha256 of the utf-8 ``doc_text``."""
     return sha256_bytes((text or "").encode("utf-8"))
+
+
+_SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z")
 
 
 def load_documents(root: Path) -> list[dict[str, str]]:
@@ -471,6 +501,9 @@ def load_documents(root: Path) -> list[dict[str, str]]:
     if not docs:
         raise SystemExit(f"no default parquet under {root}")
     seen = [d["document_id"] for d in docs]
+    bad = [i for i in seen if not _SAFE_ID.match(i)]
+    if bad:  # ids name files under --out: no separators, dots or other path syntax
+        raise SystemExit(f"{len(bad)} document_ids are not safe file names (first: {bad[0]!r})")
     if len(set(seen)) != len(seen):
         raise SystemExit("document_id is not unique in the input")
     return sorted(docs, key=lambda d: (d["split"], d["document_id"]))
@@ -630,12 +663,16 @@ def _shards(recs: Sequence[Mapping[str, Any]], cap: int) -> list[list[Mapping[st
     return shards
 
 
-def write_renders_config(out: Path, docs: Sequence[Mapping[str, str]], *, shard_bytes: int = SHARD_BYTES) -> dict[str, Any]:
+def write_renders_config(out: Path, docs: Sequence[Mapping[str, str]], *, shard_bytes: int = SHARD_BYTES,
+                         dataset: str | None = None, release: str | None = None) -> dict[str, Any]:
     """Write ``<out>/parquet/renders/<split>/*.parquet``, its ``dataset_info.json`` and
     ``<out>/renders_manifest.json`` (sha256 of every file); return the manifest.
 
-    Every doc must have a current render (run :func:`render_documents` first). Rows are in
-    ``document_id`` order; the same PDFs give byte-identical parquet.
+    Every doc must have a current render (run :func:`render_documents` first); given ``dataset``
+    and ``release``, each render must carry them, so a config never adopts another run's PDFs. No
+    PDF may exceed ``shard_bytes``. Rows are in ``document_id`` order; the same PDFs give
+    byte-identical parquet. The old manifest goes first and the new one is written last, so a
+    manifest only ever sits beside the complete config it hashes.
     """
     import shutil
 
@@ -650,10 +687,19 @@ def write_renders_config(out: Path, docs: Sequence[Mapping[str, str]], *, shard_
                or index[d["document_id"]]["text_sha256"] != text_sha256(d["doc_text"])]
     if missing:
         raise SystemExit(f"{len(missing)} documents have no current render (first: {missing[0]})")
+    for want, key in ((dataset, "dataset"), (release, "release")):
+        other = sorted({index[d["document_id"]][key] for d in docs} - {want}) if want is not None else []
+        if other:
+            raise SystemExit(f"renders under {out} were made for {key} {other[0]!r}, not {want!r}; "
+                             "re-render them for this run")
     for d in docs:  # check every PDF before the old config is removed
         p = out / "pdf" / f"{d['document_id']}.pdf"
-        if not p.exists() or sha256_bytes(p.read_bytes()) != index[d["document_id"]]["pdf_sha256"]:
+        pdf = p.read_bytes() if p.exists() else None
+        if pdf is None or sha256_bytes(pdf) != index[d["document_id"]]["pdf_sha256"]:
             raise SystemExit(f"{d['document_id']}.pdf is missing or changed on disk since it was rendered")
+        if len(pdf) > shard_bytes:
+            raise SystemExit(f"{d['document_id']}.pdf is {len(pdf):,} bytes, over the {shard_bytes:,}-byte shard cap")
+    (out / "renders_manifest.json").unlink(missing_ok=True)
     cdir = out / "parquet" / "renders"
     if cdir.exists():
         shutil.rmtree(cdir)
@@ -748,8 +794,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary = render_documents(docs, out, dataset=args.dataset, release=args.release,
                                workers=args.workers, chromium=args.chromium)
     if not args.no_config and not partial:
-        m = write_renders_config(out, docs)
-        summary.update({k: m[k] for k in ("rows", "pages", "pdf_bytes", "styles")})
+        m = write_renders_config(out, docs, dataset=args.dataset, release=args.release)
+        summary.update({k: m[k] for k in ("dataset", "release", "rows", "pages", "pdf_bytes", "styles")})
     summary["out"] = str(out)
     print(json.dumps(summary, indent=1))
     return 0

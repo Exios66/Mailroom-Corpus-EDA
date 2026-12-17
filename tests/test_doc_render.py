@@ -124,6 +124,22 @@ def test_render_keeps_every_word(text):
 
 
 @pytest.mark.parametrize("text", [
+    "WHEREAS the parties agree.\n\n**Alpha   Beta** and more text here.",  # a gap inside a bold para
+    "**ALPHA   BETA**",  # a gap inside a bold title
+    "**SECTION 1. A  SECTION 2. B  SECTION 3. C**",  # a bold run-together table of contents
+    "x **a   b** y   z",
+])
+def test_a_line_split_inside_a_bold_span_keeps_its_markers_paired(text):
+    _assert_faithful(text)
+    assert "**" not in R.visible_text(R.body_html(text, "legal")[1])
+
+
+def test_unmarked_toc_still_splits_into_entries():
+    blocks = R._legal_blocks("SECTION 1. Definitions  1  SECTION 2. Terms  4  SECTION 3. Price  9")
+    assert [k for k, _ in blocks] == ["toc", "toc", "toc"]
+
+
+@pytest.mark.parametrize("text", [
     "**Schedule**\n\n| a | b |\n-----\nx\n",   # a bare dash rule after a table is text, not a separator
     "**Schedule**\n\nIntro\n--- | ---\nafter\n",  # a pipe separator row outside a table is dropped
 ])
@@ -229,6 +245,14 @@ def test_load_documents_joins_snapshot_ids_and_reads_v10_ids(tmp_path):
     assert R.load_documents(tmp_path / "v10") == [{"document_id": "DOC-z", "split": "train", "doc_text": "Z"}]
 
 
+@pytest.mark.parametrize("bad", ["../DOC-x", "a/b", "DOC-x.pdf", "..", "", "-x", "/abs"])
+def test_load_documents_refuses_ids_that_are_not_safe_file_names(tmp_path, bad):
+    _write(tmp_path / "parquet" / "default" / "train" / "t.parquet",
+           [{"document_id": bad or None, "filename": "f.txt", "doc_text": "Z", "prompt": ""}])
+    with pytest.raises(SystemExit, match="not safe file names" if bad else "no document_id"):
+        R.load_documents(tmp_path)
+
+
 def _fake_renders(out: Path, docs: list[dict]) -> None:
     (out / "pdf").mkdir(parents=True)
     index = {}
@@ -271,9 +295,47 @@ def test_renders_config_is_split_aligned_sorted_and_byte_stable(tmp_path):
 def test_renders_config_shards_by_size(tmp_path):
     out = tmp_path / "r"
     _fake_renders(out, DOCS)
-    R.write_renders_config(out, DOCS, shard_bytes=1)
+    one = max(len(FAKE_PDF + d["document_id"].encode()) for d in DOCS)  # one PDF fits, two do not
+    R.write_renders_config(out, DOCS, shard_bytes=one)
     names = sorted(p.name for p in (out / "parquet" / "renders" / "train").iterdir())
     assert names == ["train-00000-of-00002.parquet", "train-00001-of-00002.parquet"]
+
+
+def test_renders_config_refuses_a_pdf_over_the_shard_cap(tmp_path):
+    out = tmp_path / "r"
+    _fake_renders(out, DOCS)
+    before = R.write_renders_config(out, DOCS)
+    with pytest.raises(SystemExit, match="over the .*shard cap"):
+        R.write_renders_config(out, DOCS, shard_bytes=len(FAKE_PDF))
+    assert all(R.sha256_bytes((out / k).read_bytes()) == v for k, v in before["files"].items())
+
+
+def test_renders_config_refuses_another_runs_release(tmp_path):
+    out = tmp_path / "r"
+    _fake_renders(out, DOCS)  # made for Org/ds v10
+    with pytest.raises(SystemExit, match="release 'v10', not 'v9.5'"):
+        R.write_renders_config(out, DOCS, dataset="Org/ds", release="v9.5")
+    with pytest.raises(SystemExit, match="dataset 'Org/ds'"):
+        R.write_renders_config(out, DOCS, dataset="Other/ds", release="v10")
+    m = R.write_renders_config(out, DOCS, dataset="Org/ds", release="v10")
+    assert (m["dataset"], m["release"]) == ("Org/ds", "v10")
+
+
+def test_renders_manifest_is_dropped_before_the_config_is_rewritten(tmp_path, monkeypatch):
+    out = tmp_path / "r"
+    _fake_renders(out, DOCS)
+    R.write_renders_config(out, DOCS)
+    real = R.renders_features
+
+    def boom():  # fail after the shards are written, before the manifest
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(R, "renders_features", boom)
+    with pytest.raises(RuntimeError):
+        R.write_renders_config(out, DOCS)
+    assert not (out / "renders_manifest.json").exists()  # no manifest beside a partial config
+    monkeypatch.setattr(R, "renders_features", real)
+    assert R.write_renders_config(out, DOCS)["rows"] == {"train": 2, "test": 1}
 
 
 def test_renders_config_refuses_a_stale_or_missing_render(tmp_path):
@@ -336,6 +398,50 @@ def test_render_documents_reuse_rules_without_a_browser(tmp_path, monkeypatch):
     assert sorted(p.name for p in (tmp_path / "pdf").iterdir()) == ["DOC-a.pdf", "DOC-b.pdf"]
     (tmp_path / "pdf" / "DOC-a.pdf").write_bytes(b"tampered")
     assert R.render_documents(edited, tmp_path, **{**kw, "release": "v11"})["rendered"] == 1
+
+
+def test_renderer_stops_playwright_when_start_fails(monkeypatch):
+    pytest.importorskip("playwright")
+    from playwright import sync_api
+
+    events = []
+
+    class FakeChromium:
+        def launch(self, **kw):
+            raise RuntimeError("no browser")
+
+    class FakePw:
+        chromium = FakeChromium()
+
+        def stop(self):
+            events.append("stop")
+
+    class FakeCtx:
+        def start(self):
+            return FakePw()
+
+    monkeypatch.setattr(sync_api, "sync_playwright", lambda: FakeCtx())
+    with pytest.raises(RuntimeError, match="no browser"):
+        R.Renderer(executable_path="/none").__enter__()
+    assert events == ["stop"]
+
+
+def test_renderer_stops_playwright_when_close_fails():
+    events = []
+
+    class Browser:
+        def close(self):
+            raise RuntimeError("close failed")
+
+    class Pw:
+        def stop(self):
+            events.append("stop")
+
+    r = R.Renderer(executable_path="/none")
+    r._browser, r._pw = Browser(), Pw()
+    with pytest.raises(RuntimeError, match="close failed"):
+        r.__exit__()
+    assert events == ["stop"] and r._pw is None and r._browser is None
 
 
 def test_cli_never_publishes():

@@ -67,7 +67,7 @@ the `document_id`.
 
 ## Output
 
-`scripts/build/render_documents.py --input <parquet root> --out <dir> --release <tag>` writes:
+`.venv/bin/python scripts/build/render_documents.py --input <parquet root> --out <dir> --release <tag>` writes:
 
 * `<out>/pdf/<document_id>.pdf`: one file per document;
 * `<out>/index.jsonl`: per document, the text and PDF sha256, page count, size, layout, renderer
@@ -76,13 +76,20 @@ the `document_id`.
 * `<out>/parquet/renders/<split>/<split>-0000k-of-0000n.parquet`: columns `document_id`,
   `pdf` (a `datasets.Pdf` feature, `{bytes, path}`), `page_count`, `pdf_sha256`, `text_sha256`.
   The splits match `default`, rows are in `document_id` order, and a shard holds at most 256 MB
-  of PDF. It uses `v10_build.PARQUET_OPTIONS`, so the same PDFs give byte-identical parquet;
+  of PDF (a single larger PDF is refused). It uses `v10_build.PARQUET_OPTIONS`, so the same PDFs
+  give byte-identical parquet;
 * `<out>/parquet/renders/dataset_info.json` and `<out>/renders_manifest.json` (the sha256 of
   every file, row and page counts, layout counts, renderer and Chromium versions).
+
+The config only takes renders made for this run's dataset and release; if another run left
+renders for a different release in `<out>`, it stops. The old manifest is removed before the
+config is rewritten and the new one is written last, so a manifest only ever sits next to the
+complete config it hashes: after an interrupted run, no manifest means rerun.
 
 The input may be the snapshot (`data/parquet`) or a release stage such as `data/v9_4/stage`.
 In both, `default` has no `document_id`; ids are joined from `ground_truth` by `filename`,
 which is then dropped. A v10 stage's `default` carries `document_id` and is read directly.
+Each `document_id` names a file, so ids other than letters, digits, `_` and `-` are refused.
 `--release` is required: it is printed into every PDF, so it is never taken from the config pin.
 
 ### Measured on the v9.3.1 snapshot (2026-12-16, 4 CPUs, Chromium 158)
@@ -100,10 +107,10 @@ PDF byte for byte. v9.4 removes 10 duplicate rows, so the v9.5 numbers will be s
 ## Shipping it in v9.5 (not done here)
 
 1. Build the v9.4 stage on v9.3.1 (PR #77):
-   `scripts/build/build_v9_4_dedup_labels.py --fetch-base`, then
-   `scripts/audit/verify_v9_4_conformance.py`. Gate (b2) checks that the restored headers are
+   `.venv/bin/python scripts/build/build_v9_4_dedup_labels.py --fetch-base`, then
+   `.venv/bin/python scripts/audit/verify_v9_4_conformance.py`. Gate (b2) checks that the restored headers are
    kept. Publish v9.4 first.
-2. `scripts/build/render_documents.py --input data/v9_4/stage --out data/v9_5/renders --release v9.5`.
+2. `.venv/bin/python scripts/build/render_documents.py --input data/v9_4/stage --out data/v9_5/renders --release v9.5`.
 3. Build the v9.5 stage: a copy of the v9.4 stage plus `data/v9_5/renders/parquet/renders/` as
    the `renders` config. Add `renders` to the card's `configs:` list (after `default`) and to
    `manifest.txt`'s sha table, and note it in the Hub CHANGELOG under `v9.5`.
