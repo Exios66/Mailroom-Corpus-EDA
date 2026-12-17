@@ -81,8 +81,10 @@ the `document_id`.
 * `<out>/parquet/renders/dataset_info.json` and `<out>/renders_manifest.json` (the sha256 of
   every file, row and page counts, layout counts, renderer and Chromium versions).
 
-The config only takes renders made for this run's dataset and release; if another run left
-renders for a different release in `<out>`, it stops. The old manifest is removed before the
+The config only takes renders made for this run's dataset and release. A run for a new release
+re-renders every PDF in `<out>` over the old ones before it writes the config, so copy the old
+output elsewhere first if you need to keep it, and use one `<out>` per release. Run one writer
+per `<out>` at a time: two overlapping runs can replace each other's shards. The old manifest is removed before the
 config is rewritten and the new one is written last, so a manifest only ever sits next to the
 complete config it hashes: after an interrupted run, no manifest means rerun.
 

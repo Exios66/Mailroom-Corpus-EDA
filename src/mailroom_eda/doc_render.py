@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any, Self
 
 #: bump when a layout change alters any PDF; recorded in the manifest and the index
-RENDERER_VERSION = "2"
+RENDERER_VERSION = "3"  # 3: a bold span cut by a gap or TOC split keeps its markers paired
 #: ``/CreationDate`` and ``/ModDate`` are rewritten to this (Chromium writes the print time)
 PINNED_PDF_DATE = b"D:20000101000000+00'00'"
 _PDF_DATE = re.compile(rb"D:\d{14}[+\-Z]\d{2}'\d{2}'")
@@ -781,6 +781,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise SystemExit("render_documents never publishes; a release build ships the renders config")
     if not args.release:
         ap.error("--release is required: name the release the renders ship in, e.g. --release v9.5")
+    if args.limit < 0:
+        ap.error("--limit must be a positive number of documents (0 renders them all)")
     docs = load_documents(args.input)
     partial = bool(args.document_id or args.limit)
     if args.document_id:

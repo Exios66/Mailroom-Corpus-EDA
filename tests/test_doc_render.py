@@ -449,6 +449,12 @@ def test_cli_never_publishes():
         R.main(["--publish"])
 
 
+def test_cli_refuses_a_negative_limit(capsys):
+    with pytest.raises(SystemExit):
+        R.main(["--release", "v9.5", "--limit", "-1"])
+    assert "--limit must be a positive number" in capsys.readouterr().err
+
+
 def test_cli_requires_the_release(capsys):
     """The release is printed into every PDF, so it is never guessed from the config pin."""
     with pytest.raises(SystemExit) as exc:
