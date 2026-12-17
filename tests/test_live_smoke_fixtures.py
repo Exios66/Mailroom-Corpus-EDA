@@ -268,7 +268,7 @@ def test_plan_only_prints_the_plan_and_makes_no_chat_call(tmp_path):
     assert not root.exists()
     for t in sf.DOC_TYPES:
         assert f"== {t} (" in out
-    assert "text sha256 " in out and "gold check: pass" in out and "public-v9.3:" in out and "published as" in out
+    assert "text sha256 " in out and "gold check: pass" in out and "public-v9.3.1:" in out and "published as" in out
     assert "max_tokens" in out and "reasoning low" in out and "reasoning off" in out
     assert "total: 5 type(s), 20 calls" in out and "cap $0.40" in out and "nothing was spent" in out
 

@@ -16,19 +16,15 @@ abstract: >-
 authors:
   - family-names: Burleson
     given-names: Jack J.
-version: v9.3
-date-released: "2026-11-06"
+version: v9.3.1
+date-released: "2026-12-06"
 repository-code: "https://github.com/Exios66/Mailroom-Corpus-EDA"
-# The v9.3 tag was re-pointed on its release day (see the dataset CHANGELOG), so the
-# citation names the immutable Hub revision that the audit code pins (config.py).
-url: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/ccd040f6a1b6b414bdefd161cdc622b68f6dacf8"
+# The citation names the immutable Hub revision that the audit code pins (config.py).
+url: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/bac8d66d650863218d70a243530835558054ca1f"
 identifiers:
   - type: url
-    value: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/ccd040f6a1b6b414bdefd161cdc622b68f6dacf8"
-    description: "Hub revision ccd040f6, which tag v9.3 resolves to and the audit code pins."
-  - type: url
-    value: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/7fd99b406ab1b627f43602dd6a3af5fb5b7a3ac5"
-    description: "Data commit 7fd99b40 that the revision builds on: the v9.3 rows with the merger routing amendment."
+    value: "https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/bac8d66d650863218d70a243530835558054ca1f"
+    description: "Hub revision bac8d66d, which tag v9.3.1 resolves to and the audit code pins: the v9.3 rows with the correspondence email headers restored."
 keywords:
   - document classification
   - legal NLP

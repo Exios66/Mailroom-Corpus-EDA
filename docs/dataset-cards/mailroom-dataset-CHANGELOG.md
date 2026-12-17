@@ -25,13 +25,16 @@ Card and documentation edits are not releases. They are listed under the release
 - Labels completed by two calibrated models plus human review (the v10 labeling campaign).
 - The legacy `ground_truth` config is deprecated, to be removed in v11.
 
-### Staged as v9.4, to be folded into v10
+### Staged as v9.4 (the dedup release)
+- Named v9.4 by maintainer decision. Removing rows is otherwise a major bump under the rule above; this release is the one exception.
 - 10 duplicate documents removed (3,302 → 3,292 rows): 9 exact copies, and one near-duplicate that leaked from train into test.
 - 2,100 `"nan"` placeholder cells on GNOTHEIA and BDR insurance rows set to empty.
 
-## [correspondence-headers-v9.3] - 2026-11-29
+## [v9.3.1] - 2026-12-06
 
-Published as the Hub branch `correspondence-headers-v9.3`, not as a tag. It is built on the `v9.3` commit (`ff4ca546`); `main` and the `v9.3` tag are unchanged. A version number is assigned when it is tagged.
+Tag `v9.3.1` (commit `bac8d66d`), a patch on `v9.3`. It was first published on 2026-11-29 as the Hub branch `correspondence-headers-v9.3`; the tag holds the same data.
+
+Unlike the patches the versioning rule describes, it changes document text: the `doc_text` of the 1,000 correspondence rows. Correspondence results on v9.3 and v9.3.1 are therefore not comparable; report the tag you evaluated on.
 
 ### Fixed
 - The 1,000 correspondence documents get their own email header back at the top of `doc_text`. Cleaning had removed it, so the sender, recipients and sent date of most messages were not in the text a model reads. The lines are `Date`, `From`, `To`, `Cc`, `Subject`, `X-From`, `X-To` and `X-cc`, copied verbatim from the CMU Enron maildir file named by `filename` (folded lines joined with one space; an empty `X-cc:` is kept). Each file was matched to its row on `Message-ID` and on the body text before its header was written; all 1,000 matched.
@@ -122,7 +125,7 @@ Released as [`Lucius-Morningstar/mailroom-corpus`](https://huggingface.co/datase
 
 [Unreleased]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/main
 [v9.3]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.3
-[correspondence-headers-v9.3]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/correspondence-headers-v9.3
+[v9.3.1]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.3.1
 [v9.2.1]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/corporate-labels-v9.2.1
 [v9.2]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.2
 [v9.1]: https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset/tree/v9.1

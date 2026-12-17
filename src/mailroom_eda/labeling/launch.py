@@ -87,8 +87,7 @@ EXIT_MEANING = {2: "stopped at the cap or wall limit; launch the same target aga
                 4: "the run finished but the HF checkpoint failed; the output is on disk, retry "
                    "`python -m mailroom_eda.labeling checkpoint`"}
 RUN_CMD = "PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling"
-STAGE_BUILD = ("`.venv/bin/python scripts/build/build_v9_3_corporate_presence.py` then "
-               "`.venv/bin/python scripts/build/build_v9_4_dedup_labels.py --no-cuad-journal` "
+STAGE_BUILD = ("`.venv/bin/python scripts/build/build_v9_4_dedup_labels.py --fetch-base --no-cuad-journal` "
                f"(or in one step `{RUN_CMD} stage`)")
 PASS, FAIL, WARN, SKIP = "pass", "fail", "warn", "skip"
 
@@ -150,12 +149,12 @@ def gold_reason(row: Mapping[str, Any]) -> str:
 
 
 def trial_prefix() -> str:
-    """``public-v9.3:``: the namespace of trial document ids (the tag of ``config.REPO_REVISION``)."""
+    """``public-v9.3.1:``: the namespace of trial document ids (the tag of ``config.REPO_REVISION``)."""
     return f"public-{config.REPO_TAG}:"
 
 
 def trial_row(row: Mapping[str, Any]) -> dict[str, Any]:
-    """A public row as a trial reads it: ``document_id`` namespaced (``public-v9.3:<id>``) so its
+    """A public row as a trial reads it: ``document_id`` namespaced (``public-v9.3.1:<id>``) so its
     packet cannot collide with a stage packet of the same document (the portal refuses one
     document id with two source texts); ``published_document_id`` keeps the dataset's own id."""
     published = str(row.get("document_id") or row.get("id") or row["filename"])

@@ -6,37 +6,37 @@
   "repairs": 0
  },
  "cap_usd": {
-  "this_type": 0.1,
-  "total_requested": 0.1
+  "this_type": 0.04,
+  "total_requested": 0.4
  },
  "dataset": {
   "file": "ground_truth_hardened.jsonl",
-  "file_sha256": "ed0ae5cd471f28db4d55e438aded34dde2a198ad40e60b5e4c7cdb90624361cb",
+  "file_sha256": "6963bef2af8b6f0f6e317266f80e1d50236418ba5d1304ea7f1103110a5587ff",
   "repo": "Lucius-Morningstar/mailroom-dataset",
-  "revision": "ccd040f6a1b6b414bdefd161cdc622b68f6dacf8",
-  "tag": "v9.3"
+  "revision": "bac8d66d650863218d70a243530835558054ca1f",
+  "tag": "v9.3.1"
  },
  "doc_type": "correspondence",
  "documents": [
   {
-   "chars": 2505,
-   "document_id": "public-v9.3:DOC-0051fe517559538b",
+   "chars": 2819,
+   "document_id": "public-v9.3.1:DOC-0051fe517559538b",
    "published_document_id": "DOC-0051fe517559538b",
    "split": "train",
    "subclass": "email",
-   "text_sha256": "e0a65e9a51940f325227f141bdd89252542bae81587c9795b9f16f99a7ed426e"
+   "text_sha256": "e0785341fca4e14799246cbde243c5ac248be96409713094ce23b32f88934093"
   },
   {
-   "chars": 756,
-   "document_id": "public-v9.3:DOC-015fde78fa84a771",
+   "chars": 891,
+   "document_id": "public-v9.3.1:DOC-015fde78fa84a771",
    "published_document_id": "DOC-015fde78fa84a771",
    "split": "train",
    "subclass": "press_release",
-   "text_sha256": "32f6f053fb013e645bd96172c485c916cda362e59b305a59404bffd2b9442d95"
+   "text_sha256": "69813e310d26d938cbf7544a62a9b6927d2ae6efd529c4e656636c6d41b24acc"
   }
  ],
  "exit_code": 0,
- "initials": "LM",
+ "initials": "JJB",
  "max_tokens": {
   "deepseek/deepseek-v4.1-flash": 1200,
   "minimax/minimax-m3.1-flash": 3600
@@ -47,8 +47,8 @@
  ],
  "prompts": [
   {
-   "document_id": "public-v9.3:DOC-0051fe517559538b",
-   "input_sha256": "913d1e8ede995ad8e2d94663e599224ae37dcc0bfee3447f023f015c3bc6d4db",
+   "document_id": "public-v9.3.1:DOC-0051fe517559538b",
+   "input_sha256": "2ddddd23b07e24d44efed7c53bfd60fb40c200a11a7c8459adb40463220465b1",
    "model": "deepseek/deepseek-v4.1-flash",
    "prompt_sha256": "72bbde635badac87a1fa9d509aeb45983866ec87045c2d472d3cd74577430058",
    "published_document_id": "DOC-0051fe517559538b",
@@ -56,8 +56,8 @@
    "variant": ""
   },
   {
-   "document_id": "public-v9.3:DOC-0051fe517559538b",
-   "input_sha256": "913d1e8ede995ad8e2d94663e599224ae37dcc0bfee3447f023f015c3bc6d4db",
+   "document_id": "public-v9.3.1:DOC-0051fe517559538b",
+   "input_sha256": "2ddddd23b07e24d44efed7c53bfd60fb40c200a11a7c8459adb40463220465b1",
    "model": "minimax/minimax-m3.1-flash",
    "prompt_sha256": "72bbde635badac87a1fa9d509aeb45983866ec87045c2d472d3cd74577430058",
    "published_document_id": "DOC-0051fe517559538b",
@@ -65,8 +65,8 @@
    "variant": ""
   },
   {
-   "document_id": "public-v9.3:DOC-015fde78fa84a771",
-   "input_sha256": "651ad638a353a48ca098f9393d504f69ba020cca6a7296bfaf719b288eb6977b",
+   "document_id": "public-v9.3.1:DOC-015fde78fa84a771",
+   "input_sha256": "273aed92e3950d4f3da79cfe26069501edce121c139415e5126f22be6f7b6466",
    "model": "deepseek/deepseek-v4.1-flash",
    "prompt_sha256": "72bbde635badac87a1fa9d509aeb45983866ec87045c2d472d3cd74577430058",
    "published_document_id": "DOC-015fde78fa84a771",
@@ -74,8 +74,8 @@
    "variant": ""
   },
   {
-   "document_id": "public-v9.3:DOC-015fde78fa84a771",
-   "input_sha256": "651ad638a353a48ca098f9393d504f69ba020cca6a7296bfaf719b288eb6977b",
+   "document_id": "public-v9.3.1:DOC-015fde78fa84a771",
+   "input_sha256": "273aed92e3950d4f3da79cfe26069501edce121c139415e5126f22be6f7b6466",
    "model": "minimax/minimax-m3.1-flash",
    "prompt_sha256": "72bbde635badac87a1fa9d509aeb45983866ec87045c2d472d3cd74577430058",
    "published_document_id": "DOC-015fde78fa84a771",
@@ -87,16 +87,16 @@
   "deepseek/deepseek-v4.1-flash": "off",
   "minimax/minimax-m3.1-flash": "low"
  },
- "recorded_utc": "2026-11-08T17:18:17Z",
- "recorder_commit": "6797eda0d70083d0c166fde5e6d33e796b4ac643",
+ "recorded_utc": "2026-12-17T01:36:07Z",
+ "recorder_commit": "a36e9d23bab06523484de76426036854f7bf6412",
  "recorder_tree_dirty": true,
  "response_schema_sha256": "2832cbc58cf2025d67735b081e2b38273d29ba9bc7bdc801b1e5d99fc1d94b98",
  "schema_version": 1,
  "set": "remainder",
  "spent_by_model": {
-  "deepseek/deepseek-v4.1-flash": 0.000852,
-  "minimax/minimax-m3.1-flash": 0.001345
+  "deepseek/deepseek-v4.1-flash": 0.000557,
+  "minimax/minimax-m3.1-flash": 0.000958
  },
- "spent_usd": 0.002197,
+ "spent_usd": 0.001515,
  "task": "correspondence"
 }

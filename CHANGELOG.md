@@ -8,6 +8,19 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- Document renders. New `mailroom_eda.doc_render` and `scripts/build/render_documents.py` print every
+  `doc_text` to a US Letter PDF laid out like its kind of document. Email header blocks, fixed-width claim
+  notices, hard-wrapped messages and legal documents (centred titles, justified paragraphs, bold, tables,
+  dotted-leader tables of contents) each get their own layout. A footer line in the bottom margin carries
+  dataset · release · `document_id` · text sha256 · page n of N. The CLI stages a `renders` parquet config
+  (`document_id`, `pdf` as `datasets.Pdf`, `page_count`, `pdf_sha256`, `text_sha256`), split-aligned with
+  `default`, plus a sha256 manifest. Renders are blind: the layout comes from the text alone, never from
+  `filename`, class or source. They keep the words of `doc_text`, checked on all 3,302 snapshot rows, and
+  are byte-deterministic (the PDF dates are pinned). Nothing is published: the config is planned for
+  v9.5, the v9.4 dedup release plus `renders`, rendered from v9.3.1 text (`docs/plans/document-renders.md`).
+  `--release` is required, since it is printed into every PDF. New optional extra `render`
+  (`playwright`).
+
 - EDA audit and site rebuild. New `mailroom_eda.visualizations_quality` adds figures 31–36 (static PNGs,
   plus interactive versions of all but the watchlist): `gt_presence` fill per field × class, the six annotation regimes with confidence, a class →
   specialist → regime Sankey, context-window bands, a read-only data-quality watchlist (109 near-empty
@@ -176,10 +189,17 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## v9.4 — dedup + label-completion (STAGING, 2026-11-04)
 
-STAGING revision over the v9.3 stage (plan `docs/plans/v9.4-dedup-label-completion.md`;
+STAGING revision, now over the **v9.3.1** release (plan `docs/plans/v9.4-dedup-label-completion.md`;
 module `src/mailroom_eda/v9_4_revision.py`). Nothing is published. Gates:
 `scripts/audit/verify_v9_4_conformance.py`, where (a)–(g) pass and (h) calibration is
 PENDING, so the payload is not publish-ready yet.
+
+- **Base moved to v9.3.1 (2026-12-16).** `--fetch-base` downloads and verifies the `v9.3.1`
+  tag; gate (b2) keeps the 1,000 restored email headers. Same dedup result as on v9.3. The v10
+  labeling campaign reads this stage and now follows the newest release: `stage_sha256`
+  `eccb0acf…` → `4ad9427b…`, the 7c/7e caps $0.88 → $0.90 (headers raise the correspondence
+  projections by $0.06 in all), and `costs.md` is regenerated. Evidence from finished intent
+  chunks still verifies (702 of 766 quotes found, the same as on v9.3).
 
 - **Duplicates removed, 3,302 → 3,292 rows** (train 2,971 / test 321).
   - There were 6 `content_sha256` groups: CUAD 1, MAUD 1, EX-10 1 group of 3, and

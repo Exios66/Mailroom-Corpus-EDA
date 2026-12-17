@@ -1,8 +1,8 @@
 """Unit tests for mailroom_eda.v9_4_revision (dedup + label completion).
 
-Everything except the last test runs network-free on synthetic rows. The
-end-to-end test stages from ``data/v9_3/stage`` and skips when that stage
-has not been built (``scripts/build/build_v9_3_corporate_presence.py``)."""
+Everything except the end-to-end tests runs network-free on synthetic rows.
+The end-to-end tests stage from the v9.3.1 release in ``data/v9_3_1/base`` and
+skip when it has not been fetched (``build_v9_4_dedup_labels.py --fetch-base``)."""
 from __future__ import annotations
 
 import json
@@ -365,7 +365,7 @@ def test_journal_display_path_hides_machine_layout(tmp_path):
 
 def test_stage_refuses_to_overwrite_its_base(tmp_path):
     """A stage dir equal to, above or inside the base stage is refused."""
-    base = tmp_path / "v9_3" / "stage"
+    base = tmp_path / "v9_3_1" / "base"
     base.mkdir(parents=True)
     for stage in (base, base.parent, base / "inner"):
         with pytest.raises(SystemExit, match="overlaps the base"):
@@ -604,15 +604,41 @@ def test_cuad_calibration_counts_skipped_and_rejected_documents():
     assert res["micro_recall"] == 0.0 and res["models"] == ["m"]
 
 
+def test_base_must_be_the_v9_3_1_release(tmp_path):
+    """A base that is not the v9.3.1 release is named, file by file, before anything is built."""
+    base = tmp_path / "base"
+    assert v94.base_problems(base) == [f"{base / 'ground_truth_hardened.jsonl'} missing"]
+    base.mkdir()
+    (base / "ground_truth_hardened.jsonl").write_text("{}\n", encoding="utf-8")
+    (base / "bundles.jsonl").write_text("", encoding="utf-8")
+    (base / "manifest.txt").write_text(
+        "name : x\nsha256     :\n  bundles.jsonl  " + "0" * 64 + "\n  fixtures.jsonl  " + "0" * 64 + "\n",
+        encoding="utf-8")
+    probs = v94.base_problems(base)
+    assert "ground_truth_hardened.jsonl is not the v9.3.1 file" in probs
+    assert "bundles.jsonl sha256 differs from manifest.txt" in probs
+    assert "fixtures.jsonl missing" in probs
+    assert "header_restoration.jsonl missing" in probs
+    with pytest.raises(AssertionError, match="is not the v9.3.1 release"):
+        v94.build_all(tmp_path / "stage", base_dir=base, use_cuad_journal=False, write_audit=False)
+
+
+def test_v9_3_is_not_the_base():
+    """v9.3 lacks the restored email headers, so v9.4 is built on v9.3.1 only."""
+    assert v94.BASE_TAG == "v9.3.1"
+    assert v94.BASE_REVISION == "bac8d66d650863218d70a243530835558054ca1f"
+    assert "v9_3_1" in v94.BASE_STAGE_DIR.parts and "v9_3" not in v94.BASE_STAGE_DIR.parts
+
+
 # ---------------------------------------------------------------------------
-# end-to-end over the local v9.3 stage
+# end-to-end over the fetched v9.3.1 release
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(not (v94.BASE_STAGE_DIR / "ground_truth_hardened.jsonl").exists(),
-                    reason="v9.3 stage not built (scripts/build/build_v9_3_corporate_presence.py)")
+                    reason="v9.3.1 base not fetched (build_v9_4_dedup_labels.py --fetch-base)")
 def test_end_to_end_stage_passes_gates(tmp_path):
-    """A fresh stage from v9.3 passes gates (a)-(g), and tampering makes the gates fail."""
+    """A fresh stage from v9.3.1 passes gates (a)-(g), and tampering makes the gates fail."""
     stage = tmp_path / "stage"
     report = v94.build_all(stage, use_cuad_journal=False, write_audit=False)
     n_near = len(v94.EXPECTED_NEAR_DUP_TEST_DROPS)
@@ -622,6 +648,18 @@ def test_end_to_end_stage_passes_gates(tmp_path):
     assert report["placeholders"]["cells"] > 0
     result = v94.verify_stage(stage, v94.BASE_STAGE_DIR)
     assert all(v.startswith("PASS") for k, v in result["gates"].items() if k != "h_calibration")
+
+    # the v9.3.1 email headers survive: every correspondence row opens with its header block
+    staged = v94.load_jsonl(stage / "ground_truth_hardened.jsonl")
+    mail = [r for r in staged if r["expected"] == "correspondence"]
+    assert len(mail) == 1000 and all(r["doc_text"].startswith("Date: ") for r in mail)
+    assert result["gates"]["b2_headers_kept"].startswith("PASS 1000 ")
+    hpath = stage / "header_restoration.jsonl"
+    header_original = hpath.read_text(encoding="utf-8")
+    hpath.write_text(header_original.split("\n", 1)[1], encoding="utf-8")
+    with pytest.raises(AssertionError, match="header_restoration.jsonl is not carried unchanged"):
+        v94.verify_stage(stage, v94.BASE_STAGE_DIR)
+    hpath.write_text(header_original, encoding="utf-8")
 
     # MAUD contract_148/149: the evidence-backed copy survives, and gate (a) pins it
     names = {r["filename"] for r in v94.load_jsonl(stage / "ground_truth_hardened.jsonl")}
@@ -679,7 +717,7 @@ def test_end_to_end_stage_passes_gates(tmp_path):
 
 
 @pytest.mark.skipif(not (v94.BASE_STAGE_DIR / "ground_truth_hardened.jsonl").exists(),
-                    reason="v9.3 stage not built (scripts/build/build_v9_3_corporate_presence.py)")
+                    reason="v9.3.1 base not fetched (build_v9_4_dedup_labels.py --fetch-base)")
 def test_approved_journal_is_held_until_calibration_passes(tmp_path):
     """An approved-model journal is not ingested until CUAD calibration passes."""
     base = v94.load_jsonl(v94.BASE_STAGE_DIR / "ground_truth_hardened.jsonl")
@@ -695,7 +733,7 @@ def test_approved_journal_is_held_until_calibration_passes(tmp_path):
 
 
 @pytest.mark.skipif(not (v94.BASE_STAGE_DIR / "ground_truth_hardened.jsonl").exists(),
-                    reason="v9.3 stage not built (scripts/build/build_v9_3_corporate_presence.py)")
+                    reason="v9.3.1 base not fetched (build_v9_4_dedup_labels.py --fetch-base)")
 def test_passing_calibration_unlocks_ingest_and_gate_h_rederives_it(tmp_path):
     """A passing calibration journal releases the EX-10 journal to ingest; gate (h) re-scores it,
     and a forged report status, an edited journal or a missing journal never reads as PASS."""
@@ -746,7 +784,7 @@ def test_passing_calibration_unlocks_ingest_and_gate_h_rederives_it(tmp_path):
 
 
 @pytest.mark.skipif(not (v94.BASE_STAGE_DIR / "ground_truth_hardened.jsonl").exists(),
-                    reason="v9.3 stage not built (scripts/build/build_v9_3_corporate_presence.py)")
+                    reason="v9.3.1 base not fetched (build_v9_4_dedup_labels.py --fetch-base)")
 def test_parquet_and_manifest_gates_cover_every_column_config_and_file(tmp_path):
     """Gate (f) checks every ground_truth column and the blind config; gate (g) needs every file listed."""
     import pandas as pd
@@ -777,3 +815,18 @@ def test_parquet_and_manifest_gates_cover_every_column_config_and_file(tmp_path)
     with pytest.raises(AssertionError, match="manifest file set differs"):
         v94.verify_stage(stage, v94.BASE_STAGE_DIR)
 
+
+@pytest.mark.skipif(not (v94.BASE_STAGE_DIR / "ground_truth_hardened.jsonl").exists(),
+                    reason="v9.3.1 base not fetched (build_v9_4_dedup_labels.py --fetch-base)")
+def test_stage_matches_the_campaign_pin(tmp_path):
+    """The labeling campaign reads this stage: moving the base without re-pinning fails here."""
+    import hashlib
+
+    from mailroom_eda.labeling import runner
+    from mailroom_eda.labeling.registry import campaign
+
+    assert runner.DEFAULT_STAGE == v94.STAGE_DIR_DEFAULT
+    stage = tmp_path / "stage"
+    v94.build_all(stage, use_cuad_journal=False, write_audit=False)
+    gt = stage / "ground_truth_hardened.jsonl"
+    assert hashlib.sha256(gt.read_bytes()).hexdigest() == campaign("v10")["stage_sha256"]

@@ -6,7 +6,7 @@
   "NOT_REVIEWED": "No decision; does not approve anything. Blank has the same meaning.",
   "REJECT": "Leave this field unlabeled; do not promote the candidate."
  },
- "packet_id": "dbc8df4790efbb8b5ee1596e6b0df5204d5abc2599f16242be4b1d42761b40f0",
+ "packet_id": "2488f2ab79528c1cc945a5037d15a5f76aca145f7394677573f5646ae3c1f56b",
  "producer": "labeling_batch_review/v1",
  "records": [
   {
@@ -18,7 +18,7 @@
    "chunk": "trial-merger_consideration",
    "correction_type": "string",
    "doc_class": "merger_agreement",
-   "document_id": "public-v9.3:DOC-0070a4e34dddbfd5",
+   "document_id": "public-v9.3.1:DOC-0070a4e34dddbfd5",
    "document_sha256": "294b7f7cf011e73059856075a6415a02f243224467b1515a45e4f27e21d5a300",
    "dojo_type": "label",
    "eligible_for_gold": true,
@@ -76,7 +76,7 @@
    "kind": "labeling_batch",
    "model_outputs": [
     {
-     "evidence": "shall be converted into (i) 0.64 shares (the \"Exchange Ratio\") of common stock, no par value, of SYBT (the \"SYBT Common Stock\") and (ii) the right to receive, without interest, $4.75 in cash (the \"Per Share Cash Consideration\" and, together with the shares of SYBT Common Stock referenced in clause (i), the \"Merger Consideration\").",
+     "evidence": "shall be converted into (i) 0.64 shares (the \"Exchange Ratio\") of common stock, no par value, of SYBT (the \"SYBT Common Stock\") and (ii) the right to receive, without interest, $4.75 in cash (the \"Per Share Cash Consideration\"",
      "evidence_spans": [],
      "model": "z-ai/glm-5.3-flashx-legal",
      "status": "present",
@@ -126,7 +126,7 @@
    "chunk": "trial-merger_consideration",
    "correction_type": "string",
    "doc_class": "merger_agreement",
-   "document_id": "public-v9.3:DOC-096078d55baf9eac",
+   "document_id": "public-v9.3.1:DOC-096078d55baf9eac",
    "document_sha256": "5c2663005aad37231a307aea5dae328db6cb1b91b6e383a51b55b84cdb4c7180",
    "dojo_type": "label",
    "eligible_for_gold": true,
