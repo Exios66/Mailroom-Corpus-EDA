@@ -7,25 +7,25 @@ exact windowed prompts, typical output per call, x1.25 for retries and repairs;
 
 ## Whole campaign on one model
 
-25.9M prompt and 3.7M output tokens: every task once, each extraction task on one model.
+26.3M prompt and 3.7M output tokens: every task once, each extraction task on one model.
 
 | model | USD |
 |---|---:|
-| `openai/gpt-6-luna-pro` | 4.42 |
-| `anthropic/claude-haiku-5.5` | 4.42 |
-| `openai/gpt-6-luna` | 4.42 |
-| `qwen/qwen3.8-flash` | 5.60 |
-| `z-ai/glm-5.3-flash` | 5.71 |
-| `minimax/minimax-m3.1-flash` | 6.08 |
-| `deepseek/deepseek-v4.1-flash` | 6.26 |
-| `deepseek/deepseek-v4.1-flash-1017` | 12.16 |
-| `z-ai/glm-5.3-flashx-legal` | 14.15 |
-| `google/gemini-3.5-flash-lite` | 16.93 |
-| `Qwen/Qwen3-32B-FP8` | 160.09 |
+| `openai/gpt-6-luna-pro` | 4.47 |
+| `anthropic/claude-haiku-5.5` | 4.47 |
+| `openai/gpt-6-luna` | 4.47 |
+| `qwen/qwen3.8-flash` | 5.67 |
+| `z-ai/glm-5.3-flash` | 5.78 |
+| `minimax/minimax-m3.1-flash` | 6.15 |
+| `deepseek/deepseek-v4.1-flash` | 6.33 |
+| `deepseek/deepseek-v4.1-flash-1017` | 12.30 |
+| `z-ai/glm-5.3-flashx-legal` | 14.32 |
+| `google/gemini-3.5-flash-lite` | 17.06 |
+| `Qwen/Qwen3-32B-FP8` | 161.89 |
 
 ## Recommended plan, chunk by chunk
 
-Projected total **$21.75**; the chunk caps add up to **$33.37**.
+Projected total **$21.81**; the chunk caps add up to **$33.41**.
 Two-model chunks are priced for both models.
 
 | chunk | task | set | slice | docs | calls | models | reasoning | projected USD | cap USD |
@@ -68,10 +68,10 @@ Two-model chunks are priced for both models.
 | 6b | merger_entities | remainder | 1/2 | 69 | 138 | `glm-5.3-flashx-legal` + `deepseek-v4.1-flash` | off | 0.91 | 1.30 |
 | 6c | merger_entities | remainder | 2/2 | 69 | 138 | `glm-5.3-flashx-legal` + `deepseek-v4.1-flash` | off | 0.91 | 1.30 |
 | 7a | correspondence | pilot | all | 38 | 76 | `deepseek-v4.1-flash` + `minimax-m3.1-flash` | low | 0.10 | 0.15 |
-| 7b | correspondence | remainder | 1/4 | 241 | 482 | `deepseek-v4.1-flash` + `minimax-m3.1-flash` | low | 0.62 | 0.90 |
-| 7c | correspondence | remainder | 2/4 | 241 | 482 | `deepseek-v4.1-flash` + `minimax-m3.1-flash` | low | 0.62 | 0.88 |
-| 7d | correspondence | remainder | 3/4 | 241 | 482 | `deepseek-v4.1-flash` + `minimax-m3.1-flash` | low | 0.61 | 0.88 |
-| 7e | correspondence | remainder | 4/4 | 239 | 478 | `deepseek-v4.1-flash` + `minimax-m3.1-flash` | low | 0.62 | 0.88 |
+| 7b | correspondence | remainder | 1/4 | 241 | 482 | `deepseek-v4.1-flash` + `minimax-m3.1-flash` | low | 0.64 | 0.90 |
+| 7c | correspondence | remainder | 2/4 | 241 | 482 | `deepseek-v4.1-flash` + `minimax-m3.1-flash` | low | 0.64 | 0.90 |
+| 7d | correspondence | remainder | 3/4 | 241 | 482 | `deepseek-v4.1-flash` + `minimax-m3.1-flash` | low | 0.62 | 0.88 |
+| 7e | correspondence | remainder | 4/4 | 239 | 478 | `deepseek-v4.1-flash` + `minimax-m3.1-flash` | low | 0.63 | 0.90 |
 | 8a | claim_checklist | pilot | all | 30 | 60 | `glm-5.3-flashx-legal` + `minimax-m3.1-flash` | low | 0.09 | 0.15 |
 | 8b | claim_checklist | remainder | all | 290 | 580 | `glm-5.3-flashx-legal` + `minimax-m3.1-flash` | low | 0.78 | 1.10 |
 | 8c | claim_checklist | remainder | all | 290 | 580 | `glm-5.3-flashx-legal` + `minimax-m3.1-flash` | low | 0.80 | 1.12 |

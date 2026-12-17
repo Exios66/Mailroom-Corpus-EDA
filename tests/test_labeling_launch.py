@@ -402,8 +402,7 @@ def test_missing_stage_gives_the_exact_build_commands(env):
         res = pre(server, good("campaign:7a", cap_usd=0.15))
     item = failed(res)["stage"]
     assert str(env.stage) in item["detail"]
-    assert "scripts/build/build_v9_3_corporate_presence.py" in item["fix"]
-    assert "scripts/build/build_v9_4_dedup_labels.py --no-cuad-journal" in item["fix"]
+    assert "scripts/build/build_v9_4_dedup_labels.py --fetch-base --no-cuad-journal" in item["fix"]
 
 
 def test_a_stage_that_differs_from_the_campaign_pin_fails(env):
@@ -571,8 +570,8 @@ def test_public_trial_runs_end_to_end_and_the_portal_loads_the_packet(env, targe
     assert meta["source"]["dataset"] == "Lucius-Morningstar/mailroom-dataset"
     docs = meta["documents"]
     assert len(docs) == 2 and docs == sorted(docs)
-    assert all(d.startswith("public-v9.3:") for d in docs)  # namespaced: never the stage's own id
-    assert meta["published_document_ids"] == [d.removeprefix("public-v9.3:") for d in docs]
+    assert all(d.startswith("public-v9.3.1:") for d in docs)  # namespaced: never the stage's own id
+    assert meta["published_document_ids"] == [d.removeprefix("public-v9.3.1:") for d in docs]
     if expect:
         assert set(meta["published_document_ids"]) == expect
     assert "cont-04" not in meta["published_document_ids"] and "merg-03" not in meta["published_document_ids"]  # gold is never bought
@@ -638,7 +637,7 @@ def test_the_contract_trial_sends_each_model_its_own_level_and_namespaces_the_id
     trial_dir = next((env.root / "trials").glob("*_cuad-public"))
     meta = json.loads((trial_dir / "trial.json").read_text())
     assert meta["models"] == [GLM, DEEPSEEK] and meta["reasoning"] == {GLM: "low", DEEPSEEK: "off"}
-    assert meta["documents"] == ["public-v9.3:cont-01", "public-v9.3:cont-02"]
+    assert meta["documents"] == ["public-v9.3.1:cont-01", "public-v9.3.1:cont-02"]
     assert meta["published_document_ids"] == ["cont-01", "cont-02"]
     start = next(r for r in export.read_journal(trial_dir / "runs.jsonl") if r.get("started_utc"))
     assert start["reasoning"] == {GLM: "low", DEEPSEEK: "off"}
@@ -665,8 +664,8 @@ def test_a_trial_packet_and_a_stage_packet_of_the_same_document_load_together(en
     assert done["state"] == "succeeded", done
     data = env.app.data()  # no "mixed source text/class/split" refusal
     ids = {r["document_id"] for r in data["records"]}
-    assert {"cont-01", "public-v9.3:cont-01", "public-v9.3:cont-02"} <= ids
-    trial_key = ("public-v9.3:cont-01", "cuad_clauses")
+    assert {"cont-01", "public-v9.3.1:cont-01", "public-v9.3.1:cont-02"} <= ids
+    trial_key = ("public-v9.3.1:cont-01", "cuad_clauses")
     trial_record = next(r for r in data["records"] if (r["document_id"], r["field"]) == trial_key)
     stage_record = next(r for r in data["records"] if r["document_id"] == "cont-01")
     assert trial_record["document_sha256"] != stage_record["document_sha256"]
@@ -698,8 +697,8 @@ def test_the_same_document_id_with_two_source_texts_is_still_refused(env):
 
 def test_trial_row_namespaces_from_the_pinned_tag():
     row = launch.trial_row({"document_id": "cont-01", "filename": "a.txt", "expected": "contract"})
-    assert row["document_id"] == "public-v9.3:cont-01" and row["published_document_id"] == "cont-01"
-    assert launch.trial_prefix() == "public-v9.3:"
+    assert row["document_id"] == "public-v9.3.1:cont-01" and row["published_document_id"] == "cont-01"
+    assert launch.trial_prefix() == "public-v9.3.1:"
     assert launch.trial_row({"id": "x", "filename": "f"})["published_document_id"] == "x"
     assert launch.trial_reasoning([DEEPSEEK, MINIMAX], "low") == {DEEPSEEK: "off", MINIMAX: "low"}
     assert launch.trial_reasoning([GLM, DEEPSEEK], "low") == {GLM: "low", DEEPSEEK: "off"}
