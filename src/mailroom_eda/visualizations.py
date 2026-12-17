@@ -622,10 +622,7 @@ def fig_imbalance_treemap(gt: pd.DataFrame) -> None:
     groups = gt.groupby(["expected", "expected_subclass"]).size()
     labels = [f"{k[0]}\n{k[1]}\n{v}" for k, v in groups.items() if v >= 3]
     sizes = [v for k, v in groups.items() if v >= 3]
-    colors = []
-    for k in groups:
-        if groups[k] >= 3:
-            colors.append(TYPE_COLORS[k[0]])
+    colors = [TYPE_COLORS[k[0]] for k, v in groups.items() if v >= 3]
 
     fig, ax = plt.subplots(figsize=(12, 7))
     squarify.plot(sizes=sizes, label=labels, color=colors, alpha=0.85, ax=ax,
