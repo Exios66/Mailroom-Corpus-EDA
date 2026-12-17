@@ -22,7 +22,13 @@ the field registry, the prompts, the model list with prices, the campaign plan a
    starts only after the gate in `runbook.md` passes and is signed off.
 5. **Adjudicate.** Disagreements and failed evidence checks go to `adjudication.csv`;
    a reviewer's verdict decides them.
-6. **Ingest.** The v10 build reads the journals, re-verifies every value against the
+6. **Strict review.** Before a person promotes a label, `strict_review` prechecks it in
+   code. Claude (the user's own Anthropic key) then reviews it against the field's full
+   specification and returns accept or reject. It never writes a label. The reviewer runs
+   only after a calibration on gold labels and seeded errors passes. Reviewing is a
+   judgement, not copying, so it runs at effort `high`; the "never `high`" rule below is
+   for labelers. Plan: `docs/plans/v10-strict-label-review.md`.
+7. **Ingest.** The v10 build reads the journals, re-verifies every value against the
    document, and refuses anything from an uncalibrated configuration.
 
 ## Rules every label follows
