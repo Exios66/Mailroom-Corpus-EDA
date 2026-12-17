@@ -13,15 +13,15 @@ from __future__ import annotations
 
 import csv
 import json
+import sys
 from pathlib import Path
 
-import importlib.util
-import sys
 _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402
+from _bootstrap import ROOT
+
 REPORT_DIR = ROOT / "reports"
 
 
@@ -43,8 +43,8 @@ def _pct(x) -> str:
 
 
 def main() -> int:
-    summary = json.load(open(REPORT_DIR / "SUMMARY_REPORT.json"))
-    p1, p2, p5, p6 = summary["P1"], summary["P2"], summary["P5"], summary["P6"]
+    summary = json.loads((REPORT_DIR / "SUMMARY_REPORT.json").read_text())
+    p1, p2, p6 = summary["P1"], summary["P2"], summary["P6"]
     cj = p1["config_join"]
     imbal = p2["imbalance"]
     cuad = p1["cuad_offsets"]
@@ -112,13 +112,12 @@ def main() -> int:
     claim_fields = _read_csv("claim_field_coverage.csv")
     fcols = [c for c in (claim_fields[0].keys() if claim_fields else []) if c.strip() and c != "Unnamed: 0"]
     full_fields = [
-        row[list(row.keys())[0]]
+        row[next(iter(row.keys()))]
         for row in claim_fields
         if [row.get(c) for c in fcols]
         and all((row.get(c) or "").strip() in ("1.0", "1") for c in fcols)
     ]
     # delay stats come from the temporal summary? not available — use integrity claim check
-    delay_line = ""
     claim_delay = p1.get("split_rule", {}).get("claims_source_rule", {})
     _ = claim_delay
 

@@ -36,7 +36,7 @@ def esc(value) -> str:
 def num(value: float) -> str:
     """Format a coordinate compactly and deterministically."""
     text = f'{value:.1f}'
-    return text[:-2] if text.endswith('.0') else text
+    return text.removesuffix('.0')
 
 
 def text(x, y, value, size=14, fill=INK, weight=400, anchor='start', italic=False,
@@ -154,9 +154,9 @@ def conveyor(gates, y=318, branch=None) -> str:
     speed = 1120 / 6
     out = [f'<line x1="40" y1="{y}" x2="1160" y2="{y}" stroke="#334155" stroke-width="12" stroke-linecap="round"/>',
            f'<line x1="40" y1="{y}" x2="1160" y2="{y}" stroke="#64748b" stroke-width="2" stroke-dasharray="10 14"/>',
-           f'<line class="motion" x1="40" y1="{y}" x2="1160" y2="{y}" stroke="#94a3b8" stroke-width="2" '
+           (f'<line class="motion" x1="40" y1="{y}" x2="1160" y2="{y}" stroke="#94a3b8" stroke-width="2" '
            'stroke-dasharray="10 14"><animate attributeName="stroke-dashoffset" from="24" to="0" dur="0.6s" '
-           'repeatCount="indefinite"/></line>',
+           'repeatCount="indefinite"/></line>'),
            '<g fill="#1e293b" stroke="#475569" stroke-width="2">'
            + ''.join(f'<circle cx="{60 + k * 180}" cy="{y + 16}" r="9"/>' for k in range(7)) + '</g>',
            f'<path id="belt" d="M40 {y - 6} H1160" fill="none"/>']
@@ -231,7 +231,7 @@ def hero(cfg, scene=None, mobile=False) -> str:
     out = [svg_open(width, height, cfg['title'], cfg['alt'], defs='    ' + ENVELOPE + '\n'),
            stars(width, height, 44, 215, (150, 60, 1050, 215))]
     out.append(text(600, 44, cfg['kicker'], 13, '#8b9bb4', 700, 'middle', spacing=3))
-    out.append(f'<ellipse cx="600" cy="116" rx="420" ry="70" fill="url(#glow)" opacity=".18"/>')
+    out.append('<ellipse cx="600" cy="116" rx="420" ry="70" fill="url(#glow)" opacity=".18"/>')
     out.append(title_text(600, 126, cfg['title'], 70))
     out.append(text(600, 170, cfg['tagline'], 20, '#cbd5e1', anchor='middle'))
     out.append(text(600, 202, cfg['eyebrow'], 13, '#8b9bb4', 600, 'middle', spacing=3))
@@ -303,8 +303,8 @@ def uniform(rows, width, sizes=(17, 13, 12)):
 
 
 def _card(x, y, w, h, color, label, d1, d2=None, sizes=(17, 13, 12)) -> str:
-    bits = [f'<rect x="{num(x)}" y="{num(y)}" width="{num(w)}" height="{num(h)}" rx="14" fill="{PANEL}" '
-            f'stroke="{color}" stroke-opacity=".7" stroke-width="1.5"/>',
+    bits = [(f'<rect x="{num(x)}" y="{num(y)}" width="{num(w)}" height="{num(h)}" rx="14" fill="{PANEL}" '
+            f'stroke="{color}" stroke-opacity=".7" stroke-width="1.5"/>'),
             f'<rect x="{num(x + 14)}" y="{num(y + 16)}" width="5" height="{num(h - 32)}" rx="2" fill="{color}"/>',
             text(x + 30, y + 34, label, sizes[0], INK, 700),
             text(x + 30, y + 56, d1, sizes[1], MUTED)]

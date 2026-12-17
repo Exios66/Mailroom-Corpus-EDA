@@ -12,10 +12,21 @@ from pathlib import Path
 
 import pytest
 from test_labeling import _fake_chat, _row, rows  # noqa: F401  (rows is a fixture)
-from test_labeling_review_packet import NOTICE, fixture as checklist_fixture, write_fields
+from test_labeling_review_packet import NOTICE, write_fields
+from test_labeling_review_packet import fixture as checklist_fixture
 
-from mailroom_eda.labeling import export, providers, registry, review_export, review_packet, runner, spend, tasks
-from mailroom_eda.labeling import review_page, review_portal as portal
+from mailroom_eda.labeling import (
+    export,
+    providers,
+    registry,
+    review_export,
+    review_packet,
+    review_page,
+    runner,
+    spend,
+    tasks,
+)
+from mailroom_eda.labeling import review_portal as portal
 from mailroom_eda.labeling.registry import dojo_snapshot
 
 TIME = "2026-11-08T12:00:00+00:00"

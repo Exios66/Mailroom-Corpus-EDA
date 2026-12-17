@@ -40,7 +40,7 @@ def test_safe_data_island_preserves_complete_text_and_creates_only_private_retur
     out = page.render_page(p, tmp_path / "review.html")
     text = out.read_text()
     assert '</script><script>alert' not in text
-    embedded = re.search(r'<script[^>]*id=[\"\x27]packet[\"\x27][^>]*>(.*?)</script>', text, re.S)
+    embedded = re.search(r'<script[^>]*id=[\"\x27]packet[\"\x27][^>]*>(.*?)</script>', text, re.DOTALL)
     assert embedded
     compact = json.loads(embedded[1])
     record = p["records"][0]

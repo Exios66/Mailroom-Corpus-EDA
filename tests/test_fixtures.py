@@ -4,10 +4,10 @@ from __future__ import annotations
 from collections import Counter
 
 import pytest
+from conftest import FIVE_CLASSES, load_fixture_rows
 
 from mailroom_eda import eval_contract as ec
 from mailroom_eda import fixtures as fx
-from conftest import FIVE_CLASSES, load_fixture_rows
 
 
 @pytest.fixture(scope="module")

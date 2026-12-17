@@ -6,12 +6,12 @@ import hashlib
 import json
 import zipfile
 from dataclasses import asdict
-from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
 
-from mailroom_eda.labeling import export, review_packet as packet, scoring, tasks, verify
+from mailroom_eda.labeling import export, scoring, tasks, verify
+from mailroom_eda.labeling import review_packet as packet
 
 NOTICE = "Date of Report: 2026-02-25"
 DEDUCTIBLE = "Part B deductible:\t $500.00"
