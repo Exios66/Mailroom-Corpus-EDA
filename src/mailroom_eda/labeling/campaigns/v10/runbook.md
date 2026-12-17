@@ -512,10 +512,13 @@ Labels
 - [ ] Claude reads the unread middles of the 7 long train emails; clears their provisional notes.
 - [x] Jev: prompt refined v1→v4 (κ 0.735→0.849), audit of 819 train rows done (163 flags).
 - [ ] JJB decides the 5 proposed gold corrections in `gold-disputes-v4.csv`.
-- [ ] JJB decides the 1,182 proposed gold corrections from the strict-review calibration
+- [ ] Class corrections (`docs/reports/audits/v10_class_corrections.csv`): 2 CUAD rows accepted
+      2026-12-02 (a press release and an agents' certificate labelled contract). The user adds
+      initials in `decided_by`; the build still needs a class-override path to apply them.
+- [ ] JJB decides the 1,181 proposed gold corrections from the strict-review calibration
       (`docs/reports/audits/v10_gold_corrections.md`: CMS `date_filed` and paid-only
       `claimed_amount` to absence, corporate `entity_name` as printed), adopts the accepted ones
-      with `gold_fixes adopt --initials`, and decides the 174 names in
+      with `gold_fixes adopt --initials`, and decides the 169 names in
       `v10_gold_corrections_review.csv`.
 - [ ] JJB approves or rejects each rule in `jev_intent-review/proposed-rules.md`.
 - [ ] Review all 229 Jev rows (163 flags + 66 disagreements) under approved rules; 70 proposed so far, none applied.

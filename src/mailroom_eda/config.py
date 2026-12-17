@@ -26,10 +26,14 @@ import matplotlib.pyplot as plt
 # Re-pinned 2026-11-07 UTC to the Hub tag v9.3 (ccd040f6), the docs/card commit on the
 # v9.3 data commit 7fd99b40: the corporate presence layer (6889230c) plus the merger
 # routing amendment (mailroom_eda.v9_3_merger_routing). Row set unchanged (3,302).
+# Re-pinned 2026-12-17 UTC to the Hub tag v9.3.1 (bac8d66d, data and tag on one commit): the
+# 1,000 correspondence doc_texts get their Enron mail header back (mailroom_eda.
+# correspondence_headers). Rows, ids and labels unchanged. Hub main carries later docs-only
+# commits (cc7e1c02, c4528016: card, CHANGELOG, manifest sha refresh); the tag is not moved.
 REPO_ID = "Lucius-Morningstar/mailroom-dataset"
-REPO_TAG = "v9.3"
-REPO_REVISION = "ccd040f6a1b6b414bdefd161cdc622b68f6dacf8"
-REPO_DATA_REVISION = "7fd99b406ab1b627f43602dd6a3af5fb5b7a3ac5"
+REPO_TAG = "v9.3.1"
+REPO_REVISION = "bac8d66d650863218d70a243530835558054ca1f"
+REPO_DATA_REVISION = "bac8d66d650863218d70a243530835558054ca1f"
 REPO_URL = f"https://huggingface.co/datasets/{REPO_ID}"
 HF_USERNAME = "Lucius-Morningstar"
 

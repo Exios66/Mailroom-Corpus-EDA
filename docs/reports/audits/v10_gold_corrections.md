@@ -1,14 +1,14 @@
 # v10 gold corrections: date_filed, claimed_amount, entity_name
 
-Proposed on 2026-12-17 from v9.3.1 (`data/v9_3_1/base`, 3,302 rows) by
-`python -m mailroom_eda.labeling.gold_fixes propose`. **Nothing here changes gold
+Proposed on 2026-12-17 from the v9.4 dedup stage (`data/v9_4/stage`, 3,292 rows, built on
+v9.3.1), which the v10 build reads, by `python -m mailroom_eda.labeling.gold_fixes propose`. **Nothing here changes gold
 yet.** Every row has `decided_by` blank. A correction counts only after the
 person who accepts it signs it with their own initials (see "How to accept").
 
 | File | Rows | What it holds |
 |---|---:|---|
-| `v10_gold_corrections.csv` | 1,182 | proposed corrections, in the `gold-corrections.csv` format |
-| `v10_gold_corrections_review.csv` | 174 | corporate names that need a person to decide; no value is proposed |
+| `v10_gold_corrections.csv` | 1,181 | proposed corrections, in the `gold-corrections.csv` format |
+| `v10_gold_corrections_review.csv` | 169 | corporate names that need a person to decide; no value is proposed |
 | `v10_gold_corrections.json` | | the counts below |
 
 ## Why
@@ -60,7 +60,7 @@ A separate paid-amount field would keep the Medicare figure as a label. That is
 a schema change owned by `llm-dojo-scoring`, so it is not part of this
 proposal.
 
-## entity_name: 132 corrections, 174 for a person
+## entity_name: 131 corrections, 169 for a person
 
 The field asks for the name **copied as printed**. Each gold name is compared
 with the document's printed names. The comparison ignores case, punctuation
@@ -72,9 +72,9 @@ and the usual abbreviations (`Inc`/`Incorporated`, `Corp`/`Corporation`,
 | kept | 106 | the gold is printed as it is (spacing aside) |
 | corrected: case | 16 | e.g. `BrooQLy Inc.` → `BrooQly Inc.` |
 | corrected: punctuation | 61 | e.g. `VERINT SYSTEMS INC` → `Verint Systems Inc.`, `Invea Therapeutics, Inc` → `Invea Therapeutics, Inc.` |
-| corrected: wording | 55 | e.g. `AMEDICA Corp` → `Amedica Corporation` (the abbreviation is not printed) |
-| needs a person: another party is defined | 71 | the document defines a different `(the "Company")`, e.g. a successor (Great Western) |
-| needs a person: not printed | 66 | the gold (usually EDGAR's conformed filer name) is not in the text in any form |
+| corrected: wording | 54 | e.g. `AMEDICA Corp` → `Amedica Corporation` (the abbreviation is not printed) |
+| needs a person: another party is defined | 70 | the document defines a different `(the "Company")`, e.g. a successor (Great Western) |
+| needs a person: not printed | 62 | the gold (usually EDGAR's conformed filer name) is not in the text in any form |
 | needs a person: printed with a different legal form | 26 | e.g. gold `Loar Holdings, LLC`, printed `Loar Holdings Inc.`; or the suffix is never printed |
 | needs a person: many entities | 11 | the document prints 13–64 organizations and nothing singles one out (e.g. the SunGard power of attorney) |
 | no gold (left for labeling) | 38 | `entity_name` is empty and has no presence code |
@@ -138,5 +138,5 @@ blind `default` config.
 
 ```bash
 PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling.gold_fixes propose \
-  --stage data/v9_3_1/base --out docs/reports/audits
+  --stage data/v9_4/stage --out docs/reports/audits
 ```

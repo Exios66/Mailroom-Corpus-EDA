@@ -4,10 +4,10 @@ Exploratory data analysis (and the centralized HF upload helpers) for the
 [`Lucius-Morningstar/mailroom-dataset`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-dataset)
 corpus (v1, canonically **v9** of the mailroom corpus family) — **3,302** legal
 documents across 5 doc_types (insurance_claim, merger_agreement, contract,
-correspondence, corporate_record), 55 strata. Canonical Hub tag **`v9.3`**
-(`ccd040f6…`, docs/card pin on the data commit `7fd99b40…` — corporate
-presence layer plus the merger routing amendment; labels only, zero row/identity/text
-drift from `v9.2` (`670e8bc6…` / data `d49f60a4…`) it revises); standalone successor of the
+correspondence, corporate_record), 55 strata. Canonical Hub tag **`v9.3.1`**
+(`bac8d66d…`, tag and data on one commit — the correspondence email headers restored; rows, ids
+and labels unchanged from `v9.3` (`ccd040f6…` / data `7fd99b40…`, the corporate presence layer
+plus the merger routing amendment) it patches); standalone successor of the
 frozen v8 `mailroom-corpus` baseline (2,000 rows, `eafe1ab4` — never
 destroyed).
 
@@ -55,17 +55,32 @@ uv member (no build).
   - `v9_4_revision.py` — v9.4 STAGING: exact-dup removal, placeholder scrub,
     verified LLM CUAD/intent label ingest (approved labeler `LABEL_MODEL` =
     `Qwen/Qwen3-32B-FP8` only, held until it passes expert calibration)
-    (`scripts/build/build_v9_4_dedup_labels.py`, `scripts/audit/verify_v9_4_conformance.py`)
+    (`scripts/build/build_v9_4_dedup_labels.py`, `scripts/audit/verify_v9_4_conformance.py`).
+    The release build reads the published v9.3.1 tag (`--fetch-base` → `data/v9_3_1/base`) so the
+    restored email headers survive, and writes `data/v9_4/stage`. That stage is also the v10
+    labeling campaign's input (`campaign.yaml` `stage_sha256`). The campaign follows the newest
+    release: when `v9_4_revision.BASE_TAG` moves, rebuild the stage and re-pin it in the same change
+    (`test_stage_matches_the_campaign_pin` enforces it)
   - `labeling/` — v10 label-completion playbook (OpenRouter or Modal): field registry,
     prompts, pinned provider routing, spend gate, campaign chunks and gates; start at
     `labeling/campaigns/v10/runbook.md`. `labeling/integrations/` is the cross-repo runbook for
     new document types and expanded labeling (lockstep table, drift checks, checklists,
-    candidate types, `check-class`). `labeling/gold_fixes.py` proposes corrections of wrong gold
-    (CMS `date_filed`/`claimed_amount` to absence, corporate `entity_name` as printed) for a
-    person to sign (`docs/reports/audits/v10_gold_corrections.md`)
+    candidate types, `check-class`).
+    `labeling/strict_review.py` is the strict reviewer: prechecks, a calibrated Claude reviewer on
+    the user's own Anthropic key that accepts or rejects (never writes) proposed labels against
+    each field's full spec, gated by a calibration on gold labels plus seeded errors
+    (`docs/plans/v10-strict-label-review.md`). `labeling/gold_fixes.py` proposes corrections of
+    wrong gold (CMS `date_filed`/`claimed_amount` to absence, corporate `entity_name` as printed)
+    for a person to sign (`docs/reports/audits/v10_gold_corrections.md`)
   - `docclass_uploader.py` — docclass v7 publish, surgical card render, leak guard
   - `intent_backfill.py` — correspondence intent hydration (issue #5):
     cross-walk, Enron/AESLC sha256 join, constrained LLM pass, provenance
+  - `doc_render.py` — document renders: each `doc_text` printed to a US Letter PDF laid out like
+    its kind of document (email / fixed-width printout / plain / legal), a footer in the bottom
+    margin with dataset · release · `document_id` · text sha256 · page n of N, and the `renders`
+    parquet config (`datasets.Pdf`). Blind: the layout comes from the text alone, never from
+    `filename` or a label. Same words as `doc_text`, byte-deterministic PDFs. Staging only
+    (`scripts/build/render_documents.py`; plan `docs/plans/document-renders.md`)
   - `token_budget.py` — token estimation & budget coverage
   - `identity.py` — P0 document identity (document_id, content hashes,
     source provenance — cast-safe, absence is '')
@@ -80,6 +95,8 @@ uv member (no build).
     bands, arbiter scenarios, failure-stage matrix; publish rides §84)
 - `scripts/` — CLI wrappers, organized by purpose:
   - `build/build_v9.py` — build + publish the v9 `mailroom-dataset`
+  - `build/render_documents.py` — render every document to PDF and stage the `renders` config
+    (needs the `render` extra and a Chromium; never publishes)
   - `publish/verify_hf.py` — byte-verify a local export against the Hub
   - `publish/verify_release.py` — verify a published release on the Hub against its
     frozen spec (`--all` for every release; `--freeze` after a new publish)
@@ -158,6 +175,7 @@ uv member (no build).
 .venv/bin/python scripts/build/build_v9.py --help
 .venv/bin/python scripts/audit/coverage_matrix.py --check
 PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling doctor   # labeling readiness, no paid call
+.venv/bin/python scripts/build/render_documents.py --release v9.5 --workers 4    # PDFs + renders config -> data/renders
 ```
 
 **Release verification** (after every Hub publish or tag move, before re-pinning
@@ -275,7 +293,7 @@ to include it). Every class now routes to its own specialist.
 
 `run_all.py --phases P0` fetches the public
 `Lucius-Morningstar/mailroom-dataset` snapshot into gitignored `data/`
-(3,302 rows at the v9.3 data commit `7fd99b40`). Publishing needs `HF_TOKEN`.
+(3,302 rows at the v9.3.1 commit `bac8d66d`). Publishing needs `HF_TOKEN`.
 Reading the public snapshot does not. Full-corpus tests skip until that
 snapshot exists. `tests/test_contract.py::test_mailroom_contract_snapshot`
 asserts the v9.3 schema (35 top-level columns; 36-key `gt_fields` union: v9.2's 34 plus the
@@ -284,6 +302,36 @@ registers the five quality-revision meta keys (`clause_count`, `maud_label_count
 `gt_presence`, `token_estimate`, `context_window_band`) via `GT_META_KEYS`,
 so the §64 checker skips them instead of failing on the B2/B4 additions.
 `scripts/audit/coverage_matrix.py --check` is the read-only corpus audit.
+
+## HF facts (verified 2026-12-16 UTC, dataset v1 / corpus v9.3.1)
+
+Patch release on `v9.3`: the 1,000 correspondence `doc_text`s get their own Enron mail header
+back (`Date`, `From`, `To`, `Cc`, `Subject`, `X-From`, `X-To`, `X-cc`, verbatim from the CMU
+maildir). Built by `mailroom_eda.correspondence_headers`.
+
+- Repo: `Lucius-Morningstar/mailroom-dataset`, tag `v9.3.1` (tag object `fd574531`) at commit
+  `bac8d66d650863218d70a243530835558054ca1f` (2026-12-06), which is also `main`. The Hub
+  branch `correspondence-headers-v9.3` (`cb1e8c98`, first published 2026-11-29) serves
+  byte-identical files.
+- Same 3,302 rows, `document_id`s, splits and labels as v9.3. On the restored rows and on the
+  2 bundle and 8 stream rows that copy them, `content_sha256`, `normalized_text_sha256`,
+  `token_estimate` and `context_window_band` are recomputed. New sidecars
+  `header_restoration.jsonl` (1,000 rows) and `header_restoration_refused.jsonl` (empty).
+- Frozen spec: `src/mailroom_eda/release_specs/v9.3.1.json`; `verify_release.py --all` passes
+  for v9.2, v9.3 and v9.3.1.
+- Hub `main` is two docs-only commits on top of the tag (2026-12-17): `cc7e1c02` (the card
+  and CHANGELOG call v9.3.1 a tag; they called it a branch) and
+  `c4528016728e4b75d6f05d1abf870ca87326851d` (the CHANGELOG says v9.3.1 changes correspondence
+  text, so results are not comparable with v9.3). Each re-hashes the files in `manifest.txt`.
+  The tag is not moved, so the frozen spec still holds.
+- `config.py` pins `REPO_TAG="v9.3.1"`, `REPO_REVISION` = `REPO_DATA_REVISION` = `bac8d66d…`.
+  The trial namespace is `public-v9.3.1:`; the labeling smoke fixtures are re-recorded on it.
+- Matter threads: with the headers back, subject reconstruction finds a subject on 974 of the
+  1,000 emails (498 on v9.3) and threads 40 rows; the published matter relations still hold the
+  23 rows threaded on the v9.3 text. Reconciling them is a label change for a later release.
+- Builds that start from v9.3 must start from v9.3.1 instead, or they drop the headers. The
+  v9.4 dedup stage does: `v9_4_revision.BASE_STAGE_DIR` is `data/v9_3_1/base`, fetched and
+  sha-checked by `build_v9_4_dedup_labels.py --fetch-base`.
 
 ## HF facts (verified 2026-11-07 UTC, dataset v1 / corpus v9.3)
 
