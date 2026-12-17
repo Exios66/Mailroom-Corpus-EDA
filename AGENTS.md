@@ -315,7 +315,8 @@ maildir). Built by `mailroom_eda.correspondence_headers`.
   1,000 emails (498 on v9.3) and threads 40 rows; the published matter relations still hold the
   23 rows threaded on the v9.3 text. Reconciling them is a label change for a later release.
 - Builds that start from v9.3 must start from v9.3.1 instead, or they drop the headers. The
-  v9.4 dedup stage (`v9_4_revision.BASE_STAGE_DIR`) still reads the v9.3 stage.
+  v9.4 dedup stage does: `v9_4_revision.BASE_STAGE_DIR` is `data/v9_3_1/base`, fetched and
+  sha-checked by `build_v9_4_dedup_labels.py --fetch-base`.
 
 ## HF facts (verified 2026-11-07 UTC, dataset v1 / corpus v9.3)
 
