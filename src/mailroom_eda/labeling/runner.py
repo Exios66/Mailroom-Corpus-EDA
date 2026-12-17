@@ -30,13 +30,14 @@ import hashlib
 import json
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from . import derive, export, providers, scoring, spend, tasks, verify
 from . import interim as interim_mod
-from .registry import campaign, models_registry, vocabulary
+from .registry import campaign, models_registry
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_STAGE = ROOT / "data" / "v9_4" / "stage"
@@ -74,7 +75,7 @@ RUNAWAY_SHARE = 0.8
 #: finish reasons that mean "stopped at the token limit" (OpenAI/OpenRouter ``length``, Anthropic ``max_tokens``)
 TRUNCATED_FINISH = frozenset({"length", "max_tokens"})
 
-def reasoning_levels(reasoning: "str | Mapping[str, str]", models: Sequence[str]) -> dict[str, str]:
+def reasoning_levels(reasoning: str | Mapping[str, str], models: Sequence[str]) -> dict[str, str]:
     """The reasoning level of each model, in ``models`` order.
 
     ``reasoning`` is one level (``off`` / ``low``) for every model, or a ``{model: level}``
@@ -98,26 +99,26 @@ def reasoning_levels(reasoning: "str | Mapping[str, str]", models: Sequence[str]
     return levels
 
 
-def reasoning_spec(levels: Mapping[str, str]) -> "str | dict[str, str]":
+def reasoning_spec(levels: Mapping[str, str]) -> str | dict[str, str]:
     """The compact form to store: the one level when every model shares it (existing journals,
     approvals and directory names keep their shape), else the ``{model: level}`` mapping."""
     values = list(levels.values())
     return values[0] if values and len(set(values)) == 1 else dict(levels)
 
 
-def reasoning_of(reasoning: "str | Mapping[str, str] | None", model: str) -> str | None:
+def reasoning_of(reasoning: str | Mapping[str, str] | None, model: str) -> str | None:
     """``model``'s level in a stored or requested ``reasoning`` (a level, a mapping, or ``None``)."""
     return reasoning.get(model) if isinstance(reasoning, Mapping) else reasoning
 
 
-def reasoning_text(reasoning: "str | Mapping[str, str]") -> str:
+def reasoning_text(reasoning: str | Mapping[str, str]) -> str:
     """``low``, or ``glm-5.3-flashx-legal low, deepseek-v4.1-flash off`` for a mixed pair."""
     if isinstance(reasoning, Mapping):
         return ", ".join(f"{m.split('/')[-1]} {lvl}" for m, lvl in reasoning.items())
     return str(reasoning)
 
 
-def call_matches(c: Mapping[str, Any], reasoning: "str | Mapping[str, str] | None") -> bool:
+def call_matches(c: Mapping[str, Any], reasoning: str | Mapping[str, str] | None) -> bool:
     """Whether journal call ``c`` ran at the requested reasoning (``None`` accepts any).
 
     With a mapping the call's own model decides which level it must have run at; a model the
@@ -185,7 +186,7 @@ def typical_output(task: str) -> int:
 
 def _now() -> str:
     """UTC timestamp."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def load_stage(stage: Path) -> list[dict[str, Any]]:
@@ -225,7 +226,7 @@ def select(rows: Sequence[Mapping[str, Any]], task: str, set_name: str,
     entity calibration select fixed samples from the original rows, so a subclass
     filter there raises SystemExit instead of being silently ignored.
     Unsupported sets raise SystemExit; unknown tasks raise KeyError."""
-    from .. import v9_4_revision as v94  # noqa: PLC0415
+    from .. import v9_4_revision as v94
 
     cls = tasks.TASK_CLASSES[task]
     pool = [r for r in rows if r["expected"] == cls]
@@ -333,7 +334,7 @@ def gpu_projection_seconds(model: str, calls: int) -> float:
 
 def cuad_vocab(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     """CUAD category names: the golden rows' vocabulary, else the Dojo catalog."""
-    from .. import v9_4_revision as v94  # noqa: PLC0415
+    from .. import v9_4_revision as v94
 
     golden = [r for r in rows if r.get("source_corpus") == v94.GOLDEN_CUAD_SOURCE]
     return list(v94.cuad_vocabulary(golden)) if golden else [
@@ -342,7 +343,7 @@ def cuad_vocab(rows: Sequence[Mapping[str, Any]]) -> list[str]:
 
 def cuad_problems(row: Mapping[str, Any], response: Any, vocab: Sequence[str]) -> list[str]:
     """Rejected spans in one CUAD answer (empty when every span verifies)."""
-    from .. import v9_4_revision as v94  # noqa: PLC0415
+    from .. import v9_4_revision as v94
 
     doc = str(row["doc_text"])
     folded = verify.fold(doc)
@@ -376,7 +377,7 @@ def _probe_hint(problem: str) -> str:
 
 
 def chunk_name(task: str, set_name: str, spec: str | None,
-               reasoning: "str | Mapping[str, str] | Sequence[str]" = "off", *,
+               reasoning: str | Mapping[str, str] | Sequence[str] = "off", *,
                full_text: bool = False, models: Sequence[str] | None = None) -> str:
     """Directory name for an ad-hoc ``run`` (campaign chunks use ``operate.chunk_dir``).
 
@@ -400,7 +401,7 @@ def chunk_name(task: str, set_name: str, spec: str | None,
 
 
 def _done(calls_path: Path,
-          reasoning: "str | Mapping[str, str] | None" = None) -> set[tuple[str, str, str, str]]:
+          reasoning: str | Mapping[str, str] | None = None) -> set[tuple[str, str, str, str]]:
     """(document_id, model, variant, prompt_sha256) already answered without error (at ``reasoning``).
 
     The prompt sha is part of the key, so after a prompt or registry edit a re-run sends
@@ -426,7 +427,7 @@ class _Stop(Exception):
 
 
 def import_reusable(calls_path: Path, roots: Sequence[Path], rows: Sequence[Mapping[str, Any]], *,
-                    task: str, models: Sequence[str], reasoning: "str | Mapping[str, str]",
+                    task: str, models: Sequence[str], reasoning: str | Mapping[str, str],
                     provider: str | Mapping[str, str],
                     set_name: str = "") -> int:
     """Copy answers this chunk would otherwise buy again from other journals under ``roots``.
@@ -476,7 +477,7 @@ def import_reusable(calls_path: Path, roots: Sequence[Path], rows: Sequence[Mapp
     return copied
 
 
-def _reusable(c: Mapping[str, Any], reasoning: "str | Mapping[str, str]", provider: str) -> bool:
+def _reusable(c: Mapping[str, Any], reasoning: str | Mapping[str, str], provider: str) -> bool:
     """Same configuration, no error, and served inside the model's current route pin.
 
     ``reasoning`` is one level or a ``{model: level}`` mapping; the call's own model picks."""
@@ -509,7 +510,7 @@ def over_context(backend: providers.Backend, model: str, messages: Sequence[Mapp
 
 
 def run_chunk(rows: Sequence[Mapping[str, Any]], *, task: str, models: Sequence[str],
-              reasoning: "str | Mapping[str, str]", budget: spend.Budget, out_dir: Path,
+              reasoning: str | Mapping[str, str], budget: spend.Budget, out_dir: Path,
               backend: providers.Backend | None = None,
               backends: Mapping[str, providers.Backend] | None = None,
               vocab: Sequence[str] = (), chat=providers.chat, workers: int = 1,
@@ -541,8 +542,8 @@ def run_chunk(rows: Sequence[Mapping[str, Any]], *, task: str, models: Sequence[
     a failed call with ``"reasoning_runaway": true`` (it is billed, so its cost is kept) and
     is sent again on the next run.
     """
-    import threading  # noqa: PLC0415
-    from concurrent.futures import ThreadPoolExecutor, as_completed  # noqa: PLC0415
+    import threading
+    from concurrent.futures import ThreadPoolExecutor, as_completed
 
     if task == "cuad" and not vocab:
         raise ValueError("cuad runs need the CUAD vocabulary")
@@ -735,7 +736,7 @@ def _latest(calls: Sequence[Mapping[str, Any]]) -> dict[tuple[str, str, str], Ma
 def cuad_records(rows: Sequence[Mapping[str, Any]], calls: Sequence[Mapping[str, Any]],
                  vocab: Sequence[str]) -> tuple[list[dict], list[dict]]:
     """v9.4-shaped CUAD journal records and ``spans.csv`` rows from raw calls."""
-    from .. import v9_4_revision as v94  # noqa: PLC0415
+    from .. import v9_4_revision as v94
 
     best: dict[tuple[str, str], Mapping[str, Any]] = {}
     for (doc_id, model, variant), c in _latest(calls).items():
@@ -931,7 +932,7 @@ def _run_set(out_dir: Path) -> str:
 
 
 def review(rows: Sequence[Mapping[str, Any]], task: str, out_dir: Path,
-           reasoning: "str | Mapping[str, str] | None" = None, interim: Any = None) -> dict[str, Any]:
+           reasoning: str | Mapping[str, str] | None = None, interim: Any = None) -> dict[str, Any]:
     """Rebuild the derived journals and CSVs for one chunk directory, then its portal packet.
 
     :func:`_review` does the rebuild. A chunk that ran through ``run``/``chunk`` (its
@@ -939,7 +940,7 @@ def review(rows: Sequence[Mapping[str, Any]], task: str, out_dir: Path,
     :func:`review_export.export_chunk`, so every reviewed batch reaches the review portal.
     The packet is a derived file: a refusal is reported under ``review_packet_error`` and
     never undoes the review. A directory without a start record writes no packet."""
-    from . import review_export  # noqa: PLC0415
+    from . import review_export
 
     out = _review(rows, task, out_dir, reasoning=reasoning, interim=interim)
     try:
@@ -955,7 +956,7 @@ def review(rows: Sequence[Mapping[str, Any]], task: str, out_dir: Path,
 
 
 def _review(rows: Sequence[Mapping[str, Any]], task: str, out_dir: Path,
-            reasoning: "str | Mapping[str, str] | None" = None, interim: Any = None) -> dict[str, Any]:
+            reasoning: str | Mapping[str, str] | None = None, interim: Any = None) -> dict[str, Any]:
     """Rebuild the derived journals and CSVs for one chunk directory (calls at ``reasoning``).
 
     ``reasoning`` filters the journal: one level keeps the calls that ran at it, a
@@ -1120,7 +1121,7 @@ def reasoning_tokens(model: str, task: str, reasoning: str) -> int:
     return DEFAULT_LOW_REASONING_TOKENS if measured is None else measured
 
 
-def projected_output(model: str, task: str, reasoning: "str | Mapping[str, str]", est: Mapping[str, Any]) -> int:
+def projected_output(model: str, task: str, reasoning: str | Mapping[str, str], est: Mapping[str, Any]) -> int:
     """Output tokens for one model over a chunk: the answers plus the reasoning they cost
     at that model's own level (``reasoning`` may be a ``{model: level}`` mapping)."""
     level = reasoning_of(reasoning, model)
@@ -1130,7 +1131,7 @@ def projected_output(model: str, task: str, reasoning: "str | Mapping[str, str]"
 
 
 def projected_cost(est: Mapping[str, Any], models: Sequence[str], task: str,
-                   reasoning: "str | Mapping[str, str]") -> float | None:
+                   reasoning: str | Mapping[str, str]) -> float | None:
     """USD to run ``est``'s chunk on every model: tokens at registry prices, reasoning included
     (:func:`projected_output`, per model), and Modal GPU time for a Modal model. ``None`` when a
     model has no price."""
@@ -1155,7 +1156,7 @@ def campaign_costs(rows: Sequence[Mapping[str, Any]], name: str = "v10") -> dict
     out: list[dict[str, Any]] = []
     tokens: dict[str, list[int]] = {}
     for ch in camp["chunks"]:
-        from .operate import resolve, pick  # noqa: PLC0415
+        from .operate import pick, resolve
         picked = pick(rows, ch)  # the subclass filter and slice apply whatever the models are
         try:  # an approved bake-off winner is priced as itself, otherwise as the costliest arm
             models, reasoning = resolve(name, ch)
@@ -1205,8 +1206,8 @@ def render_costs(c: Mapping[str, Any]) -> str:
         "",
         "## Whole campaign on one model",
         "",
-        f"{c['campaign_prompt_tokens'] / 1e6:.1f}M prompt and {c['campaign_output_tokens'] / 1e6:.1f}M "
-        "output tokens: every task once, each extraction task on one model.",
+        (f"{c['campaign_prompt_tokens'] / 1e6:.1f}M prompt and {c['campaign_output_tokens'] / 1e6:.1f}M "
+        "output tokens: every task once, each extraction task on one model."),
         "",
         "| model | USD |",
         "|---|---:|",
@@ -1227,9 +1228,9 @@ def render_costs(c: Mapping[str, Any]) -> str:
         lines.append(f"| {ch['id']} | {ch['task']} | {ch['set']} | {ch.get('chunk') or 'all'} | "
                      f"{ch['documents']} | {ch['calls']} | {models} | {reasoning_text(ch['reasoning'])} | "
                      f"{ch['projected_usd']:.2f} | {ch['cap_usd']:.2f} |")
-    lines += ["", "An approved `winner_of_<id>` is priced as the approved arm; until then `winner_of_1` "
+    lines += ["", ("An approved `winner_of_<id>` is priced as the approved arm; until then `winner_of_1` "
               "is priced as `glm-5.3-flashx-legal` at low and `winner_of_3` as `deepseek-v4.1-flash-1017` "
-              "at low (the costliest arms).", ""]
+              "at low (the costliest arms)."), ""]
     return "\n".join(lines)
 
 
@@ -1278,7 +1279,7 @@ def _parser() -> argparse.ArgumentParser:
             p.add_argument("--full-text", action="store_true",
                            help="merger tasks: send the whole agreement instead of the located window "
                                 "(the located-vs-full A/B only; output goes to a -fulltext directory)")
-    from . import operate  # noqa: PLC0415
+    from . import operate
 
     e = sub.add_parser("export-review", help="write a chunk directory's review-portal packet (no network)")
     e.add_argument("chunk_dir", type=Path)
@@ -1308,7 +1309,7 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args: argparse.Namespace, full_text: bool) -> int:
     rows = load_stage(args.stage)
     if args.cmd == "costs":
-        from .registry import CAMPAIGNS_DIR  # noqa: PLC0415
+        from .registry import CAMPAIGNS_DIR
 
         path = CAMPAIGNS_DIR / args.campaign / "costs.md"
         text = render_costs(campaign_costs(rows, args.campaign))
@@ -1320,7 +1321,7 @@ def _run(args: argparse.Namespace, full_text: bool) -> int:
         print(path)
         return 0
     if args.cmd == "export-review":
-        from . import review_export  # noqa: PLC0415
+        from . import review_export
 
         print(review_export.export_chunk(args.chunk_dir, rows=rows))
         return 0
@@ -1334,16 +1335,16 @@ def _run(args: argparse.Namespace, full_text: bool) -> int:
         print(json.dumps(estimate(picked, args.task, args.models.split(","), args.set_name), indent=1))
         return 0
     if args.cmd == "review":
-        from . import operate  # noqa: PLC0415
+        from . import operate
 
         operate.auto_restore(args)
         second = getattr(args, "second_reasoning", None)
         pair = (args.reasoning, second) if second and second != args.reasoning else None
         out_dir = args.out / chunk_name(args.task, args.set_name, args.chunk, pair or args.reasoning,
                                         full_text=full_text)
-        reasoning: "str | Mapping[str, str]" = args.reasoning
+        reasoning: str | Mapping[str, str] = args.reasoning
         if pair:  # a mixed pair: the run's start record names its models, in the order of the levels
-            from . import review_export  # noqa: PLC0415
+            from . import review_export
 
             reasoning = dict(zip(review_export._start_record(out_dir)["models"], pair))
         overlay = operate.load_interim(args, rows)
@@ -1353,7 +1354,7 @@ def _run(args: argparse.Namespace, full_text: bool) -> int:
     second = getattr(args, "second_reasoning", None)
     if second and not args.second_model:
         raise SystemExit("--second-reasoning applies to --second-model; pass that too")
-    reasoning: "str | dict[str, str]" = args.reasoning
+    reasoning: str | dict[str, str] = args.reasoning
     if second and second != args.reasoning:
         reasoning = {args.model: args.reasoning, args.second_model: second}
     out_dir = args.out / chunk_name(args.task, args.set_name, args.chunk, reasoning, full_text=full_text,
@@ -1367,7 +1368,7 @@ def _run(args: argparse.Namespace, full_text: bool) -> int:
 
 def _checkpoint(args: argparse.Namespace, why: str, rc: int) -> int:
     """Checkpoint the labels root to the private HF staging repo (``operate.auto_checkpoint``)."""
-    from . import operate  # noqa: PLC0415
+    from . import operate
 
     return operate.auto_checkpoint(argparse.Namespace(out=args.out, campaign="v10",
                                                       no_checkpoint=args.no_checkpoint), why, rc)
@@ -1408,7 +1409,7 @@ def model_problem(task: str, set_name: str, models: Sequence[str], prov: Mapping
 
 def execute(rows: Sequence[Mapping[str, Any]], picked: Sequence[Mapping[str, Any]], *, task: str,
             set_name: str, chunk_spec: str | None, models: Sequence[str], provider: str | Mapping[str, str],
-            reasoning: "str | Mapping[str, str]",
+            reasoning: str | Mapping[str, str],
             initials: str | None, cap_usd: float | None, max_wall_seconds: float | None, out_dir: Path,
             dry_run: bool = False, workers: int = 4, chunk_id: str | None = None,
             chat=providers.chat, key_status=providers.key_status,
@@ -1447,7 +1448,7 @@ def execute(rows: Sequence[Mapping[str, Any]], picked: Sequence[Mapping[str, Any
                              f"(${floor:.2f}); dry-run for the projection and pass --cap-usd above it")
     spend.require_run_flags(initials=initials, cap_usd=cap_usd, max_wall_seconds=max_wall_seconds)
     if require_checkpoint:
-        from . import checkpoint  # noqa: PLC0415
+        from . import checkpoint
 
         if not checkpoint.token_ready():  # paid answers need somewhere to survive a lost checkout
             raise SystemExit(f"no HF token: paid answers checkpoint to the private {checkpoint.STAGING_REPO}; "

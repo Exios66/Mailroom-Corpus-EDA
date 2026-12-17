@@ -12,13 +12,14 @@ import json
 import math
 import tempfile
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from .. import config, hf_interface
 from .registry import class_fields, dojo_snapshot
+from .review_packet import DECISION_KEY, _journal, _json, correction_type
 from .review_page import PACKET_SCHEMA, packet_id, validate_packet
-from .review_packet import DECISION_KEY, _json, _journal, correction_type
 
 PRODUCER = "production_manual_review/v1"
 SOURCE_FILE = "ground_truth_hardened.jsonl"
@@ -87,7 +88,7 @@ def _checked(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if row.get("split") not in ("train", "test"):
             raise ValueError(f"{doc_id}: unknown production split")
         if not isinstance(row.get("expected_subclass"), str):
-            raise ValueError(f"{doc_id}: production subclass must be text")
+            raise ValueError(f"{doc_id}: production subclass must be text")  # noqa: TRY004  (callers treat ValueError as bad input)
         if not isinstance(row.get("doc_text"), str) or not row["doc_text"]:
             raise ValueError(f"{doc_id}: production text must be non-empty text")
         gt = row.get("gt_fields")
@@ -99,7 +100,7 @@ def _checked(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         else:
             parsed = gt
         if not isinstance(parsed, dict):
-            raise ValueError(f"{doc_id}: gt_fields must be an object")
+            raise ValueError(f"{doc_id}: gt_fields must be an object")  # noqa: TRY004  (callers treat ValueError as bad input)
         if row["expected"] == "corporate_record" and row["expected_subclass"] not in dojo_snapshot()["corporate_subclass_schemas"]:
             raise ValueError(f"unknown corporate subclass: {row['expected_subclass']}")
         row["_gt"], row["_raw_gt"] = parsed, gt

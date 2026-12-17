@@ -44,17 +44,14 @@ import json
 import math
 import re
 import sys
-from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from mailroom_eda.config import REPO_ID  # noqa: E402
-from mailroom_eda.dataset_export import assign_split, normalize_metadata_rows, safe_jsonl_line  # noqa: E402
+from mailroom_eda.dataset_export import assign_split, normalize_metadata_rows
 
 # ---------------------------------------------------------------------------
 # Source pins
@@ -148,7 +145,7 @@ def _parse_insured_subjects(cov: dict) -> dict[str, set[str]]:
     if isinstance(raw, str):
         try:
             raw = ast.literal_eval(raw)
-        except Exception:
+        except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
             return out
     if hasattr(raw, "tolist"):
         raw = raw.tolist()
@@ -167,7 +164,6 @@ def _parse_insured_subjects(cov: dict) -> dict[str, set[str]]:
 def _gnotheia_row(data: dict, source_id: str, source_rev: str) -> dict:
     claim = data.get("claim") or {}
     policy = data.get("policy") or {}
-    cov = policy.get("coverage") or {}
     docs = data.get("contextDocuments")
     if hasattr(docs, "tolist"):
         docs = docs.tolist()
@@ -247,7 +243,6 @@ def _gnotheia_row(data: dict, source_id: str, source_rev: str) -> dict:
             f"  Date of report (recorded):    {exact_report}\n"
         )
 
-    insured_subjects = _parse_insured_subjects(cov)
     insured_subject = ""
     risk = ""
     for it in items or []:
@@ -346,7 +341,7 @@ def _auto_decision_letter(r: dict, adjuster: str, loss_date: date,
                           prior_claims: int) -> str:
     lines = [
         "=" * 74,
-        f"AUTOMOBILE CLAIMS DECISION LETTER",
+        "AUTOMOBILE CLAIMS DECISION LETTER",
         f"Claim Reference: {r['claim_id']}",
         "=" * 74,
         "",
@@ -354,7 +349,7 @@ def _auto_decision_letter(r: dict, adjuster: str, loss_date: date,
         f"Policy number:            {policy_number}",
         f"Assigned adjuster:        {adjuster}",
         f"Insured party:            {insured_party}",
-        f"Line of business:         auto",
+        "Line of business:         auto",
         "",
         "CLAIM DETAILS",
         f"  Date of loss:             {loss_date.isoformat()}",
@@ -571,7 +566,7 @@ def build_property_rows(df, source_rev: str) -> list[dict]:
     # cap at target deterministically: sort drawn by stratum, drop extras
     if len(drawn) > PROPERTY_TARGET:
         # order by (stratum, hash) and take first PROPERTY_TARGET
-        drawn_sorted = sorted(drawn, key=lambda x: (str(((x[1].get("claim") or {}).get("lossEvent"))), _h(str(x[0])).hex()))
+        drawn_sorted = sorted(drawn, key=lambda x: (str((x[1].get("claim") or {}).get("lossEvent")), _h(str(x[0])).hex()))
         drawn = drawn_sorted[:PROPERTY_TARGET]
     return [_gnotheia_row(data, str(idx), source_rev) for idx, data in drawn]
 
@@ -604,9 +599,7 @@ def build_auto_rows(df, source_rev: str) -> list[dict]:
 def backfill_cms_row(row: dict) -> dict:
     """Conform an existing CMS insurance row: intent + missing subject/keywords."""
     gt = row.get("gt_fields") or {}
-    subclass = row.get("expected_subclass") or ""
     doc = row.get("doc_text") or ""
-    fn = row.get("filename") or ""
 
     m_name = re.search(r"Insured party:\s*([A-Z]+, [A-Z]+)", doc)
     insured = m_name.group(1).strip() if m_name else ""

@@ -311,6 +311,7 @@ def test_default_record_is_blind_and_carries_no_metadata():
 def test_stage_document_ids_are_opaque_hashes():
     """The blind join key carries nothing: every staged document_id is DOC- plus 16 hex digits."""
     import re
+
     from mailroom_eda.labeling import runner
     if not (runner.DEFAULT_STAGE).exists():
         pytest.skip("no local v9.4 stage")

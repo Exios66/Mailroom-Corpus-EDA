@@ -1,14 +1,15 @@
 """Offline tests for the v10 labeling package (no network: HTTP is mocked)."""
 from __future__ import annotations
 
+import functools
 import json
-from collections import Counter
+import operator
 import re
 import subprocess
 import sys
 import urllib.error
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -126,7 +127,7 @@ def test_snapshot_is_current_against_vendored_dojo():
     py = Path("/home/user/local-mailroom-sandbox/.venv/bin/python")
     proc = subprocess.run([str(py if py.exists() else sys.executable),
                            str(ROOT / "scripts/labeling/snapshot_dojo.py"), "--dojo-src", str(DOJO_SRC),
-                           "--check"], capture_output=True, text=True)
+                           "--check"], check=False, capture_output=True, text=True)
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
@@ -182,7 +183,7 @@ def test_plan_doc_quotes_prompts_verbatim():
         block = f"### `{path.name}`"
         assert block in plan, path.name
         body = plan.split(block, 1)[1]
-        quoted = re.search(r"```text\n(.*?)\n```", body, re.S)[1]
+        quoted = re.search(r"```text\n(.*?)\n```", body, re.DOTALL)[1]
         assert quoted == path.read_text(encoding="utf-8").rstrip("\n"), path.name
 
 
@@ -493,7 +494,7 @@ def test_chunk_slices_cover_everything():
     """Chunk slices cover everything."""
     items = list(range(10))
     parts = [runner.chunk(items, f"{i}/3") for i in (1, 2, 3)]
-    assert sum(parts, []) == items and [len(p) for p in parts] == [4, 4, 2]
+    assert functools.reduce(operator.iadd, parts, []) == items and [len(p) for p in parts] == [4, 4, 2]
     with pytest.raises(SystemExit):
         runner.chunk(items, "4/3")
 
@@ -1092,8 +1093,8 @@ def test_resume_resends_after_a_prompt_change(tmp_path, rows):
     req = tasks.build("correspondence", row)
     ans = {"fields": {f: {"value": None, "status": "not_found", "evidence": ""} for f in req.fields}}
     model = "deepseek/deepseek-v4.1-flash"
-    kw = dict(task="correspondence", models=[model], backend=providers.Backend("openrouter", "u", "k"),
-              reasoning="off", budget=spend.Budget(1.0, 3600), out_dir=tmp_path)
+    kw = {"task": "correspondence", "models": [model], "backend": providers.Backend("openrouter", "u", "k"),
+              "reasoning": "off", "budget": spend.Budget(1.0, 3600), "out_dir": tmp_path}
     runner.run_chunk([row], chat=_fake_chat({model: ans}), **kw)
     calls = export.read_journal(tmp_path / "calls.jsonl")
     calls[0]["prompt_sha256"] = "old"
@@ -1119,8 +1120,8 @@ def test_failed_cuad_repair_is_retried(tmp_path, rows):
         return providers.Completion(json.dumps(bad), bad, m, _pin_served(m, reasoning), 100, 50, 0, 0.0001,
                                     "stop", True)
 
-    kw = dict(task="cuad", models=[model], backend=providers.Backend("openrouter", "u", "k"), reasoning="off",
-              budget=spend.Budget(1.0, 3600), out_dir=tmp_path, vocab=vocab)
+    kw = {"task": "cuad", "models": [model], "backend": providers.Backend("openrouter", "u", "k"), "reasoning": "off",
+              "budget": spend.Budget(1.0, 3600), "out_dir": tmp_path, "vocab": vocab}
     runner.run_chunk([row], chat=failing, **kw)
     assert seen == [2, 4]
     seen.clear()
@@ -1276,7 +1277,7 @@ def test_find_touchpoints_extra_classes_nested_data_and_missing_repo(tmp_path):
                     "--markdown", str(out)], check=True, capture_output=True)
     text = out.read_text()
     assert "schemas/data/status.json" in text and "pkg/lease.py" in text
-    missing = subprocess.run([sys.executable, str(script), "--repo", str(tmp_path / "nope")], capture_output=True)
+    missing = subprocess.run([sys.executable, str(script), "--repo", str(tmp_path / "nope")], check=False, capture_output=True)
     assert missing.returncode == 1
 
 
@@ -1301,9 +1302,9 @@ def test_check_lockstep_reports_drift(tmp_path):
     _write(sb / "src/mailroom_sandbox/job/spec.py", 'FAMILY_HF_TAG = "v10"\nFAMILY_CORPUS_SIZE = 3292\n')
     script = ROOT / "src/mailroom_eda/labeling/integrations/check_lockstep.py"
     args = [sys.executable, str(script), "--eda", str(eda), "--mailroom", str(mr), "--sandbox", str(sb)]
-    assert subprocess.run(args + ["--rows", "3292"], capture_output=True).returncode == 0
+    assert subprocess.run(args + ["--rows", "3292"], check=False, capture_output=True).returncode == 0
     _write(sb / "src/mailroom_sandbox/job/spec.py", 'FAMILY_HF_TAG = "v9.1"\nFAMILY_CORPUS_SIZE = 3302\n')
-    lag = subprocess.run(args, capture_output=True, text=True)
+    lag = subprocess.run(args, check=False, capture_output=True, text=True)
     assert lag.returncode == 1 and "Dataset tag" in lag.stderr and "Corpus size" in lag.stderr
 
 
@@ -1400,7 +1401,7 @@ def test_check_lockstep_names_missing_files(tmp_path):
         (tmp_path / d).mkdir()
     script = ROOT / "src/mailroom_eda/labeling/integrations/check_lockstep.py"
     res = subprocess.run([sys.executable, str(script), "--eda", str(tmp_path / "eda"), "--mailroom",
-                          str(tmp_path / "mr"), "--sandbox", str(tmp_path / "sb")], capture_output=True, text=True)
+                          str(tmp_path / "mr"), "--sandbox", str(tmp_path / "sb")], check=False, capture_output=True, text=True)
     assert res.returncode == 1 and "missing:" in res.stderr and "job/spec.py" in res.stderr
 
 
@@ -1426,8 +1427,8 @@ def test_reasoning_calls_get_a_reasoning_allowance_on_top_of_the_answer_budget(t
 def test_identical_answers_from_other_journals_are_reused_not_bought_again(tmp_path, rows):
     """An answer already paid for under the labels root, with the same configuration, is copied."""
     ans = {"intent": "update", "confidence": 0.9, "evidence": "x"}
-    common = dict(task="intent", models=["deepseek/deepseek-v4.1-flash"],
-                  backend=providers.Backend("openrouter", "u", "k"), budget=spend.Budget(1.0, 3600))
+    common = {"task": "intent", "models": ["deepseek/deepseek-v4.1-flash"],
+                  "backend": providers.Backend("openrouter", "u", "k"), "budget": spend.Budget(1.0, 3600)}
     runner.run_chunk([rows[2]], reasoning="off", out_dir=tmp_path / "smoke" / "a",
                      chat=_fake_chat({"deepseek/deepseek-v4.1-flash": ans}), **common)
 
@@ -1447,9 +1448,9 @@ def test_identical_answers_from_other_journals_are_reused_not_bought_again(tmp_p
 def test_answers_from_a_different_configuration_are_not_reused(tmp_path, rows):
     """A different reasoning level is a different configuration, so it is sent again."""
     ans = {"intent": "update", "confidence": 0.9, "evidence": "x"}
-    common = dict(task="intent", models=["deepseek/deepseek-v4.1-flash"],
-                  backend=providers.Backend("openrouter", "u", "k"), budget=spend.Budget(1.0, 3600),
-                  chat=_fake_chat({"deepseek/deepseek-v4.1-flash": ans}))
+    common = {"task": "intent", "models": ["deepseek/deepseek-v4.1-flash"],
+                  "backend": providers.Backend("openrouter", "u", "k"), "budget": spend.Budget(1.0, 3600),
+                  "chat": _fake_chat({"deepseek/deepseek-v4.1-flash": ans})}
     runner.run_chunk([rows[2]], reasoning="off", out_dir=tmp_path / "a", **common)
     res = runner.run_chunk([rows[2]], reasoning="low", out_dir=tmp_path / "b", reuse_from=[tmp_path], **common)
     assert res["calls"] == 2 and res.get("reused", 0) == 0
@@ -1489,8 +1490,8 @@ def test_funding_status_compares_usable_credit_with_the_remaining_caps():
 
 def test_ping_problems_need_a_recent_passing_ping_per_route():
     """Each (model, reasoning) a chunk uses needs a passing ping within the window; the latest wins."""
-    from datetime import datetime, timezone
-    now = datetime(2026, 11, 6, 12, 0, tzinfo=timezone.utc)
+    from datetime import datetime
+    now = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
     ok = {"response": {"ok": True, "word": "mailroom"}, "used_schema": True}
     log = [
         {"model": "a", "reasoning": "off", "utc": "2026-11-06T06:00:00Z", **ok},
@@ -1683,7 +1684,7 @@ def _ping(model, reasoning, utc, **extra):
 def test_ping_problems_ignore_real_doc_probes_and_require_strict_schema():
     """A later --real-doc probe answers a different question and never decides route health;
     a json_object fallback is not a passing ping."""
-    now = datetime(2026, 11, 6, 12, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 6, 12, tzinfo=UTC)
     route = [("m", "low")]
     log = [_ping("m", "low", "2026-11-06T10:00:00Z"),
            {**_ping("m", "low", "2026-11-06T11:00:00Z"), "probe": "real_doc:e1", "response": {"intent": "update"}}]
@@ -1720,8 +1721,8 @@ def test_served_outside_route_accepts_provider_display_aliases():
 
 def _intent_journal(tmp_path, rows, reasoning="low"):
     ans = {"intent": "update", "confidence": 0.9, "evidence": "x"}
-    common = dict(task="intent", models=["deepseek/deepseek-v4.1-flash"],
-                  backend=providers.Backend("openrouter", "u", "k"), budget=spend.Budget(1.0, 3600))
+    common = {"task": "intent", "models": ["deepseek/deepseek-v4.1-flash"],
+                  "backend": providers.Backend("openrouter", "u", "k"), "budget": spend.Budget(1.0, 3600)}
     runner.run_chunk([rows[2]], reasoning=reasoning, out_dir=tmp_path / "smoke" / "a",
                      chat=_fake_chat({"deepseek/deepseek-v4.1-flash": ans}), **common)
     return common, ans
@@ -1801,6 +1802,7 @@ class _FakeHub:
 
     def list_repo_tree(self, repo_id, repo_type, recursive, revision=None):
         import types
+
         from mailroom_eda.labeling import checkpoint
         assert revision == "a" * 40
         return [types.SimpleNamespace(path=k, lfs=None, blob_id=checkpoint.git_blob_sha(v))
@@ -1851,6 +1853,7 @@ def test_checkpoint_uploads_privately_and_verifies(tmp_path):
 def test_checkpoint_fails_loudly_when_the_upload_does_not_verify(tmp_path):
     """A Hub copy that differs from what was staged is an error, and the command exits 4."""
     import argparse
+
     from mailroom_eda.labeling import checkpoint
 
     class Corrupt(_FakeHub):
@@ -1959,6 +1962,7 @@ def test_merger_locator_finds_every_needed_section():
     """On the 151 real mergers every needed section is located, and the excerpts carry the
     values the fields ask for (2026-11-06: the regex window found Conversion in 23)."""
     import re
+
     from mailroom_eda.labeling import sections
     if not runner.DEFAULT_STAGE.exists():
         pytest.skip("no local v9.4 stage")
@@ -1971,7 +1975,7 @@ def test_merger_locator_finds_every_needed_section():
         for need in sections.MERGER_NEEDS:
             if need.label in got:
                 located[need.label] += 1
-                if need.label in MERGER_SIGNALS and re.search(MERGER_SIGNALS[need.label], got[need.label], re.I):
+                if need.label in MERGER_SIGNALS and re.search(MERGER_SIGNALS[need.label], got[need.label], re.IGNORECASE):
                     signal[need.label] += 1
                 elif need.label in MERGER_SIGNALS:
                     misses.append((need.label, r["document_id"]))
@@ -2101,7 +2105,7 @@ def test_intent_bootstrap_uses_kappa():
     gold = ["notice", "request", "update", "other"] * 24
     a = [{"document_id": f"D{i}", "gold": g, "pred": g if i % 5 else "other"} for i, g in enumerate(gold)]
     b = [{"document_id": f"D{i}", "gold": g, "pred": g} for i, g in enumerate(gold)]
-    point, lo, hi = operate.paired_bootstrap(a, b, "cohen_kappa")
+    point, lo, _hi = operate.paired_bootstrap(a, b, "cohen_kappa")
     assert lo > 0 and point > 0
 
 
@@ -2160,7 +2164,7 @@ def test_skipped_arm_neither_runs_nor_costs_nor_ranks(tmp_path):
         note = arms[arm - 1]["skip"].lower()
         assert "kappa" in note or "κ" in note, f"arm {arm} skip note lacks kappa: {arms[arm-1]['skip']}"
         assert arms[arm - 1]["cap_usd"] == 0.00
-    entry, arm = skipped[0]
+    _entry, arm = skipped[0]
     args = argparse.Namespace(campaign="v10", id="3", arm=arm, dry_run=True, ack_requires=False,
                               provider="openrouter", model_map=[], stage=tmp_path, initials="JB",
                               cap_usd=None, out=tmp_path, workers=1)
@@ -2307,6 +2311,7 @@ def test_write_access_reads_the_token_role_and_namespace():
 def test_paid_chunk_refuses_without_checkpoint_write_access(tmp_path, monkeypatch):
     """A paid chunk stops before any call when its answers could not be staged."""
     import argparse
+
     from mailroom_eda.labeling import checkpoint
     monkeypatch.setattr(operate, "load_approvals", lambda name: [])
     monkeypatch.setattr(checkpoint, "write_access", lambda: (False, "token role is read"))
@@ -2320,6 +2325,7 @@ def test_paid_chunk_refuses_without_checkpoint_write_access(tmp_path, monkeypatc
 def test_auto_restore_fills_missing_files_and_respects_opt_out(tmp_path, monkeypatch):
     """Commands parsed with --no-restore available pull missing staged files; opting out or no flag skips."""
     import argparse
+
     from mailroom_eda.labeling import checkpoint
     _labels_tree(tmp_path / "labels")
     hub = _FakeHub()
@@ -2423,8 +2429,8 @@ def test_sweep_plan_stops_at_an_unapproved_predecessor_or_requires(monkeypatch):
 
 def _sweep_args(tmp_path, **kw):
     import argparse
-    base = dict(campaign="v10", stage=tmp_path, out=tmp_path, through="7e", start="7b", initials="JB",
-                provider="openrouter", workers=1, model_map=[], dry_run=False, no_checkpoint=False)
+    base = {"campaign": "v10", "stage": tmp_path, "out": tmp_path, "through": "7e", "start": "7b", "initials": "JB",
+                "provider": "openrouter", "workers": 1, "model_map": [], "dry_run": False, "no_checkpoint": False}
     return argparse.Namespace(**{**base, **kw})
 
 
@@ -2529,7 +2535,7 @@ def test_steps_stay_out_of_costs_ping_and_sweep():
     """Step 10 makes no model call: it is not a chunk to price, ping or sweep."""
     camp = campaign("v10")
     assert "10" not in {str(c["id"]) for c in camp["chunks"]}
-    plan, why = operate.sweep_plan("v10", [{"chunk": "7a"}], "7e", start="7b")
+    plan, _why = operate.sweep_plan("v10", [{"chunk": "7a"}], "7e", start="7b")
     assert all(str(e["id"]) != "10" for e, _ in plan)
 
 
@@ -2601,7 +2607,7 @@ def _reviewed_with_overlay(tmp_path, rows, sender_value):
 
 def test_interim_columns_flag_without_changing_decisions(tmp_path, rows):
     """The overlay is shown beside the models; decision and adjudication are unchanged."""
-    row, out, ov, summary = _reviewed_with_overlay(tmp_path, rows, "alice@enron.com")
+    row, out, _ov, summary = _reviewed_with_overlay(tmp_path, rows, "alice@enron.com")
     fields = {f["field"]: f for f in export.read_csv(out / "fields.csv")}
     s = fields["sender"]
     assert s["interim_status"] == "gap_fill" and s["interim_verified"] == "true" and s["interim_agree"] == "a"
@@ -2792,8 +2798,8 @@ def test_relabel_never_writes_a_test_split_change_without_a_person(tmp_path):
 
 def test_intent_relabel_runs_exactly_two_models():
     rows = [_row("correspondence", "email", "Please send the report.", {"intent_status": "auto_labeled"})]
-    kw = dict(task="intent", chunk_spec=None, provider="openrouter", reasoning="off", initials=None, cap_usd=None,
-              max_wall_seconds=None, out_dir=Path("/nonexistent"), dry_run=True)
+    kw = {"task": "intent", "chunk_spec": None, "provider": "openrouter", "reasoning": "off", "initials": None, "cap_usd": None,
+              "max_wall_seconds": None, "out_dir": Path("/nonexistent"), "dry_run": True}
     two = ["deepseek/deepseek-v4.1-flash-1017", "anthropic/claude-haiku-5.5"]
     assert runner.execute(rows, rows, set_name="relabel", models=two, **kw) == 0
     with pytest.raises(SystemExit, match="second-model"):

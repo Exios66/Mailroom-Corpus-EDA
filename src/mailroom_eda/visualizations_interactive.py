@@ -1,13 +1,10 @@
 """P4 — interactive Plotly HTML visualizations for the docclass corpus."""
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import pandas as pd
 
 from .config import (
-    CUAD_CLAUSES,
     DOC_TYPES,
     INTERACTIVE_FIG_DIR,
     TOKEN_BUDGETS,
@@ -16,12 +13,10 @@ from .config import (
 from .download import load_default, load_ground_truth
 from .integrity import _meta_series
 from .visualizations import (
-    _corr_frame,
     _cuad_matrix,
     _maud_frame,
-    _parse_labels,
-    _text_frame,
     _temporal_frame,
+    _text_frame,
 )
 
 try:
@@ -73,7 +68,7 @@ def html_text_length_ecdf(blind: pd.DataFrame, gt: pd.DataFrame) -> str:
         toks = np.sort(df.loc[df["doc_type"] == d, "tokens"].values)
         y = np.arange(1, len(toks) + 1) / len(toks)
         fig.add_trace(go.Scatter(x=toks, y=y, mode="lines", name=f"{d} (n={len(toks)})",
-                                 line=dict(color=TYPE_COLORS[d], width=2)))
+                                 line={"color": TYPE_COLORS[d], "width": 2}))
     for b in (4096, 8192, 16384, 32768):
         fig.add_vline(b, line_dash="dot", line_color="grey")
     fig.update_xaxes(type="log", title="estimated tokens (log)")
@@ -203,7 +198,7 @@ def html_claim_dates(gt: pd.DataFrame) -> str:
     delay = (dfi[mask] - dol[mask]).dt.days
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=dol[mask], y=dfi[mask], mode="markers",
-                             marker=dict(size=6, opacity=0.5, color="#8172B3"),
+                             marker={"size": 6, "opacity": 0.5, "color": "#8172B3"},
                              customdata=delay.values,
                              hovertemplate="loss: %{x}<br>filed: %{y}<br>delay: %{customdata}d<extra></extra>",
                              name="claims"))

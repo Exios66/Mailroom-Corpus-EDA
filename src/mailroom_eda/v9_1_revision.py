@@ -46,7 +46,7 @@ import hashlib
 import json
 import re
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -427,7 +427,6 @@ def render_readme_addendum(
 
 
 def upsert_readme_addendum(card: str, addendum: str) -> str:
-    from .docclass_uploader import upsert_section
 
     heading = addendum.split("\n", 1)[0]
     if heading in card:
@@ -458,9 +457,9 @@ def render_manifest_v9_1(old_manifest: str, sha_updates: dict[str, str], built_u
         if ln.startswith("split_rule"):
             header = header[: i + 1] + [
                 f"built_utc  : {built_utc}",
-                f"revision   : {V9_1_VERSION} quality revision ({ISSUE_REF} Phase B — "
+                (f"revision   : {V9_1_VERSION} quality revision ({ISSUE_REF} Phase B — "
                 f"LLM-safe formatting: weak-indirect-signal removal, GT presence codes, "
-                f"context-window bands; row set / identity / content unchanged)",
+                f"context-window bands; row set / identity / content unchanged)"),
             ] + header[i + 1 :]
             break
     return "\n".join(header + ["sha256     :", *[f"  {k}  {v}" for k, v in sorted(merged_shas.items())], ""])
@@ -511,7 +510,7 @@ def build_all(
             p = stage_dir / "parquet" / cfg / split / f"{split}-00000-of-00001.parquet"
             sha_updates[str(p.relative_to(stage_dir))] = hashlib.sha256(p.read_bytes()).hexdigest()
 
-    built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    built_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     old_manifest = (snapshot_dir / "manifest.txt").read_text(encoding="utf-8")
     new_manifest = render_manifest_v9_1(old_manifest, sha_updates, built_utc)
     (stage_dir / "manifest.txt").write_text(new_manifest, encoding="utf-8")

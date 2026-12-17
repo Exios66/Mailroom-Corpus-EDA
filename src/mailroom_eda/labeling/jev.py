@@ -27,8 +27,9 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
 from . import spend
 from .registry import campaign
@@ -214,8 +215,8 @@ def flags(journal: Sequence[Mapping[str, Any]], agreed: Mapping[str, str], sha: 
 
 def cmd_jev(args: argparse.Namespace, *, post: Callable[..., Any] | None = None, key: str | None = None) -> int:
     """``labeling jev calibrate|audit``."""
-    from .. import v9_4_revision as v94  # noqa: PLC0415
-    from . import operate, providers, runner  # noqa: PLC0415
+    from .. import v9_4_revision as v94
+    from . import operate, providers, runner
 
     cfg = settings(args.campaign)
     prompt, sha = load_prompt(Path(args.prompt) if args.prompt else PROMPT_PATH)
@@ -236,7 +237,7 @@ def cmd_jev(args: argparse.Namespace, *, post: Callable[..., Any] | None = None,
         backend = providers.Backend.from_env("openrouter")
         spend.check_key_headroom(providers.key_status(backend), args.api_cost_cap_usd)
         key = backend.api_key
-        post = lambda b: post_decision(b, key)  # noqa: E731
+        post = lambda b: post_decision(b, key)
     try:
         stats = ask(rows, out, args.mode, cap_usd=args.api_cost_cap_usd, max_wall_seconds=args.max_wall_seconds,
                     cfg=cfg, prompt=prompt, sha=sha, post=post)

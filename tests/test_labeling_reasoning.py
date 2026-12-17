@@ -60,7 +60,7 @@ def test_reasoning_spec_collapses_a_shared_level_so_existing_records_keep_their_
 
 
 def test_chunk_name_suffix_follows_model_order_and_single_levels_keep_their_names():
-    name = lambda r, **k: runner.chunk_name("cuad", "pending", "1/3", r, **k)  # noqa: E731
+    name = lambda r, **k: runner.chunk_name("cuad", "pending", "1/3", r, **k)
     assert name("off") == "cuad-pending-1of3"
     assert name("low") == "cuad-pending-1of3-reasoning-low"
     assert name(MIXED, models=[GLM, DEEPSEEK]) == "cuad-pending-1of3-reasoning-low+off"
@@ -328,7 +328,6 @@ def test_the_exported_packet_surfaces_a_runaway_as_an_issue_and_a_model_output(t
 
 
 def test_a_runaway_on_an_old_reasoning_level_does_not_taint_a_new_run(tmp_path, rows):
-    row = rows[2]
     out = tmp_path / "labels" / "1_correspondence-pilot"
     export.append_journal(out / "runs.jsonl", {
         "chunk": "1", "task": "correspondence", "set": "pilot", "slice": None, "models": [GLM],
