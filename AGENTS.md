@@ -55,7 +55,12 @@ uv member (no build).
   - `v9_4_revision.py` — v9.4 STAGING: exact-dup removal, placeholder scrub,
     verified LLM CUAD/intent label ingest (approved labeler `LABEL_MODEL` =
     `Qwen/Qwen3-32B-FP8` only, held until it passes expert calibration)
-    (`scripts/build/build_v9_4_dedup_labels.py`, `scripts/audit/verify_v9_4_conformance.py`)
+    (`scripts/build/build_v9_4_dedup_labels.py`, `scripts/audit/verify_v9_4_conformance.py`).
+    The release build reads the published v9.3.1 tag (`--fetch-base` → `data/v9_3_1/base`) so the
+    restored email headers survive, and writes `data/v9_4/stage`. That stage is also the v10
+    labeling campaign's input (`campaign.yaml` `stage_sha256`). The campaign follows the newest
+    release: when `v9_4_revision.BASE_TAG` moves, rebuild the stage and re-pin it in the same change
+    (`test_stage_matches_the_campaign_pin` enforces it)
   - `labeling/` — v10 label-completion playbook (OpenRouter or Modal): field registry,
     prompts, pinned provider routing, spend gate, campaign chunks and gates; start at
     `labeling/campaigns/v10/runbook.md`. `labeling/integrations/` is the cross-repo runbook for
@@ -310,7 +315,8 @@ maildir). Built by `mailroom_eda.correspondence_headers`.
   1,000 emails (498 on v9.3) and threads 40 rows; the published matter relations still hold the
   23 rows threaded on the v9.3 text. Reconciling them is a label change for a later release.
 - Builds that start from v9.3 must start from v9.3.1 instead, or they drop the headers. The
-  v9.4 dedup stage (`v9_4_revision.BASE_STAGE_DIR`) still reads the v9.3 stage.
+  v9.4 dedup stage does: `v9_4_revision.BASE_STAGE_DIR` is `data/v9_3_1/base`, fetched and
+  sha-checked by `build_v9_4_dedup_labels.py --fetch-base`.
 
 ## HF facts (verified 2026-11-07 UTC, dataset v1 / corpus v9.3)
 

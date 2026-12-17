@@ -87,8 +87,7 @@ EXIT_MEANING = {2: "stopped at the cap or wall limit; launch the same target aga
                 4: "the run finished but the HF checkpoint failed; the output is on disk, retry "
                    "`python -m mailroom_eda.labeling checkpoint`"}
 RUN_CMD = "PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling"
-STAGE_BUILD = ("`.venv/bin/python scripts/build/build_v9_3_corporate_presence.py` then "
-               "`.venv/bin/python scripts/build/build_v9_4_dedup_labels.py --no-cuad-journal` "
+STAGE_BUILD = ("`.venv/bin/python scripts/build/build_v9_4_dedup_labels.py --fetch-base --no-cuad-journal` "
                f"(or in one step `{RUN_CMD} stage`)")
 PASS, FAIL, WARN, SKIP = "pass", "fail", "warn", "skip"
 
