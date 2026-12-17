@@ -6,21 +6,21 @@
   "repairs": 0
  },
  "cap_usd": {
-  "this_type": 0.2,
-  "total_requested": 1.0
+  "this_type": 0.08,
+  "total_requested": 0.4
  },
  "dataset": {
   "file": "ground_truth_hardened.jsonl",
-  "file_sha256": "ed0ae5cd471f28db4d55e438aded34dde2a198ad40e60b5e4c7cdb90624361cb",
+  "file_sha256": "6963bef2af8b6f0f6e317266f80e1d50236418ba5d1304ea7f1103110a5587ff",
   "repo": "Lucius-Morningstar/mailroom-dataset",
-  "revision": "ccd040f6a1b6b414bdefd161cdc622b68f6dacf8",
-  "tag": "v9.3"
+  "revision": "bac8d66d650863218d70a243530835558054ca1f",
+  "tag": "v9.3.1"
  },
  "doc_type": "corporate_record",
  "documents": [
   {
    "chars": 4636,
-   "document_id": "public-v9.3:DOC-00193d0c070747e6",
+   "document_id": "public-v9.3.1:DOC-00193d0c070747e6",
    "published_document_id": "DOC-00193d0c070747e6",
    "split": "train",
    "subclass": "charter_amendment",
@@ -28,7 +28,7 @@
   },
   {
    "chars": 3418,
-   "document_id": "public-v9.3:DOC-01ccf3f1ee5f4163",
+   "document_id": "public-v9.3.1:DOC-01ccf3f1ee5f4163",
    "published_document_id": "DOC-01ccf3f1ee5f4163",
    "split": "train",
    "subclass": "articles_of_incorporation",
@@ -36,7 +36,7 @@
   }
  ],
  "exit_code": 0,
- "initials": "LM",
+ "initials": "JJB",
  "max_tokens": {
   "deepseek/deepseek-v4.1-flash": 2500,
   "z-ai/glm-5.3-flashx-legal": 3700
@@ -47,7 +47,7 @@
  ],
  "prompts": [
   {
-   "document_id": "public-v9.3:DOC-00193d0c070747e6",
+   "document_id": "public-v9.3.1:DOC-00193d0c070747e6",
    "input_sha256": "f7ae96bf71007ef2b18a08016ec87cb958349d24b26b7152bf6838b7507e3c25",
    "model": "z-ai/glm-5.3-flashx-legal",
    "prompt_sha256": "e1326d783e7110b1ab9ebe43dbabe2fcf843a4c5768ae482a9a052eede9bc970",
@@ -56,7 +56,7 @@
    "variant": ""
   },
   {
-   "document_id": "public-v9.3:DOC-00193d0c070747e6",
+   "document_id": "public-v9.3.1:DOC-00193d0c070747e6",
    "input_sha256": "f7ae96bf71007ef2b18a08016ec87cb958349d24b26b7152bf6838b7507e3c25",
    "model": "deepseek/deepseek-v4.1-flash",
    "prompt_sha256": "e1326d783e7110b1ab9ebe43dbabe2fcf843a4c5768ae482a9a052eede9bc970",
@@ -65,7 +65,7 @@
    "variant": ""
   },
   {
-   "document_id": "public-v9.3:DOC-01ccf3f1ee5f4163",
+   "document_id": "public-v9.3.1:DOC-01ccf3f1ee5f4163",
    "input_sha256": "9e6f0e84f21af573f43173f37f040850825061ad28240cf3c8eaa4c26aaa162c",
    "model": "z-ai/glm-5.3-flashx-legal",
    "prompt_sha256": "6abbec8c47357318b60fd3e17fb2d7a0009f2e8bcf4db1dc6cc6ea019de4a646",
@@ -74,7 +74,7 @@
    "variant": ""
   },
   {
-   "document_id": "public-v9.3:DOC-01ccf3f1ee5f4163",
+   "document_id": "public-v9.3.1:DOC-01ccf3f1ee5f4163",
    "input_sha256": "9e6f0e84f21af573f43173f37f040850825061ad28240cf3c8eaa4c26aaa162c",
    "model": "deepseek/deepseek-v4.1-flash",
    "prompt_sha256": "6abbec8c47357318b60fd3e17fb2d7a0009f2e8bcf4db1dc6cc6ea019de4a646",
@@ -87,16 +87,16 @@
   "deepseek/deepseek-v4.1-flash": "off",
   "z-ai/glm-5.3-flashx-legal": "low"
  },
- "recorded_utc": "2026-11-08T06:48:26Z",
- "recorder_commit": "b86e7956b8d66e2a4e805469316faad6e18d0963",
- "recorder_tree_dirty": false,
+ "recorded_utc": "2026-12-17T01:36:40Z",
+ "recorder_commit": "a36e9d23bab06523484de76426036854f7bf6412",
+ "recorder_tree_dirty": true,
  "response_schema_sha256": "5a89b9a7d77add79a19c072d1021f6f0251bc925a1a82152f230ffc6ab5bffb9",
  "schema_version": 1,
  "set": "remainder",
  "spent_by_model": {
-  "deepseek/deepseek-v4.1-flash": 0.000783,
-  "z-ai/glm-5.3-flashx-legal": 0.001029
+  "deepseek/deepseek-v4.1-flash": 0.000582,
+  "z-ai/glm-5.3-flashx-legal": 0.001861
  },
- "spent_usd": 0.001812,
+ "spent_usd": 0.002443,
  "task": "corporate"
 }

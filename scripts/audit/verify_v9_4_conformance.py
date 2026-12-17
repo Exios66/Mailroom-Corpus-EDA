@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Formal v9.4 gates, re-derived from the staged bytes in ``data/v9_4/stage``.
 
-(a) row set: no duplicate content_sha256, count = v9.3 minus removed, md5 split rule
-(b) zero drift: survivors byte-identical to v9.3 except the documented fill allowlist
+The base is the v9.3.1 release in ``data/v9_3_1/base``.
+
+(a) row set: no duplicate content_sha256, count = base minus removed, md5 split rule
+(b) zero drift: survivors byte-identical to the base except the documented fill allowlist
+(b2) header-restored documents and their sidecars carried unchanged from v9.3.1
 (c) no nan/None/null placeholder cells in gt_fields
 (d) presence key-set law on every row, no genuine_gap
 (e) every populated EX-10 CUAD map re-verifies verbatim at its offsets
