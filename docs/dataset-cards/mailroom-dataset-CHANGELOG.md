@@ -26,6 +26,7 @@ Card and documentation edits are not releases. They are listed under the release
 - The legacy `ground_truth` config is deprecated, to be removed in v11.
 
 ### Staged as v9.4 (the dedup release)
+- Named v9.4 by maintainer decision. Removing rows is otherwise a major bump under the rule above; this release is the one exception.
 - 10 duplicate documents removed (3,302 → 3,292 rows): 9 exact copies, and one near-duplicate that leaked from train into test.
 - 2,100 `"nan"` placeholder cells on GNOTHEIA and BDR insurance rows set to empty.
 
