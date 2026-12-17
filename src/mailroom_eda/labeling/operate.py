@@ -799,8 +799,24 @@ def gate_agreement(out_dir: Path, signed_off: bool,
 #: lives beside the labels (gitignored, private HF backup) because it is ground truth; scoring
 #: applies it, and the ingest writes it to the GT config with its provenance, never to default.
 GOLD_CORRECTIONS = "gold-corrections.csv"
-GOLD_CORRECTION_COLUMNS = ("document_id", "filename", "field", "gold_was", "gold_now", "reason",
-                           "decided_by", "decided_utc")
+GOLD_CORRECTION_COLUMNS = ("document_id", "filename", "field", "gold_was", "gold_now", "presence_now",
+                           "reason", "decided_by", "decided_utc")
+#: ``presence_now`` of a correction: blank or ``populated`` sets ``gold_now``; an absence clears the
+#: gold, which then needs an empty ``gold_now`` (the document does not print the field).
+GOLD_CORRECTION_PRESENCE = ("", "populated", "schema_documented_absence")
+
+
+def correction_is_absence(c: Mapping[str, str], where: Any = GOLD_CORRECTIONS) -> bool:
+    """Whether a correction clears the gold; refuses a malformed row."""
+    pres = c.get("presence_now") or ""
+    if pres not in GOLD_CORRECTION_PRESENCE:
+        raise SystemExit(f"{where}: presence_now {pres!r} is not one of {GOLD_CORRECTION_PRESENCE[1:]} "
+                         f"({c.get('filename')})")
+    absent = pres == "schema_documented_absence"
+    if not c.get("decided_by") or bool(c.get("gold_now")) == absent:
+        raise SystemExit(f"{where}: every correction needs decided_by, and gold_now unless presence_now is "
+                         f"schema_documented_absence (then gold_now stays empty) ({c.get('filename')})")
+    return absent
 
 
 def gold_corrections(out: Path) -> dict[tuple[str, str], dict[str, str]]:
@@ -810,8 +826,7 @@ def gold_corrections(out: Path) -> dict[tuple[str, str], dict[str, str]]:
         return {}
     found: dict[tuple[str, str], dict[str, str]] = {}
     for c in export.read_csv(path):
-        if not (c.get("decided_by") and c.get("gold_now")):
-            raise SystemExit(f"{path}: every correction needs decided_by and gold_now ({c.get('filename')})")
+        correction_is_absence(c, path)
         found[(c["filename"], c["field"])] = c
     return found
 
@@ -831,7 +846,14 @@ def corrected_gold(rows: Sequence[Mapping[str, Any]],
             if str(gt.get(f) or "") != c["gold_was"]:
                 raise SystemExit(f"gold correction for {row['filename']} {f}: expected "
                                  f"{c['gold_was']!r}, the row has {gt.get(f)!r}")
-            gt[f] = c["gold_now"]
+            if correction_is_absence(c):
+                gt[f] = ""
+                pres = gt.get("gt_presence")
+                codes = json.loads(pres) if isinstance(pres, str) else dict(pres or {})
+                codes[f] = "schema_documented_absence"
+                gt["gt_presence"] = json.dumps(codes, sort_keys=True) if isinstance(pres, str) else codes
+            else:
+                gt[f] = c["gold_now"]
             n += 1
         out.append({**row, "gt_fields": gt})
     return out, n

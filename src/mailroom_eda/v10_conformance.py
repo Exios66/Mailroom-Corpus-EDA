@@ -260,6 +260,11 @@ def gate_6(st: Stage) -> tuple[bool, str]:
                 bad.append(f"{r['document_id']}: gt_fields.{k} changed")
         for k, code in op.items():
             if code in COVERED and np_.get(k) != code:
+                # a recorded override (a gold correction to absence) may move it, to the class record's code
+                f = legacy_of.get(k, k)
+                cls, rec = records.get(r["document_id"], ("?", {}))
+                if (r["document_id"], f) in overrides and np_.get(k) == (rec.get("presence") or {}).get(f):
+                    continue
                 bad.append(f"{r['document_id']}: presence of {k} changed from {code}")
         for k in set(ng) - set(og):
             added[k] += 1
