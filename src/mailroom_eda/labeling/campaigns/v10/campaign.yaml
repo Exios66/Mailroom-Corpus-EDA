@@ -19,9 +19,12 @@
 #   review          a human reads the chunk CSVs and signs off
 name: v10
 max_wall_seconds: 5400
-# sha256 of data/v9_4/stage/ground_truth_hardened.jsonl the selections and costs were made
-# from (`labeling stage` rebuilds it byte-identically from the public v9.2 Hub tag).
-stage_sha256: eccb0acff441914865bf75d8985863d4250e3b161c4afd9d6debfde9ea77ea84
+# sha256 of data/v9_4/stage/ground_truth_hardened.jsonl, the campaign's input. `labeling stage`
+# rebuilds it byte-identically from the public v9.3.1 Hub tag (v9_4_revision.BASE_TAG). The
+# campaign follows the newest release: when that base moves, rebuild the stage and re-pin here
+# in the same change. 2026-12-16: moved from eccb0acf (v9.3 text) to v9.3.1, whose 1,000 emails
+# carry their restored headers; chunks finished before then read the v9.3 text.
+stage_sha256: 4ad9427b72195805464ba94d815818952f0ec7aaf33e03539c85f6aaf10cdcf4
 chunks:
   # Chunk 1 is the CUAD model bake-off (2026-11-06 re-plan): the newest DeepSeek is chosen
   # between the two v4.1 Flash snapshots, and a second opinion must score on this gold set at
@@ -111,12 +114,14 @@ chunks:
      reasoning: "off", cap_usd: 1.30, gate: {kind: agreement}}
   - {id: "6c", needs: ["6c1", "6a"], task: merger_entities, set: remainder, chunk: "2/2", models: [z-ai/glm-5.3-flashx-legal, deepseek/deepseek-v4.1-flash],
      reasoning: "off", cap_usd: 1.30, gate: {kind: agreement}}
+  # 7c and 7e caps 0.88 -> 0.90 (2026-12-16): the v9.3.1 email headers raise their projections to
+  # $0.636 / $0.631, and a cap must stay at 1.4x its projection.
   - {id: "7a", task: correspondence, set: pilot, models: [deepseek/deepseek-v4.1-flash, minimax/minimax-m3.1-flash],
      reasoning: "low", cap_usd: 0.15, gate: {kind: human_verdicts, precision: 0.90}}
   - {id: "7b", needs: ["7a"], task: correspondence, set: remainder, chunk: "1/4", models: [deepseek/deepseek-v4.1-flash, minimax/minimax-m3.1-flash], reasoning: "low", cap_usd: 0.90, gate: {kind: agreement}}
-  - {id: "7c", needs: ["7a"], task: correspondence, set: remainder, chunk: "2/4", models: [deepseek/deepseek-v4.1-flash, minimax/minimax-m3.1-flash], reasoning: "low", cap_usd: 0.88, gate: {kind: agreement}}
+  - {id: "7c", needs: ["7a"], task: correspondence, set: remainder, chunk: "2/4", models: [deepseek/deepseek-v4.1-flash, minimax/minimax-m3.1-flash], reasoning: "low", cap_usd: 0.90, gate: {kind: agreement}}
   - {id: "7d", needs: ["7a"], task: correspondence, set: remainder, chunk: "3/4", models: [deepseek/deepseek-v4.1-flash, minimax/minimax-m3.1-flash], reasoning: "low", cap_usd: 0.88, gate: {kind: agreement}}
-  - {id: "7e", needs: ["7a"], task: correspondence, set: remainder, chunk: "4/4", models: [deepseek/deepseek-v4.1-flash, minimax/minimax-m3.1-flash], reasoning: "low", cap_usd: 0.88, gate: {kind: agreement}}
+  - {id: "7e", needs: ["7a"], task: correspondence, set: remainder, chunk: "4/4", models: [deepseek/deepseek-v4.1-flash, minimax/minimax-m3.1-flash], reasoning: "low", cap_usd: 0.90, gate: {kind: agreement}}
   - {id: "8a", task: claim_checklist, set: pilot, models: [z-ai/glm-5.3-flashx-legal, minimax/minimax-m3.1-flash],
      reasoning: "low", cap_usd: 0.15, gate: {kind: human_verdicts, precision: 0.90}}
   # 8b-8e split the claim_checklist remainder BY CLAIM TYPE (2026-11-08): the four CMS-family
