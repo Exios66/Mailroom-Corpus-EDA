@@ -63,9 +63,9 @@ class FakeSender:
             ok = self.gold.get(field_name) == value
             reviews.append(_review(pid, "accept" if ok else "reject",
                                    right_field="pass" if ok else "fail"))
-        return sr.Reply(json.dumps({"reviews": reviews}), self.model, self.stop,
-                        {"input_tokens": 100, "output_tokens": 50, "cache_creation_input_tokens": 1000,
-                         "cache_read_input_tokens": 0})
+        usage = {"input_tokens": 100, "output_tokens": 50, "cache_creation_input_tokens": 1000,
+                 "cache_read_input_tokens": 0, **getattr(self, "usage", {})}
+        return sr.Reply(json.dumps({"reviews": reviews}), self.model, self.stop, usage)
 
 
 # ------------------------------------------------------------------ specifications
@@ -308,3 +308,31 @@ def test_a_paid_run_needs_initials_and_a_cap(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sr, "make_sender", lambda *a, **k: pytest.fail("refused runs must not build a client"))
     assert sr.main(["calibrate", "--stage", str(stage), "--out", str(tmp_path / "o")]) == 2
     assert "initials" in capsys.readouterr().err
+
+
+def test_workers_review_documents_concurrently_and_the_cap_still_holds(tmp_path):
+    rows = [_row(f"DOC-{i}") for i in range(6)]
+    docs = [(r, [sr.Proposal(r["document_id"], "insurance_claim", None, "claim_number", "present",
+                             "HM-2291-0045", "Claim number: HM-2291-0045")]) for r in rows]
+    send = FakeSender({"claim_number": "HM-2291-0045"})
+    send.usage = {"output_tokens": sr.MAX_TOKENS}  # each reply bills most of its worst case
+    worst = sr.worst_case_usd(sr.build_request(CLAIM, docs[0][1]))
+    spend = sr.Spend(worst * 2.5, 600)  # room for about three replies, not six
+    with pytest.raises(SpendError):
+        sr.run(docs, tmp_path, send=send, spend=spend, initials="JJB", workers=3)
+    done = sr.load_verdicts(tmp_path)
+    assert len(done) == len(send.requests) and spend.spent_usd <= spend.cap_usd
+    assert spend.in_flight_usd == 0
+    # a resume with more budget finishes the rest and pays for nothing twice
+    send.usage = {}
+    sr.run(docs, tmp_path, send=send, spend=sr.Spend(50.0, 600), initials="JJB", workers=3)
+    assert len(send.requests) == 6 and len(sr.load_verdicts(tmp_path)) == 6
+
+
+def test_a_failed_request_releases_its_reservation():
+    def boom(_req):
+        raise RuntimeError("network down")
+    spend = sr.Spend(5.0, 60)
+    with pytest.raises(RuntimeError):
+        sr.review_document(CLAIM, [_p("claim_number", "HM-2291-0045", "Claim number: HM-2291-0045")], boom, spend)
+    assert spend.in_flight_usd == 0 and spend.spent_usd == 0 and spend.calls == 0

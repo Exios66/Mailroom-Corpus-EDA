@@ -40,8 +40,10 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -413,21 +415,36 @@ def worst_case_usd(request: Mapping[str, Any]) -> float:
 
 @dataclass
 class Spend:
-    """Cap and wall clock for one run. Each request reserves its worst case first."""
+    """Cap and wall clock for one run; safe to share between worker threads.
+
+    ``reserve`` books a request's worst case before it is sent, so concurrent requests can
+    never together pass the cap; ``settle`` replaces the reservation with the billed cost."""
 
     cap_usd: float
     max_wall_seconds: float
     spent_usd: float = 0.0
     calls: int = 0
+    in_flight_usd: float = 0.0
     started: float = field(default_factory=time.monotonic)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
-    def check(self, worst: float) -> None:
-        """Raise ``SpendError`` when the next call could breach the cap or the wall."""
-        if time.monotonic() - self.started > self.max_wall_seconds:
-            raise SpendError(f"wall-clock limit {self.max_wall_seconds:.0f}s reached")
-        if self.spent_usd + worst > self.cap_usd:
-            raise SpendError(f"next review could cost ${worst:.4f}; spent ${self.spent_usd:.4f} "
-                             f"of ${self.cap_usd:.2f} cap")
+    def reserve(self, worst: float) -> None:
+        """Book ``worst`` as in flight; raise ``SpendError`` when it could breach the cap or the wall."""
+        with self._lock:
+            if time.monotonic() - self.started > self.max_wall_seconds:
+                raise SpendError(f"wall-clock limit {self.max_wall_seconds:.0f}s reached")
+            if self.spent_usd + self.in_flight_usd + worst > self.cap_usd:
+                raise SpendError(f"next review could cost ${worst:.4f}; spent ${self.spent_usd:.4f} "
+                                 f"(+${self.in_flight_usd:.4f} in flight) of ${self.cap_usd:.2f} cap")
+            self.in_flight_usd += worst
+
+    def settle(self, reserved: float, usd: float | None) -> None:
+        """Replace a reservation with the billed cost (``None``: the call failed unbilled)."""
+        with self._lock:
+            self.in_flight_usd = max(0.0, self.in_flight_usd - reserved)
+            if usd is not None:
+                self.spent_usd += usd
+                self.calls += 1
 
 
 def review_document(doc_text: str, proposals: Sequence[Proposal], send: Callable[[dict[str, Any]], Reply],
@@ -442,11 +459,15 @@ def review_document(doc_text: str, proposals: Sequence[Proposal], send: Callable
     if not live:
         return verdicts, call
     request = build_request(doc_text, live)
-    spend.check(worst_case_usd(request))
-    reply = send(request)
-    spend.calls += 1
+    worst = worst_case_usd(request)
+    spend.reserve(worst)
+    try:
+        reply = send(request)
+    except BaseException:
+        spend.settle(worst, None)
+        raise
     usd = cost_usd(reply.served_model, reply.usage)
-    spend.spent_usd += usd
+    spend.settle(worst, usd)
     reviews: dict[str, Mapping[str, Any]] = {}
     if reply.stop_reason == "end_turn":
         try:
@@ -635,25 +656,53 @@ def rounds(proposals: Sequence[Proposal]) -> list[list[Proposal]]:
 
 
 def run(docs: Iterable[tuple[Mapping[str, Any], Sequence[Proposal]]], out: Path, *,
-        send: Callable[[dict[str, Any]], Reply], spend: Spend, initials: str) -> list[Verdict]:
-    """Review each document's proposals, journaling every verdict; resumes past finished ones."""
+        send: Callable[[dict[str, Any]], Reply], spend: Spend, initials: str, workers: int = 1) -> list[Verdict]:
+    """Review each document's proposals, journaling every verdict; resumes past finished ones.
+
+    Documents run on ``workers`` threads; one document's rounds run in order, so its later
+    rounds read the document from the prompt cache. A ``SpendError`` stops new requests,
+    lets the ones in flight finish and is raised after they are journaled."""
     out.mkdir(parents=True, exist_ok=True)
     verdict_path, call_path = out / "verdicts.jsonl", out / "calls.jsonl"
-    done, verdicts = _done(verdict_path), []
+    done = _done(verdict_path)
     sha = prompt_sha()
-    for row, props in docs:
+    lock = threading.Lock()
+    stop = threading.Event()
+
+    def one(row: Mapping[str, Any], props: Sequence[Proposal]) -> None:
         for todo in rounds([p for p in props if p.proposal_id not in done]):
-            vs, call = review_document(str(row["doc_text"]), todo, send, spend)
+            if stop.is_set():
+                return
+            try:
+                vs, call = review_document(str(row["doc_text"]), todo, send, spend)
+            except SpendError:
+                stop.set()
+                raise
             stamp = {"initials": initials, "prompt_sha256": sha,
                      "reviewed_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-            _jsonl(call_path, {"document_id": row["document_id"], **call, **stamp})
-            for v in vs:
-                _jsonl(verdict_path, {**asdict(v), **stamp})
-            verdicts.extend(vs)
-    if verdict_path.exists():
-        verdicts = [Verdict(**{k: r[k] for k in Verdict.__dataclass_fields__})
-                    for r in map(json.loads, verdict_path.open(encoding="utf-8"))]
-    return verdicts
+            with lock:
+                _jsonl(call_path, {"document_id": row["document_id"], **call, **stamp})
+                for v in vs:
+                    _jsonl(verdict_path, {**asdict(v), **stamp})
+
+    errors: list[BaseException] = []
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = [pool.submit(one, row, props) for row, props in docs]
+        for f in futures:
+            if f.exception() is not None:
+                errors.append(f.exception())
+    if errors:
+        raise next((e for e in errors if isinstance(e, SpendError)), errors[0])
+    return load_verdicts(out)
+
+
+def load_verdicts(out: Path) -> list[Verdict]:
+    """Every verdict journaled under ``out``."""
+    path = out / "verdicts.jsonl"
+    if not path.exists():
+        return []
+    return [Verdict(**{k: r[k] for k in Verdict.__dataclass_fields__})
+            for r in map(json.loads, path.open(encoding="utf-8")) if r]
 
 
 def write_csv(verdicts: Sequence[Verdict], path: Path) -> None:
@@ -715,6 +764,7 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("--cap-usd", type=float)
         p.add_argument("--max-wall-seconds", type=float, default=4 * 3600)
         p.add_argument("--plan-only", action="store_true", help="print the projected cost; no call")
+        p.add_argument("--workers", type=int, default=4, help="documents reviewed at once")
         if name == "calibrate":
             p.add_argument("--per-class", type=int, default=20)
         else:
@@ -755,10 +805,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     spend = Spend(args.cap_usd, args.max_wall_seconds)
     try:
-        verdicts = run(docs, args.out, send=send, spend=spend, initials=args.initials)
+        verdicts = run(docs, args.out, send=send, spend=spend, initials=args.initials, workers=args.workers)
     except SpendError as err:
         print(f"stopped: {err} (finished reviews are journaled; re-run to resume)", file=sys.stderr)
-        verdicts = run([], args.out, send=send, spend=spend, initials=args.initials)
+        verdicts = load_verdicts(args.out)
     write_csv(verdicts, args.out / "strict_review.csv")
     summary: dict[str, Any] = {"spent_usd": round(spend.spent_usd, 4), "calls": spend.calls,
                                "accept": sum(v.verdict == "accept" for v in verdicts),
