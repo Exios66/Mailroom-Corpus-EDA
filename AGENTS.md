@@ -60,7 +60,9 @@ uv member (no build).
     prompts, pinned provider routing, spend gate, campaign chunks and gates; start at
     `labeling/campaigns/v10/runbook.md`. `labeling/integrations/` is the cross-repo runbook for
     new document types and expanded labeling (lockstep table, drift checks, checklists,
-    candidate types, `check-class`)
+    candidate types, `check-class`). `labeling/gold_fixes.py` proposes corrections of wrong gold
+    (CMS `date_filed`/`claimed_amount` to absence, corporate `entity_name` as printed) for a
+    person to sign (`docs/reports/audits/v10_gold_corrections.md`)
   - `docclass_uploader.py` — docclass v7 publish, surgical card render, leak guard
   - `intent_backfill.py` — correspondence intent hydration (issue #5):
     cross-walk, Enron/AESLC sha256 join, constrained LLM pass, provenance
