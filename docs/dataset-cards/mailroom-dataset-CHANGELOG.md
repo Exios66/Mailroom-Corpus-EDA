@@ -34,6 +34,8 @@ Card and documentation edits are not releases. They are listed under the release
 
 Tag `v9.3.1` (commit `bac8d66d`), a patch on `v9.3`. It was first published on 2026-11-29 as the Hub branch `correspondence-headers-v9.3`; the tag holds the same data.
 
+Unlike the patches the versioning rule describes, it changes document text: the `doc_text` of the 1,000 correspondence rows. Correspondence results on v9.3 and v9.3.1 are therefore not comparable; report the tag you evaluated on.
+
 ### Fixed
 - The 1,000 correspondence documents get their own email header back at the top of `doc_text`. Cleaning had removed it, so the sender, recipients and sent date of most messages were not in the text a model reads. The lines are `Date`, `From`, `To`, `Cc`, `Subject`, `X-From`, `X-To` and `X-cc`, copied verbatim from the CMU Enron maildir file named by `filename` (folded lines joined with one space; an empty `X-cc:` is kept). Each file was matched to its row on `Message-ID` and on the body text before its header was written; all 1,000 matched.
 - The old text follows unchanged after one blank line. `Subject` is not repeated where the text already opened with that line (227 rows).
