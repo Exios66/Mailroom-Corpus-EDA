@@ -42,9 +42,9 @@ def _codes(row: dict) -> set[tuple[str, str, str]]:
     return {(f.severity, f.field, f.code) for f in gq.audit_row(row)}
 
 
-def test_hub_pin_is_tag_v9_3():
-    assert REPO_TAG == "v9.3"
-    assert REPO_REVISION == "ccd040f6a1b6b414bdefd161cdc622b68f6dacf8"
+def test_hub_pin_is_tag_v9_3_1():
+    assert REPO_TAG == "v9.3.1"
+    assert REPO_REVISION == "bac8d66d650863218d70a243530835558054ca1f"
     assert gq.HUB_REVISION == REPO_REVISION
 
 

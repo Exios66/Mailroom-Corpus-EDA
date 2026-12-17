@@ -150,12 +150,12 @@ def gold_reason(row: Mapping[str, Any]) -> str:
 
 
 def trial_prefix() -> str:
-    """``public-v9.3:``: the namespace of trial document ids (the tag of ``config.REPO_REVISION``)."""
+    """``public-v9.3.1:``: the namespace of trial document ids (the tag of ``config.REPO_REVISION``)."""
     return f"public-{config.REPO_TAG}:"
 
 
 def trial_row(row: Mapping[str, Any]) -> dict[str, Any]:
-    """A public row as a trial reads it: ``document_id`` namespaced (``public-v9.3:<id>``) so its
+    """A public row as a trial reads it: ``document_id`` namespaced (``public-v9.3.1:<id>``) so its
     packet cannot collide with a stage packet of the same document (the portal refuses one
     document id with two source texts); ``published_document_id`` keeps the dataset's own id."""
     published = str(row.get("document_id") or row.get("id") or row["filename"])

@@ -1,26 +1,26 @@
 {
  "calls": {
-  "answered": 4,
+  "answered": 5,
   "errors": 0,
   "reasoning_runaways": 0,
-  "repairs": 0
+  "repairs": 1
  },
  "cap_usd": {
-  "this_type": 0.1,
-  "total_requested": 0.1
+  "this_type": 0.16,
+  "total_requested": 0.4
  },
  "dataset": {
   "file": "ground_truth_hardened.jsonl",
-  "file_sha256": "ed0ae5cd471f28db4d55e438aded34dde2a198ad40e60b5e4c7cdb90624361cb",
+  "file_sha256": "6963bef2af8b6f0f6e317266f80e1d50236418ba5d1304ea7f1103110a5587ff",
   "repo": "Lucius-Morningstar/mailroom-dataset",
-  "revision": "ccd040f6a1b6b414bdefd161cdc622b68f6dacf8",
-  "tag": "v9.3"
+  "revision": "bac8d66d650863218d70a243530835558054ca1f",
+  "tag": "v9.3.1"
  },
  "doc_type": "contract",
  "documents": [
   {
    "chars": 22857,
-   "document_id": "public-v9.3:DOC-0c5144a5b68c5ee4",
+   "document_id": "public-v9.3.1:DOC-0c5144a5b68c5ee4",
    "published_document_id": "DOC-0c5144a5b68c5ee4",
    "split": "train",
    "subclass": "Consulting Agreements",
@@ -28,7 +28,7 @@
   },
   {
    "chars": 5873,
-   "document_id": "public-v9.3:DOC-0efbd6c505e1d339",
+   "document_id": "public-v9.3.1:DOC-0efbd6c505e1d339",
    "published_document_id": "DOC-0efbd6c505e1d339",
    "split": "train",
    "subclass": "Consulting Agreements",
@@ -36,7 +36,7 @@
   }
  ],
  "exit_code": 0,
- "initials": "LM",
+ "initials": "JJB",
  "max_tokens": {
   "deepseek/deepseek-v4.1-flash": 8192,
   "z-ai/glm-5.3-flashx-legal": 9392
@@ -47,8 +47,8 @@
  ],
  "prompts": [
   {
-   "document_id": "public-v9.3:DOC-0c5144a5b68c5ee4",
-   "input_sha256": "7c01cc3b8a27beca7a501ecdd42546ff7a2ae47d811d9fd9a3d1b23c804fc6f4",
+   "document_id": "public-v9.3.1:DOC-0c5144a5b68c5ee4",
+   "input_sha256": "f0111f55031a525a59d00fecf725f289dbbd404f30fd004fc46f05267c782385",
    "model": "z-ai/glm-5.3-flashx-legal",
    "prompt_sha256": "bf36a6c78b43bf0a6b186968217945032c9eb01455f57fbbf4c99685b8fa841a",
    "published_document_id": "DOC-0c5144a5b68c5ee4",
@@ -56,8 +56,8 @@
    "variant": ""
   },
   {
-   "document_id": "public-v9.3:DOC-0c5144a5b68c5ee4",
-   "input_sha256": "7c01cc3b8a27beca7a501ecdd42546ff7a2ae47d811d9fd9a3d1b23c804fc6f4",
+   "document_id": "public-v9.3.1:DOC-0c5144a5b68c5ee4",
+   "input_sha256": "f0111f55031a525a59d00fecf725f289dbbd404f30fd004fc46f05267c782385",
    "model": "deepseek/deepseek-v4.1-flash",
    "prompt_sha256": "bf36a6c78b43bf0a6b186968217945032c9eb01455f57fbbf4c99685b8fa841a",
    "published_document_id": "DOC-0c5144a5b68c5ee4",
@@ -65,8 +65,8 @@
    "variant": ""
   },
   {
-   "document_id": "public-v9.3:DOC-0efbd6c505e1d339",
-   "input_sha256": "97cfe6f4758933be19e07f6983c21f6d49e163ae4caf24c03487dfcced41dd86",
+   "document_id": "public-v9.3.1:DOC-0efbd6c505e1d339",
+   "input_sha256": "b82d9cf8d2b7ee55097fc0d8db89e020a7ab8a4b4d5a43d3a9fdc8c1dbaf5926",
    "model": "z-ai/glm-5.3-flashx-legal",
    "prompt_sha256": "bf36a6c78b43bf0a6b186968217945032c9eb01455f57fbbf4c99685b8fa841a",
    "published_document_id": "DOC-0efbd6c505e1d339",
@@ -74,8 +74,8 @@
    "variant": ""
   },
   {
-   "document_id": "public-v9.3:DOC-0efbd6c505e1d339",
-   "input_sha256": "97cfe6f4758933be19e07f6983c21f6d49e163ae4caf24c03487dfcced41dd86",
+   "document_id": "public-v9.3.1:DOC-0efbd6c505e1d339",
+   "input_sha256": "b82d9cf8d2b7ee55097fc0d8db89e020a7ab8a4b4d5a43d3a9fdc8c1dbaf5926",
    "model": "deepseek/deepseek-v4.1-flash",
    "prompt_sha256": "bf36a6c78b43bf0a6b186968217945032c9eb01455f57fbbf4c99685b8fa841a",
    "published_document_id": "DOC-0efbd6c505e1d339",
@@ -87,16 +87,16 @@
   "deepseek/deepseek-v4.1-flash": "off",
   "z-ai/glm-5.3-flashx-legal": "low"
  },
- "recorded_utc": "2026-11-08T17:17:52Z",
- "recorder_commit": "6797eda0d70083d0c166fde5e6d33e796b4ac643",
+ "recorded_utc": "2026-12-17T01:35:40Z",
+ "recorder_commit": "a36e9d23bab06523484de76426036854f7bf6412",
  "recorder_tree_dirty": true,
  "response_schema_sha256": "c7e45be5d35ef57c5ebe63d839318c915bd6abbcb487dd4687d79aa83f230b75",
  "schema_version": 1,
  "set": "pending",
  "spent_by_model": {
-  "deepseek/deepseek-v4.1-flash": 0.002147,
-  "z-ai/glm-5.3-flashx-legal": 0.005475
+  "deepseek/deepseek-v4.1-flash": 0.0021,
+  "z-ai/glm-5.3-flashx-legal": 0.006554
  },
- "spent_usd": 0.007622,
+ "spent_usd": 0.008654,
  "task": "cuad"
 }
