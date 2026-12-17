@@ -538,6 +538,8 @@ def legacy_row(row: Mapping[str, Any]) -> dict[str, Any]:
         if lab.presence == "populated":
             gt[key] = json.dumps(value, ensure_ascii=False, sort_keys=True) if isinstance(value, (list, dict)) \
                 else ("" if value is None else str(value))
+        elif getattr(lab, "override", False):
+            gt[key] = ""  # a correction to absence clears the gold it overrules
         pres[key] = lab.presence
         if name == "intent" and getattr(lab, "override", False):
             top, gtp = override_annotation(lab.provenance)  # the old labeler no longer answers
