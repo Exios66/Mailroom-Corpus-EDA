@@ -53,8 +53,8 @@ inspect document composition and provenance, identify quality gaps, produce
 static and interactive reports, and stage cast-safe exports through the
 centralized Hugging Face helpers.
 
-The loader pins **mailroom-dataset v9.3**: tag/card commit `ccd040f6`, data
-commit `7fd99b40`, **3,302 documents across five classes and 55 strata**.
+The loader pins **mailroom-dataset v9.3.1**: tag and data commit `bac8d66d`,
+**3,302 documents across five classes and 55 strata**.
 The pin is defined in [`src/mailroom_eda/config.py`](src/mailroom_eda/config.py);
 consumer repositories keep their own explicit revisions. The frozen v8
 [`mailroom-corpus`](https://huggingface.co/datasets/Lucius-Morningstar/mailroom-corpus)
@@ -349,7 +349,7 @@ No. `run_all.py` writes local reports and staged exports only. Reports and expor
 <details>
 <summary><b>Which revision does the analysis read?</b></summary>
 
-**mailroom-dataset v9.3**: tag/card commit `ccd040f6`, data commit `7fd99b40`, pinned in [`src/mailroom_eda/config.py`](src/mailroom_eda/config.py). Consumer repositories keep their own explicit revisions.
+**mailroom-dataset v9.3.1**: tag and data commit `bac8d66d`, pinned in [`src/mailroom_eda/config.py`](src/mailroom_eda/config.py). Consumer repositories keep their own explicit revisions.
 
 </details>
 
