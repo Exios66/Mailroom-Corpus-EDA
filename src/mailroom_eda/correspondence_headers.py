@@ -86,6 +86,8 @@ REFUSED_FILE = "header_restoration_refused.jsonl"
 #: The Hub branch the stage is published to (the v9.2.1 precedent: a branch, not a tag; ``main``
 #: and ``v9.3`` do not move). A version tag is the owner's later call.
 BRANCH = "correspondence-headers-v9.3"
+#: The tag the owner later gave the same data (2026-12-06). The card and CHANGELOG name it.
+TAG = "v9.3.1"
 CARD_SRC = Path(__file__).resolve().parents[2] / "docs" / "dataset-cards" / "mailroom-dataset.md"
 CHANGELOG_SRC = CARD_SRC.with_name("mailroom-dataset-CHANGELOG.md")
 RESTORED_FILE = "header_restoration.jsonl"
@@ -509,8 +511,8 @@ def build(base_dir: Path, stage_dir: Path, maildir_tar: Path) -> dict:
 
     shutil.copyfile(CARD_SRC, stage_dir / "README.md")
     shutil.copyfile(CHANGELOG_SRC, stage_dir / "CHANGELOG.md")
-    if BRANCH not in (stage_dir / "README.md").read_text(encoding="utf-8") \
-            or f"## [{BRANCH}]" not in (stage_dir / "CHANGELOG.md").read_text(encoding="utf-8"):
+    if TAG not in (stage_dir / "README.md").read_text(encoding="utf-8") \
+            or f"## [{TAG}]" not in (stage_dir / "CHANGELOG.md").read_text(encoding="utf-8"):
         raise AssertionError("the card or CHANGELOG does not describe the header restoration")
 
     rewritten = set(changes) | {RESTORED_FILE, REFUSED_FILE, "README.md", "CHANGELOG.md"}

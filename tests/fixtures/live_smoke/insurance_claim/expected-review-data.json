@@ -6,7 +6,7 @@
   "NOT_REVIEWED": "No decision; does not approve anything. Blank has the same meaning.",
   "REJECT": "Leave this field unlabeled; do not promote the candidate."
  },
- "packet_id": "bf5da8bda63a28f05512374dcf38c8fed66573189c8dca4fdc8453a9bec892a2",
+ "packet_id": "9fb5d27de37a8fe9e22766de88c6fd8a377d4c46b0f18966d65d0cdcdb776274",
  "producer": "labeling_batch_review/v1",
  "records": [
   {
@@ -18,7 +18,7 @@
    "chunk": "trial-claim_checklist",
    "correction_type": "array",
    "doc_class": "insurance_claim",
-   "document_id": "public-v9.3:DOC-000b010d6bbd9322",
+   "document_id": "public-v9.3.1:DOC-000b010d6bbd9322",
    "document_sha256": "5bc21b7a55ce5a81872d18f54511bb305db00f3f1b1862f989df63f4764470f2",
    "dojo_type": "entity_list:free_text",
    "eligible_for_gold": true,
@@ -86,13 +86,13 @@
      "model": "z-ai/glm-5.3-flashx-legal",
      "status": "present",
      "value": [
-      "Timely Notice: Date of Report: 2026-03-19",
       "Exclusions Cited: Electronic devices are not covered as household content.",
       "Exclusions Cited: Building materials are not covered.",
       "Exclusions Cited: Water bodies, land, and permanent vegetation are not covered.",
       "Exclusions Cited: Costs for maintenance, repair, or improvement of operated facilities are not covered.",
       "Exclusions Cited: Permanently installed fixtures are not included.",
       "Exclusions Cited: Building structure is not insured.",
+      "Timely Notice: Date of Report: 2026-03-19",
       "Proof Of Loss: Fire Brigade Report Filed: Yes (Reference: FB-2024-01-15-889)",
       "Proof Of Loss: I am submitting additional documents as requested in relation to my claim for Fire at 5 SynthStreet_1131, SynthCity_14, Synth230 01, SynthCountryA01.",
       "Amount Consistency: Estimated Damage: $850.00",
@@ -112,18 +112,18 @@
      "status": "present",
      "value": [
       "Timely Notice: Date of Report: 2026-03-19",
+      "Timely Notice: FNOL Timestamp: 2026-03-19T14:30:00Z",
       "Amount Consistency: Estimated Damage: $850.00",
       "Proof Of Loss: Fire Brigade Report Filed: Yes (Reference: FB-2024-01-15-889)",
-      "Policy Limits: Coverage Period: 2025-03-16 – 2027-03-16",
       "Exclusions Cited: Electronic devices are not covered as household content.",
       "Exclusions Cited: Building materials are not covered.",
       "Exclusions Cited: Water bodies, land, and permanent vegetation are not covered.",
       "Exclusions Cited: Costs for maintenance, repair, or improvement of operated facilities are not covered.",
       "Exclusions Cited: Permanently installed fixtures are not included.",
       "Exclusions Cited: Building structure is not insured.",
-      "Proof Of Loss: I am submitting additional documents as requested in relation to my claim for Fire at 5 SynthStreet_1131, SynthCity_14, Synth230 01, SynthCountryA01.",
-      "Amount Consistency: VAT Rate: 20%  Quantity: 1  Unit Price excl. VAT: $820.00  Total excl. VAT: $820.00",
-      "Amount Consistency: Total incl. VAT: $984.00"
+      "Proof Of Loss: Message: I am submitting additional documents as requested in relation to my claim for Fire at 5 SynthStreet_1131, SynthCity_14, Synth230 01, SynthCountryA01.",
+      "Proof Of Loss: Number of Attachments: 1",
+      "Amount Consistency: Total excl. VAT: $820.00"
      ]
     }
    ],
@@ -154,7 +154,7 @@
    "chunk": "trial-claim_checklist",
    "correction_type": "array",
    "doc_class": "insurance_claim",
-   "document_id": "public-v9.3:DOC-005e731c079ea3c5",
+   "document_id": "public-v9.3.1:DOC-005e731c079ea3c5",
    "document_sha256": "e38be042dc7850a24e5d8914f135c8d6939e25e92aa3c99ce174720f6aef8103",
    "dojo_type": "entity_list:free_text",
    "eligible_for_gold": true,
@@ -221,7 +221,7 @@
      ]
     },
     {
-     "evidence": "Coverage determination: pending",
+     "evidence": "Coverage determination:       pending",
      "evidence_spans": [
       {
        "end": 390,
