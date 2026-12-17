@@ -1,4 +1,5 @@
 {
+  "base_tag": "v9.3.1",
   "calibration": {
     "cuad": {
       "status": "not_run"
@@ -325,16 +326,16 @@
       "members": [
         {
           "expected": "correspondence",
-          "filename": "kaminski-v/_sent_mail/207.",
+          "filename": "shackleton-s/deleted_items/659.",
           "split": "train"
         },
         {
           "expected": "correspondence",
-          "filename": "kaminski-v/conferences/7.",
+          "filename": "shapiro-r/deleted_items/908.",
           "split": "train"
         }
       ],
-      "normalized_text_sha256": "3bfe4b6f049a71f42971c54666c6bc092b0b7e992a9915dd4b061642c91f5aae"
+      "normalized_text_sha256": "3b23b95bdb12999ead540d513103194594735e493d9e93eaa0dcb9c73448e88a"
     },
     {
       "cross_split": false,
@@ -351,22 +352,6 @@
         }
       ],
       "normalized_text_sha256": "e066a3cf29ae617c5b2b8e58afde9cd0245ffd98b075fddb3f6a4292571f5f0b"
-    },
-    {
-      "cross_split": false,
-      "members": [
-        {
-          "expected": "correspondence",
-          "filename": "shackleton-s/deleted_items/659.",
-          "split": "train"
-        },
-        {
-          "expected": "correspondence",
-          "filename": "shapiro-r/deleted_items/908.",
-          "split": "train"
-        }
-      ],
-      "normalized_text_sha256": "e2279054186736098ebee7461fec15987e9bf18a594f79a549a04475b992ca92"
     }
   ],
   "placeholders": {
@@ -397,7 +382,7 @@
     "flagged_intents": 25,
     "pending_cuad": 89
   },
-  "stage_digest": "2430540f0c925dd6987816ee152ee73f553875b9e9b6a63cddb569be9d09c31b",
+  "stage_digest": "217140e0edaea62ec6d24989931d0b107eed84946992c9c9e6d1329cb38f4ad7",
   "staged_counts": {
     "default/test": 321,
     "default/train": 2971,
