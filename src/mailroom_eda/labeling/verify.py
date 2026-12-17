@@ -18,9 +18,10 @@ A field value is accepted only when all of these hold:
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 STATUSES = ("present", "documented_absent", "not_found")
 _SKIP = "*_#"
@@ -91,7 +92,7 @@ class DocIndex:
     dates: frozenset[date] = frozenset()
 
     @classmethod
-    def build(cls, text: str) -> "DocIndex":
+    def build(cls, text: str) -> DocIndex:
         """Index ``text``: folded form, token set, numbers (separators removed, decimals
         kept, trailing zero decimals dropped) and every date written in it."""
         nums = frozenset(_num(n) for n in _NUMBER.findall(text))

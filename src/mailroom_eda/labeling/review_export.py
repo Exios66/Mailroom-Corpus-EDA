@@ -32,8 +32,9 @@ import hashlib
 import json
 import os
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from . import export, runner, scoring, tasks, verify
 from .registry import class_fields
@@ -453,7 +454,7 @@ def _intent_records(batch: _Batch, chunk_dir: Path, rows: Sequence[Mapping[str, 
 
 def _stage_dir(stage: Path | None) -> Path:
     """The stage directory (``ground_truth_hardened.jsonl`` inside); a path to the file also works."""
-    from .runner import DEFAULT_STAGE  # noqa: PLC0415
+    from .runner import DEFAULT_STAGE
 
     path = Path(stage) if stage is not None else DEFAULT_STAGE
     return path.parent if path.is_file() else path
@@ -499,7 +500,7 @@ def export_chunk(chunk_dir: Path, *, stage: Path | None = None,
     path; filesystem and stage-read errors propagate."""
     chunk_dir = Path(chunk_dir)
     if rows is None:
-        from .runner import load_stage  # noqa: PLC0415
+        from .runner import load_stage
 
         rows = load_stage(_stage_dir(stage))
     content = (_json(build_packet(chunk_dir, rows)) + "\n").encode("utf-8")

@@ -11,10 +11,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 import yaml
 
@@ -27,7 +28,7 @@ ABSENCE_POLICIES = frozenset({"absent_ok", "evidence_only", "never_absent"})
 SOURCES = frozenset({"deterministic", "gold", "llm"})
 
 
-@lru_cache(maxsize=None)
+@cache
 def fields_registry() -> dict[str, Any]:
     """The parsed ``fields.yaml``, with corporate subclass entity keys expanded.
 
@@ -48,13 +49,13 @@ def fields_registry() -> dict[str, Any]:
     return reg
 
 
-@lru_cache(maxsize=None)
+@cache
 def models_registry() -> dict[str, Any]:
     """The parsed ``models.yaml``."""
     return yaml.safe_load((HERE / "models.yaml").read_text(encoding="utf-8"))
 
 
-@lru_cache(maxsize=None)
+@cache
 def dojo_snapshot() -> dict[str, Any]:
     """The JSON snapshot of the Dojo catalogs (see ``scripts/labeling/snapshot_dojo.py``)."""
     return json.loads((HERE / "dojo_snapshot" / "dojo_schemas.json").read_text(encoding="utf-8"))
@@ -117,7 +118,7 @@ class Prompt:
         return _PLACEHOLDER.sub(lambda m: str(values[m.group(1)]), self.text)
 
 
-@lru_cache(maxsize=None)
+@cache
 def prompt(name: str) -> Prompt:
     """Load ``prompts/<name>.md``."""
     path = PROMPTS_DIR / f"{name}.md"

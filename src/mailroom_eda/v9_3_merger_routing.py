@@ -24,7 +24,6 @@ import hashlib
 import json
 import re
 import shutil
-from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import DATA_DIR, REPO_ID
@@ -65,7 +64,7 @@ AMENDMENT_LINE = (
 )
 
 #: One manifest sha-table entry; ``[ \t]`` so a match never spans lines.
-_ENTRY_RE = re.compile(r"^[ \t]*(\S+)[ \t]+([0-9a-f]{64})[ \t]*$", re.M)
+_ENTRY_RE = re.compile(r"^[ \t]*(\S+)[ \t]+([0-9a-f]{64})[ \t]*$", re.MULTILINE)
 
 BASE_DIR_DEFAULT = DATA_DIR / "v9_3_merger_base"
 STAGE_DIR_DEFAULT = DATA_DIR / "v9_3_merger_stage"

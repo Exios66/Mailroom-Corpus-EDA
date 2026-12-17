@@ -20,8 +20,9 @@ import random
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 PROVIDERS = ("modal", "openrouter")
@@ -64,7 +65,7 @@ class Backend:
     api_key: str = field(repr=False)
 
     @classmethod
-    def from_env(cls, provider: str, env: Mapping[str, str] | None = None) -> "Backend":
+    def from_env(cls, provider: str, env: Mapping[str, str] | None = None) -> Backend:
         """Build a backend from ``env``, defaulting to the process environment.
 
         Raises ``ProviderError`` for an unknown provider, a missing API key, or a
@@ -189,7 +190,7 @@ def served_outside_route(route: Mapping[str, Any] | None, reasoning: str, served
 
 def model_route(model: str) -> dict[str, Any]:
     """The ``route`` block for an approved model (empty for unlisted models)."""
-    from .registry import models_registry  # noqa: PLC0415
+    from .registry import models_registry
 
     return dict((models_registry()["models"].get(model) or {}).get("route") or {})
 

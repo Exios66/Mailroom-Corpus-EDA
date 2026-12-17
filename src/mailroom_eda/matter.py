@@ -63,9 +63,9 @@ def _related_ids(members: list[dict[str, Any]], index: int) -> list[str]:
 
 
 #: Re:/Fwd:/Fw:/[...] prefixes stripped (repeatedly) when normalizing subjects.
-SUBJECT_PREFIX_RE = re.compile(r"^\s*(re|fw|fwd|aw)\s*:", re.I)
+SUBJECT_PREFIX_RE = re.compile(r"^\s*(re|fw|fwd|aw)\s*:", re.IGNORECASE)
 BRACKET_PREFIX_RE = re.compile(r"^\s*\[[^\]]*\]")
-DEGENERATE_SUBJECT_RE = re.compile(r"^(re|fwd?|forwarded?|fw)\s*[:.]?\s*$", re.I)
+DEGENERATE_SUBJECT_RE = re.compile(r"^(re|fwd?|forwarded?|fw)\s*[:.]?\s*$", re.IGNORECASE)
 
 
 def _norm_message_id(value: Any) -> str:
@@ -102,7 +102,7 @@ def source_native_threads(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for custodian, crows in by_custodian.items():
         # message_id → row (normalized); only rows WITH ids participate
         id_to_row: dict[str, dict[str, Any]] = {}
-        for row in by_custodian[custodian]:
+        for row in crows:
             mid = _norm_message_id(row["_md"].get(THREAD_ROOT_KEY))
             if mid:
                 id_to_row[mid] = row
@@ -112,12 +112,12 @@ def source_native_threads(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         # shard order can put a reply before its parent.
         parent: dict[str, str] = {mid: mid for mid in id_to_row}
 
-        def find(x: str) -> str:
+        def find(x: str, parent: dict[str, str] = parent) -> str:
             while parent.get(x, x) != x:
                 x = parent[x]
             return x
 
-        for row in by_custodian[custodian]:
+        for row in crows:
             mid = _norm_message_id(row["_md"].get(THREAD_ROOT_KEY))
             if not mid:
                 continue
@@ -129,7 +129,7 @@ def source_native_threads(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     parent[b] = a
 
         threads: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for row in by_custodian[custodian]:
+        for row in crows:
             mid = _norm_message_id(row["_md"].get(THREAD_ROOT_KEY))
             if mid and mid in parent:
                 threads[find(mid)].append(row)
@@ -138,7 +138,6 @@ def source_native_threads(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if len(members) < 2:
                 continue  # singletons are standalone documents — no matter
             members.sort(key=lambda r: str(r["_md"].get("date") or ""))
-            root_mid = _norm_message_id(members[0]["_md"].get(THREAD_ROOT_KEY))
             matter_id = f"MATTER-ENRON-{custodian}-{root_id[:24]}"
             for position, row in enumerate(members):
                 out.append(
@@ -197,8 +196,8 @@ def _row_subject(row: dict[str, Any]) -> str:
             from .intent_backfill import extract_subject
 
             subject = extract_subject(str(row.get("doc_text") or ""))
-        except Exception:
-            m = re.search(r"^subject:\s*(.*)$", str(row.get("doc_text") or ""), re.I | re.M)
+        except Exception:  # noqa: BLE001  (any failure falls back to the plain Subject: line)
+            m = re.search(r"^subject:\s*(.*)$", str(row.get("doc_text") or ""), re.IGNORECASE | re.MULTILINE)
             subject = m.group(1) if m else ""
     return subject
 
@@ -221,7 +220,7 @@ def heuristic_subject_threads(
 
     def parse_date(text: str) -> datetime | None:
         try:
-            return datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+            return datetime.fromisoformat(str(text))
         except ValueError:
             return None
 

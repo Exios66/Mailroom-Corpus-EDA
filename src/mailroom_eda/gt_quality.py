@@ -32,9 +32,10 @@ import json
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from typing import Any, Iterable
+from typing import Any
 
 from mailroom_eda.config import REPO_DATA_REVISION, REPO_ID, REPO_REVISION, REPO_TAG
 from mailroom_eda.gt_presence import (
@@ -54,7 +55,7 @@ from mailroom_eda.v8_build import (
     INTENT_COVERAGE_DET,
     INTENT_DATA_RECORD,
 )
-from mailroom_eda.v9_build import CORRESPONDENCE_INTENTS, CORP_SUBCLASS_INTENT
+from mailroom_eda.v9_build import CORP_SUBCLASS_INTENT, CORRESPONDENCE_INTENTS
 
 HUB_TAG = REPO_TAG
 HUB_REVISION = REPO_REVISION
@@ -309,9 +310,8 @@ def _check_populated_field(row: dict[str, Any], field: str, text: str) -> str | 
         if not 0.0 <= confidence <= 1.0:
             return "intent_confidence outside [0, 1]"
     elif field in ("subject_matter", "label_evidence", "damages_description",
-                    "sentiment_evidence", "content_topic", "topic_evidence"):
-        if len(text) < 2:
-            return f"{field} is too short"
+                    "sentiment_evidence", "content_topic", "topic_evidence") and len(text) < 2:
+        return f"{field} is too short"
     return None
 
 
@@ -568,14 +568,14 @@ def render_markdown(
     lines = [
         "# v9.1 ground-truth backfill and quality",
         "",
-        f"Dataset `{summary['dataset']}` tag `{summary['tag']}` "
+        (f"Dataset `{summary['dataset']}` tag `{summary['tag']}` "
         f"(`{summary['revision']}`), data commit `{summary['data_revision']}`. "
-        f"{summary['rows']} rows.",
+        f"{summary['rows']} rows."),
         "",
-        "Golden CUAD clause maps and golden MAUD clause maps are not graded. "
+        ("Golden CUAD clause maps and golden MAUD clause maps are not graded. "
         "The unfinished queue is pending annotation plus any structure or "
         "format error. Heuristic provenance and thin subjects are listed as "
-        "later upgrades, not as this queue.",
+        "later upgrades, not as this queue."),
         "",
         "## Counts",
         "",
@@ -586,9 +586,9 @@ def render_markdown(
         f"- documents in the spend queue: {len(targets)}",
         f"- chunks of {QUEUE_CHUNK_DOCS}: {len(plan)}",
         "",
-        "Each chunk is one labeling invocation on two L4s "
+        ("Each chunk is one labeling invocation on two L4s "
         "(`Qwen/Qwen3-14B-AWQ`, 16 requests in flight) with a $2 projected cap. "
-        "Do not submit the queue as one job.",
+        "Do not submit the queue as one job."),
         "",
         "## Cells",
         "",
