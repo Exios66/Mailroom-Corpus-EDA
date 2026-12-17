@@ -255,7 +255,7 @@ def _relabel_labels(out: Ingested, d: Path, approval: Mapping[str, Any], label: 
 
 def _gold_corrections(out: Ingested, labels_root: Path) -> None:
     """User-accepted corrections of gold labels (``gold-corrections.csv``), as overrides."""
-    from .operate import GOLD_CORRECTIONS  # noqa: PLC0415
+    from .operate import GOLD_CORRECTIONS, correction_is_absence  # noqa: PLC0415
 
     path = Path(labels_root) / GOLD_CORRECTIONS
     if not path.exists():
@@ -265,14 +265,15 @@ def _gold_corrections(out: Ingested, labels_root: Path) -> None:
         for f, spec in fields.items():
             types.setdefault(f, set()).add(spec["type"])
     for c in export.read_csv(path):
-        if not (c.get("decided_by") and c.get("gold_now") and c.get("filename")) or c.get("gold_was") is None:
-            raise SystemExit(f"{path}: every correction needs filename, gold_was, gold_now and decided_by "
-                             f"({c.get('filename')})")
+        if not c.get("filename") or c.get("gold_was") is None:
+            raise SystemExit(f"{path}: every correction needs filename and gold_was ({c.get('filename')})")
+        absent = correction_is_absence(c, path)
         kinds = types.get(c["field"], set())
-        values = [decode(c["gold_now"], t) for t in sorted(kinds)]
+        values = [None if absent else decode(c["gold_now"], t) for t in sorted(kinds)]
         if not values or any(v != values[0] for v in values):
             raise SystemExit(f"{path}: {c['field']!r} has no single registered type ({sorted(kinds)})")
-        out.put(c["document_id"], c["field"], Label(values[0], "populated", (),
+        presence = "schema_documented_absence" if absent else "populated"
+        out.put(c["document_id"], c["field"], Label(values[0], presence, (),
                                                     f"override:gold_correction:{c['decided_by']}",
                                                     "gold-corrections", override=True,
                                                     target=(c["filename"], c["gold_was"])))

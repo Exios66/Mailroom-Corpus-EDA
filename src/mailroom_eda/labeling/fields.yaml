@@ -103,7 +103,9 @@ classes:
       claim_type: {type: label, source: gold, absence: never_absent}
       date_of_loss: {type: date, source: gold, absence: absent_ok}
       date_filed: {type: date, source: gold, absence: absent_ok}
-      claimed_amount: {type: money, source: gold, absence: never_absent}
+      # absent_ok since v10: the CMS carrier/inpatient/outpatient notices print only what Medicare
+      # paid, never a claimed charge (labeling/gold_fixes.py)
+      claimed_amount: {type: money, source: gold, absence: absent_ok}
       adjuster: {type: name, source: gold, absence: absent_ok}
       damages_description: {type: free_text, source: gold, absence: never_absent}
       coverage_determination: {type: label, source: gold, absence: never_absent}
