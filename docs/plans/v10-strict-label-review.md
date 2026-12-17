@@ -125,15 +125,15 @@ PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling.strict_review spec --cl
 
 # calibrate (plan first, then the paid run)
 PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling.strict_review calibrate \
-  --stage data/v9_3_1/base --out docs/reports/audits/v10_labels/strict_review/calibration --plan-only
+  --stage data/v9_3_1/base --out docs/reports/audits/v10_strict_review/calibration --plan-only
 PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling.strict_review calibrate \
-  --stage data/v9_3_1/base --out docs/reports/audits/v10_labels/strict_review/calibration \
+  --stage data/v9_3_1/base --out docs/reports/audits/v10_strict_review/calibration \
   --initials XX --cap-usd 15
 
 # review a chunk's proposals (refused until the calibration passes)
 PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling.strict_review review \
   --stage data/v9_3_1/base --fields-csv docs/reports/audits/v10_labels/<chunk>/fields.csv \
-  --calibration docs/reports/audits/v10_labels/strict_review/calibration/calibration.json \
+  --calibration docs/reports/audits/v10_strict_review/calibration/calibration.json \
   --out docs/reports/audits/v10_labels/<chunk>/strict_review --initials XX --cap-usd 10
 ```
 
@@ -149,3 +149,41 @@ PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling.strict_review review \
 4. Extend the calibration set to the campaign's own fields (contract and merger entities,
    correspondence sender and recipient) once the first reviewed chunk's human verdicts
    exist as gold.
+
+## First calibration: 2026-12-17, JJB, $15 cap, v9.3.1
+
+Output: `docs/reports/audits/v10_strict_review/calibration/` (`calibration.json`,
+`verdicts.jsonl`, `calls.jsonl`, `strict_review.csv`).
+
+**Run.** 140 requests. Spent **$3.55**. Every reply ended normally, and every reply was
+served by `claude-opus-5-5`, with no fallback.
+
+**Seeded errors.** Caught 221 of 221 (100 %), across every kind.
+
+**Gold.** Accepted 128 of 178 (71.9 %), below the 80 % bar, so **the gate did not pass**.
+`review` stays refused.
+
+The 50 rejected gold labels are not the reviewer being too strict. They fall into two groups.
+
+**The calibration's own construction**, to be fixed before the next run:
+
+- `intent` (9): the evidence quote given was the first 300 characters of the message, its
+  headers. The reviewer correctly said the quote does not support the label.
+- `claimed_amount` (10): the gold value is stored normalized (`6650.0`). The money rule
+  asks for the amount as printed (`$6,650.00`).
+
+**Gold that misses the v10 specification.** These are candidates for the v10 corrections
+list, each to be confirmed by a person:
+
+- `date_filed` (13): the value is the service or discharge date. These CMS documents print
+  no filing date.
+- `claimed_amount` (9): the value is the amount Medicare paid, not the amount claimed.
+- `insurer` (3): "CMS Medicare" where the document prints "CMS Medicare Part D" (2), and a
+  product name given as the insurer (1).
+- `entity_name` (5): case or punctuation that differs from the printed name (3), a
+  successor company given instead of the defined party (1), and one name picked from a list
+  of about 65 registrants (1).
+- `intent` (1): a status reply labeled `meeting_invite`.
+
+The bar stays where it is. A gold label counts against the reviewer only once a person
+has confirmed it is correct.
