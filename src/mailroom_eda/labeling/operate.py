@@ -27,9 +27,10 @@ import sys
 import urllib.parse
 import urllib.request
 from collections import Counter
-from datetime import datetime, timezone
+from collections.abc import Callable, Collection, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, Collection, Mapping, Sequence
+from typing import Any
 
 import yaml
 
@@ -47,7 +48,7 @@ SAMPLE_SIZE = 20
 
 def _now() -> str:
     """UTC timestamp."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # ---------------------------------------------------------------- campaign chunks
@@ -130,7 +131,7 @@ def auto_restore(args: argparse.Namespace, *, api: Any = None) -> list[Path]:
     return wrote
 
 
-def load_interim(args: argparse.Namespace, rows: Sequence[Mapping[str, Any]]) -> "interim.Overlay | None":
+def load_interim(args: argparse.Namespace, rows: Sequence[Mapping[str, Any]]) -> interim.Overlay | None:
     """The sandbox overlay for ``rows`` when ``args.sandbox`` holds one (else ``None``, one line)."""
     sandbox = getattr(args, "sandbox", None)
     pinned = (campaign(getattr(args, "campaign", "v10")).get("interim_overlay") or {}).get("manifest_sha256")
@@ -214,8 +215,8 @@ def winner_refs(entry: Mapping[str, Any]) -> set[str]:
     return {str(m) for m in parts if str(m).startswith("winner_of_")}
 
 
-def remap_reasoning(reasoning: "str | Mapping[str, str]", old: Sequence[str],
-                    new: Sequence[str]) -> "str | dict[str, str]":
+def remap_reasoning(reasoning: str | Mapping[str, str], old: Sequence[str],
+                    new: Sequence[str]) -> str | dict[str, str]:
     """``reasoning`` for the models that replaced ``old`` (position for position, as
     ``chunk_models`` swaps them); a single level is unchanged."""
     if not isinstance(reasoning, Mapping):
@@ -223,7 +224,7 @@ def remap_reasoning(reasoning: "str | Mapping[str, str]", old: Sequence[str],
     return runner.reasoning_spec({n: reasoning[o] for o, n in zip(old, new)})
 
 
-def resolve(name: str, entry: Mapping[str, Any]) -> tuple[list[str], "str | dict[str, str]"]:
+def resolve(name: str, entry: Mapping[str, Any]) -> tuple[list[str], str | dict[str, str]]:
     """Models and reasoning for a chunk, replacing ``winner_of_<id>`` with the approved arm.
 
     The entry's ``reasoning`` is one level for every model, or ``{model: level}`` (a mixed
@@ -386,7 +387,7 @@ def ping_problems(log: Sequence[Mapping[str, Any]], routes: Sequence[tuple[str, 
     exact parameters a chunk sends, so a route that changed (for example reasoning that
     can no longer be turned off) is caught before a chunk spends on it.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     out = []
     for model, reasoning in routes:
         # per-provider and real-document probes answer other questions (which provider
@@ -403,7 +404,7 @@ def ping_problems(log: Sequence[Mapping[str, Any]], routes: Sequence[tuple[str, 
                 or last.get("used_schema") is not True:  # a json_object fallback is not the strict schema
             out.append(f"{name}: latest ping failed: {str(last.get('error') or last.get('response'))[:160]}")
             continue
-        age = (now - datetime.fromisoformat(str(last["utc"]).replace("Z", "+00:00"))).total_seconds() / 3600
+        age = (now - datetime.fromisoformat(str(last["utc"]))).total_seconds() / 3600
         if age > max_age_hours:
             out.append(f"{name}: latest passing ping is older than {max_age_hours:g}h ({age:.0f}h)")
     return out
@@ -894,7 +895,7 @@ def gate_intent_relabel(picked: Sequence[Mapping[str, Any]], out_dir: Path, mode
     """Decide every email of a relabel chunk into ``decisions.csv`` (reviewer columns kept
     across re-gates). Passes when both models answered both passes on every email, every
     adjudicated email has a reviewer decision (an intent or ``keep``), and it is signed off."""
-    from ..intent_backfill import CANONICAL_INTENTS  # noqa: PLC0415
+    from ..intent_backfill import CANONICAL_INTENTS
 
     recs = {(r["document_id"], r["model"]): r for r in export.read_journal(out_dir / "intent-labels.jsonl")}
     path = out_dir / "decisions.csv"
@@ -946,7 +947,7 @@ def gate_intent_relabel(picked: Sequence[Mapping[str, Any]], out_dir: Path, mode
 def gate_result(name: str, entry: Mapping[str, Any], arm: int | None, out: Path, stage: Path,
                 signed_off: bool = False, sandbox: Path | None = None) -> dict[str, Any]:
     """Score one chunk arm's gate from its output directory (offline)."""
-    from .. import v9_4_revision as v94  # noqa: PLC0415
+    from .. import v9_4_revision as v94
 
     if entry["gate"]["kind"] == "resolved":
         return gate_resolved(name, entry, out, stage, sandbox=sandbox)
@@ -1034,7 +1035,7 @@ def gate_result(name: str, entry: Mapping[str, Any], arm: int | None, out: Path,
 def cuad_per_document(gold_rows: Sequence[Mapping[str, Any]], journal: Sequence[Mapping[str, Any]],
                       vocab: Sequence[str]) -> list[dict[str, Any]]:
     """Per-document category tp/fp/fn, scored as ``v9_4_revision.score_cuad_calibration`` does."""
-    from .. import v9_4_revision as v94  # noqa: PLC0415
+    from .. import v9_4_revision as v94
 
     folded = v94.fold_journal(journal)
     out = []
@@ -1068,7 +1069,7 @@ BOOTSTRAP_N, BOOTSTRAP_SEED, NON_INFERIORITY_MARGIN = 2000, 42, 0.05
 
 
 def _metric(docs: Sequence[Mapping[str, Any]], metric: str) -> float:
-    from .. import v9_4_revision as v94  # noqa: PLC0415
+    from .. import v9_4_revision as v94
 
     if metric == "micro_f1":
         tp, fp, fn = (sum(d[k] for d in docs) for k in ("tp", "fp", "fn"))
@@ -1081,7 +1082,7 @@ def _metric(docs: Sequence[Mapping[str, Any]], metric: str) -> float:
 def paired_bootstrap(a: Sequence[Mapping[str, Any]], b: Sequence[Mapping[str, Any]], metric: str,
                      n: int = BOOTSTRAP_N, seed: int = BOOTSTRAP_SEED) -> tuple[float, float, float]:
     """(point, lo95, hi95) of metric(b) - metric(a), resampling the shared documents."""
-    import random  # noqa: PLC0415
+    import random
 
     da, db = {d["document_id"]: d for d in a}, {d["document_id"]: d for d in b}
     ids = sorted(set(da) & set(db))
@@ -1202,9 +1203,9 @@ def cmd_bakeoff(args: argparse.Namespace) -> int:
     for r in rank["table"]:
         tag = "PRIMARY" if r["primary"] else "SECOND" if r["second"] else r["excluded"] or (
             "" if r["eligible"] == "yes" else r["eligible"])
-        print(f"{r['model']:40} {str(r['reasoning']):9} {r['score']:6.3f} {r['vs_primary']:+8.3f} "
+        print(f"{r['model']:40} {r['reasoning']!s:9} {r['score']:6.3f} {r['vs_primary']:+8.3f} "
               f"{r['lo95']:+7.3f} {r['hi95']:+7.3f} {r['cost_usd']:7.3f}  {tag}")
-    pick = lambda a: a and {"model": _arm_model(a), "reasoning": a["gate"].get("reasoning"),  # noqa: E731
+    pick = lambda a: a and {"model": _arm_model(a), "reasoning": a["gate"].get("reasoning"),
                             "arm": a["gate"].get("arm")}
     saved = {"chunk": str(args.id), "metric": metric, "margin": rank["margin"], "primary": pick(rank["primary"]),
              "second": pick(rank["second"]), "table": rank["table"], "ranked_utc": _now()}
@@ -1243,7 +1244,7 @@ def _span_text(span: Any) -> str:
 def _inspect_items(rows: Mapping[str, Mapping[str, Any]], records: Sequence[Mapping[str, Any]],
                    task: str) -> list[tuple[bool, str, list[str]]]:
     """(disagrees, document_id, markdown lines) per labeled document."""
-    from .. import v9_4_revision as v94  # noqa: PLC0415
+    from .. import v9_4_revision as v94
 
     items = []
     if task == "intent":
@@ -1303,7 +1304,7 @@ def inspect_report(rows: Sequence[Mapping[str, Any]], records: Sequence[Mapping[
                    n: int = 8, calls: Sequence[Mapping[str, Any]] = ()) -> str:
     """Markdown for ``n`` documents (disagreements first, then a seeded sample) to read
     against the documents before any ``gate --approve``."""
-    import random  # noqa: PLC0415
+    import random
 
     by_id = {tasks._ids(r)[0]: r for r in rows}
     items = _inspect_items(by_id, records, task)
@@ -1313,13 +1314,13 @@ def inspect_report(rows: Sequence[Mapping[str, Any]], records: Sequence[Mapping[
     served: dict[str, set[str]] = {}
     for c in calls:
         served.setdefault(str(c.get("document_id")), set()).add(str(c.get("served_provider") or "?"))
-    out = [f"# inspect: {task}, {min(n, len(items))} of {len(items)} documents "
-           f"({sum(it[0] for it in items)} disagree)", ""]
+    out = [(f"# inspect: {task}, {min(n, len(items))} of {len(items)} documents "
+           f"({sum(it[0] for it in items)} disagree)"), ""]
     for split, doc, lines in items[:n]:
         row = by_id[doc]
         out += [f"## {doc} {'(DISAGREES)' if split else ''}".rstrip(),
-                f"`{row.get('filename')}` · split {row.get('split')} · served by "
-                f"{', '.join(sorted(served.get(doc, set()))) or '?'}", "", *lines, ""]
+                (f"`{row.get('filename')}` · split {row.get('split')} · served by "
+                f"{', '.join(sorted(served.get(doc, set()))) or '?'}"), "", *lines, ""]
     return "\n".join(out)
 
 
@@ -1437,7 +1438,7 @@ def step_gate_path(out: Path, entry: Mapping[str, Any]) -> Path:
 
 def gate_conformance(name: str, entry: Mapping[str, Any], out: Path, stage: Path) -> dict[str, Any]:
     """Step gate for chunks 0 and 11: the listed v10 conformance gates over the built stage."""
-    from .. import v10_conformance  # noqa: PLC0415
+    from .. import v10_conformance
 
     built = ROOT / str(entry.get("stage") or "data/v10/stage")
     if not (built / "manifest.json").exists():
@@ -1482,7 +1483,7 @@ def cmd_adjudicate(args: argparse.Namespace) -> int:
     return auto_checkpoint(args, f"adjudicate ({len(items)} open)")
 
 
-def pin_violations(calls: Sequence[Mapping[str, Any]], reasoning: "str | Mapping[str, str]") -> list[str]:
+def pin_violations(calls: Sequence[Mapping[str, Any]], reasoning: str | Mapping[str, str]) -> list[str]:
     """``"<model> via <provider>"`` for each answer served outside its model's route pin
     (at the reasoning level that model ran at)."""
     out: set[str] = set()
@@ -1499,7 +1500,7 @@ UNREASONED_MAX_SHARE = 0.5
 UNREASONED_MIN_ZEROS = 3
 
 
-def unreasoned_providers(calls: Sequence[Mapping[str, Any]], reasoning: "str | Mapping[str, str]") -> dict[str, str]:
+def unreasoned_providers(calls: Sequence[Mapping[str, Any]], reasoning: str | Mapping[str, str]) -> dict[str, str]:
     """``{"<model> via <provider>": "<zero>/<n>"}`` where most answers at a reasoning level
     other than off spent 0 reasoning tokens: that provider is not honouring the level.
 
@@ -1523,7 +1524,7 @@ def bakeoff_guard(name: str, entry: Mapping[str, Any], res: Mapping[str, Any], o
     """Approving a bake-off arm picks the model later chunks use (``winner_of_<id>``): it must
     be the arm ``labeling bakeoff`` chose. A holdout chunk (``1h``) follows its chunk's pick."""
     cid = str(entry["id"])
-    base = cid[:-1] if cid.endswith("h") else cid
+    base = cid.removesuffix("h")
     if sum(str(c["id"]) == cid for c in campaign(name)["chunks"]) < 2 or override:
         return
     path = out / f"{base}.bakeoff.json"
@@ -1756,7 +1757,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     def prompts_synced() -> tuple[bool, str]:
         """The plan quotes every prompt verbatim."""
         proc = subprocess.run([sys.executable, str(ROOT / "scripts/labeling/sync_plan_prompts.py"), "--check"],
-                              capture_output=True, text=True)
+                              check=False, capture_output=True, text=True)
         return proc.returncode == 0, proc.stdout.strip()
 
     check("plan prompts", prompts_synced)
@@ -1882,7 +1883,7 @@ def cmd_ping(args: argparse.Namespace, chat=providers.chat, key_status=providers
         msgs, schema, probe = req.messages, req.schema, f"real_doc:{req.document_id}"
         enum = set(schema["properties"]["intent"]["enum"])
 
-        def answered(parsed: Any) -> bool:  # noqa: F811
+        def answered(parsed: Any) -> bool:
             return isinstance(parsed, dict) and parsed.get("intent") in enum
     failures = 0
     log = args.out / "ping.jsonl"
@@ -1938,12 +1939,12 @@ def check_class(folder: Path) -> tuple[list[str], dict[str, str]]:
     ``validate_registry`` runs and each new task renders one request for a placeholder row.
     Returns (problems, {task: rendered user message}).
     """
-    import copy  # noqa: PLC0415
-    import shutil  # noqa: PLC0415
-    import tempfile  # noqa: PLC0415
-    from unittest import mock  # noqa: PLC0415
+    import copy
+    import shutil
+    import tempfile
+    from unittest import mock
 
-    from . import registry  # noqa: PLC0415
+    from . import registry
 
     folder = Path(folder)
     spec_path = folder / "fields.yaml"
@@ -2022,7 +2023,7 @@ def add_commands(sub: Any) -> None:
         p.add_argument("--no-restore", action="store_true",
                        help=f"do not first pull staged files missing locally from {checkpoint.STAGING_REPO}")
 
-    from . import jev  # noqa: PLC0415
+    from . import jev
 
     jev.add_command(sub, common)
     p = sub.add_parser("chunk", help="run one campaign chunk as campaign.yaml defines it")

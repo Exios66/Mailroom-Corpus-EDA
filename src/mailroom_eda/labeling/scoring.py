@@ -11,9 +11,10 @@ import argparse
 import json
 import re
 from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from . import export, verify
 from .registry import dojo_snapshot, fields_registry, vocabulary

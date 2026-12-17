@@ -45,7 +45,7 @@ import hashlib
 import json
 import re
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -642,10 +642,10 @@ def render_manifest_v9_3(old_manifest: str, sha_updates: dict[str, str], built_u
             header = header[: i + 1] + [
                 f"built_utc  : {built_utc}",
                 f"revision   : {REVISION_LINE}",
-                f"labels_version: {LABELS_VERSION} "
+                (f"labels_version: {LABELS_VERSION} "
                 f"(corporate gt_presence per-subclass entity regime from "
                 f"llm_dojo_scoring.corporate_record_schema; label-only — row set / "
-                f"identity / content unchanged, populated values unchanged)",
+                f"identity / content unchanged, populated values unchanged)"),
             ] + header[i + 1 :]
             break
     return "\n".join(
@@ -768,7 +768,7 @@ def build_all(
         for p in sorted(stage_dir.rglob("*"))
         if p.is_file() and p.name != "manifest.txt"
     }
-    built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    built_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     old_manifest = (branch_dir / "manifest.txt").read_text(encoding="utf-8")
     new_manifest = render_manifest_v9_3(old_manifest, sha_updates, built_utc)
     (stage_dir / "manifest.txt").write_text(new_manifest, encoding="utf-8")
@@ -793,7 +793,7 @@ def _verify_manifest_sha_table(stage_dir: Path) -> None:
     """Gate (f), verdict: every sha256 row in the staged manifest recomputes
     from the staged bytes themselves (a regeneration, not a copy-paste)."""
     manifest = (stage_dir / "manifest.txt").read_text(encoding="utf-8")
-    table = re.findall(r"^\s*(\S+)\s+([0-9a-f]{64})\s*$", manifest, flags=re.M)
+    table = re.findall(r"^\s*(\S+)\s+([0-9a-f]{64})\s*$", manifest, flags=re.MULTILINE)
     if not table:
         raise AssertionError("manifest sha table missing")
     for rel, sha in table:

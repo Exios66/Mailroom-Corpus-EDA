@@ -61,10 +61,11 @@ import random
 import re
 import shutil
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 from .config import DATA_DIR, ROOT
 from .dataset_export import assign_split, safe_jsonl_line
@@ -621,26 +622,26 @@ _DATEISH = re.compile(
     r"\d|\b(day|date|month|year|term|period|anniversary|effective|expir|terminat|until|"
     r"upon|closing|commence|execution|signing|"
     r"january|february|march|april|may|june|july|august|september|october|november|december)",
-    re.I,
+    re.IGNORECASE,
 )
 #: Light, deliberately permissive semantic probes. A span that fails its
 #: probe cannot be the named clause (e.g. a Governing Law span that never
 #: mentions law); it is dropped, never rewritten.
 SEMANTIC_PROBES: dict[str, re.Pattern] = {
-    "Governing Law": re.compile(r"\blaws?\b|govern|constru|jurisdiction", re.I),
+    "Governing Law": re.compile(r"\blaws?\b|govern|constru|jurisdiction", re.IGNORECASE),
     "Agreement Date": _DATEISH,
     "Effective Date": _DATEISH,
     "Expiration Date": _DATEISH,
     "Renewal Term": _DATEISH,
     "Notice Period To Terminate Renewal": _DATEISH,
     "Warranty Duration": _DATEISH,
-    "Audit Rights": re.compile(r"audit|inspect|\bbooks\b|records|examin", re.I),
-    "Insurance": re.compile(r"insur", re.I),
-    "Covenant Not To Sue": re.compile(r"\bsue\b|\bsuit|claim|challeng|contest", re.I),
+    "Audit Rights": re.compile(r"audit|inspect|\bbooks\b|records|examin", re.IGNORECASE),
+    "Insurance": re.compile(r"insur", re.IGNORECASE),
+    "Covenant Not To Sue": re.compile(r"\bsue\b|\bsuit|claim|challeng|contest", re.IGNORECASE),
     # CUAD: a license that extends to a party's affiliates; both words needed
-    "Affiliate License-Licensee": re.compile(r"(?=.*affiliat)(?=.*licen)", re.I | re.S),
-    "Affiliate License-Licensor": re.compile(r"(?=.*affiliat)(?=.*licen)", re.I | re.S),
-    "Source Code Escrow": re.compile(r"escrow|source code", re.I),
+    "Affiliate License-Licensee": re.compile(r"(?=.*affiliat)(?=.*licen)", re.IGNORECASE | re.DOTALL),
+    "Affiliate License-Licensor": re.compile(r"(?=.*affiliat)(?=.*licen)", re.IGNORECASE | re.DOTALL),
+    "Source Code Escrow": re.compile(r"escrow|source code", re.IGNORECASE),
 }
 #: Document Name must come from the opening of the filing.
 DOCUMENT_NAME_MAX_START = 5000
@@ -735,9 +736,7 @@ def fold_journal(records: Sequence[Mapping[str, Any]], key: str = "filename") ->
             folded[k] = rec
         elif cur.get("accepted") and not rec.get("accepted"):
             continue
-        elif rec.get("accepted") and cur.get("accepted"):
-            folded[k] = rec
-        elif int(rec.get("span_count") or 0) > int(cur.get("span_count") or 0):
+        elif rec.get("accepted") and cur.get("accepted") or int(rec.get("span_count") or 0) > int(cur.get("span_count") or 0):
             folded[k] = rec
     return folded
 
@@ -906,7 +905,7 @@ def run_intent_pass(
             a = llm_label_one(text, model, api_key, base_url, extract_subject(text))
             b = llm_label_one(strip_email_headers(text), model, api_key, base_url, "")
             rec = {"filename": row["filename"], "model": model, "pass_a": a, "pass_b": b,
-                   "labeled_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                   "labeled_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
             fh.write(safe_jsonl_line(rec) + "\n")
             fh.flush()
             records.append(rec)
@@ -1194,21 +1193,21 @@ def write_review_pack(rows: Sequence[Mapping[str, Any]], verdicts: Sequence[Mapp
     lines = [
         "# v9.4 CUAD label spot-check pack",
         "",
-        f"A random {frac:.0%} sample ({k} of {len(ingested)}) of SEC EDGAR EX-10 contracts whose "
+        (f"A random {frac:.0%} sample ({k} of {len(ingested)}) of SEC EDGAR EX-10 contracts whose "
         "`cuad_clause_labels` were filled from the Modal LLM journal in v9.4. Every span below "
         "already passed the automatic checks (verbatim at its offset, closed CUAD vocabulary, "
-        "semantic probe, quality floor). A reviewer should confirm the span is the named clause.",
+        "semantic probe, quality floor). A reviewer should confirm the span is the named clause."),
         "",
-        "Mark each line in the CSV `reviewer_verdict` column as `ok`, `wrong_category` or "
-        "`not_a_clause`.",
+        ("Mark each line in the CSV `reviewer_verdict` column as `ok`, `wrong_category` or "
+        "`not_a_clause`."),
         "",
     ]
     csv_rows = []
     for fn in sample:
         row = by_fn[fn]
         labels = _json_obj(row["gt_fields"]["cuad_clause_labels"])
-        lines += [f"## `{fn}`", "", f"subclass: {row.get('expected_subclass')}, "
-                  f"model: `{row.get('annotation_model')}`", "",
+        lines += [f"## `{fn}`", "", (f"subclass: {row.get('expected_subclass')}, "
+                  f"model: `{row.get('annotation_model')}`"), "",
                   "| category | offset | span |", "|---|---:|---|"]
         for name in sorted(labels):
             for span in labels[name]:
@@ -1241,15 +1240,15 @@ def render_audit_md(report: Mapping[str, Any]) -> str:
     lines = [
         "# v9.4 dedup + label-completion audit",
         "",
-        f"Input: {base} {'release' if base == BASE_TAG else 'stage'} ({EXPECTED_BASE_ROWS:,} rows). Output: {d['stats']['rows']:,} rows. "
-        f"Generated by `src/mailroom_eda/v9_4_revision.py` (plan `{PLAN_REF}`).",
+        (f"Input: {base} {'release' if base == BASE_TAG else 'stage'} ({EXPECTED_BASE_ROWS:,} rows). Output: {d['stats']['rows']:,} rows. "
+        f"Generated by `src/mailroom_eda/v9_4_revision.py` (plan `{PLAN_REF}`)."),
         "",
         "## Duplicates removed",
         "",
-        "Survivor rule: richest annotation, then no copy marker such as `(1)`, then the `train` "
+        ("Survivor rule: richest annotation, then no copy marker such as `(1)`, then the `train` "
         "split, then the smallest filename. A verified upstream defect overrides the rule "
         "(basis `upstream_defect`, notes below). A test row whose normalized text equals a train "
-        "row's is dropped (basis `cross_split_near_duplicate`; the sha shown is the survivor's).",
+        "row's is dropped (basis `cross_split_near_duplicate`; the sha shown is the survivor's)."),
         "",
         "| content_sha256 | survivor | removed | basis | label conflict |",
         "|---|---|---|---|---|",
@@ -1264,9 +1263,9 @@ def render_audit_md(report: Mapping[str, Any]) -> str:
         if ov:
             ev = "; ".join(f"`{k}` {a}/{b} MAUD evidence excerpts found in the text"
                            for k, (a, b) in ov["evidence"].items())
-            lines += ["", f"**`{g['survivor']}` kept ({g['survivor_basis']}).** {ov['note']}. "
+            lines += ["", (f"**`{g['survivor']}` kept ({g['survivor_basis']}).** {ov['note']}. "
                       f"Source: {ov['source']}. Evidence: {ev}. Recompute with "
-                      "`scripts/audit/verify_maud_duplicate.py --check`."]
+                      "`scripts/audit/verify_maud_duplicate.py --check`.")]
     lines += ["", f"Class deltas: {d['stats']['class_deltas']}. Splits after: {d['stats']['splits']}.",
               "", "## Near duplicates (report only)", ""]
     for g in d["groups"]:
@@ -1281,17 +1280,17 @@ def render_audit_md(report: Mapping[str, Any]) -> str:
         lines.append("None: no two texts are equal after normalization without being byte-equal.")
     p = report["placeholders"]
     lines += ["", "## Placeholder strings scrubbed", "",
-              f"{p['rows']} rows, {p['cells']} cells set from `nan`/`None`/`null` to `\"\"`. "
-              f"Presence codes unchanged. By source and key:", ""]
+              (f"{p['rows']} rows, {p['cells']} cells set from `nan`/`None`/`null` to `\"\"`. "
+              f"Presence codes unchanged. By source and key:"), ""]
     for k, v in sorted(p["by_source_key"].items()):
         lines.append(f"- `{k}`: {v}")
     c = report["cuad"]
     lines += ["", "## CUAD clause labels on SEC EDGAR EX-10", "",
-              f"Journal: `{report['cuad_journal'] or 'none'}` (sha256 `{c.get('journal_sha256', '')}`, "
+              (f"Journal: `{report['cuad_journal'] or 'none'}` (sha256 `{c.get('journal_sha256', '')}`, "
               f"models {c.get('journal_models', [])}). Approved labeler: `{LABEL_MODEL}`; records from "
               f"any other model are ignored ({c.get('unapproved_records', 0)} here). Labels are ingested "
               f"only after that model passes calibration. Every record's `document_id` must match the "
-              f"row it is filed under. Outcome: {c.get('held') or c['counts'] or 'no journal'}.", "",
+              f"row it is filed under. Outcome: {c.get('held') or c['counts'] or 'no journal'}."), "",
               "| filename | status | detail |", "|---|---|---|"]
     for v in sorted(c["verdicts"], key=lambda v: (v["status"], v["filename"])):
         if v["status"] == "ingested":
@@ -1310,16 +1309,16 @@ def render_audit_md(report: Mapping[str, Any]) -> str:
     cal = report["calibration"]
     floors = CALIBRATION_THRESHOLDS
     lines += ["", "## Calibration against expert labels (gates ingest and publish)", "",
-              f"Model under test: `{LABEL_MODEL}`. Floors: CUAD {floors['cuad']} on the fixed "
+              (f"Model under test: `{LABEL_MODEL}`. Floors: CUAD {floors['cuad']} on the fixed "
               f"{CUAD_CALIBRATION_SAMPLE}-contract golden sample; intent {floors['intent']} on the "
-              "manual correspondence labels.", "",
+              "manual correspondence labels."), "",
               f"- CUAD (category presence vs golden CUAD): {cal['cuad']}",
               f"- Intent (Cohen's kappa vs the 96 manual labels): {cal['intent']}",
               f"- **publish_ready: {cal['publish_ready']}**", ""]
     if report.get("cuad_calibration_detail"):
         det = report["cuad_calibration_detail"]
-        lines += [f"CUAD detail: {det['documents']} docs, P {det['micro_precision']}, "
-                  f"R {det['micro_recall']}, span overlap {det['span_overlap_rate']}.", ""]
+        lines += [(f"CUAD detail: {det['documents']} docs, P {det['micro_precision']}, "
+                  f"R {det['micro_recall']}, span overlap {det['span_overlap_rate']}."), ""]
     s = report["remaining"]
     lines += ["## Remaining gaps", "",
               f"- `cuad_clause_labels` pending_annotation: {s['pending_cuad']}",
@@ -1400,8 +1399,8 @@ def render_manifest_v9_4(old_manifest: str, sha_updates: Mapping[str, str], buil
             header += [
                 f"built_utc  : {built_utc}",
                 f"revision   : {REVISION_LINE.format(base=base_tag)}",
-                f"labels_version: {LABELS_VERSION} ({stats['removed']} exact duplicates removed; "
-                f"survivors byte-identical to {base_tag} except the documented label fills)",
+                (f"labels_version: {LABELS_VERSION} ({stats['removed']} exact duplicates removed; "
+                f"survivors byte-identical to {base_tag} except the documented label fills)"),
             ]
     return "\n".join(
         header + ["sha256     :", *[f"  {k}  {v}" for k, v in sorted(sha_updates.items())], ""])
@@ -1471,7 +1470,7 @@ def stage_payload(base_dir: Path, stage_dir: Path, rows: list[dict], raw_lines: 
                                          encoding="utf-8")
     sha_updates = {str(p.relative_to(stage_dir)): sha256_file(p)
                    for p in sorted(stage_dir.rglob("*")) if p.is_file() and p.name != "manifest.txt"}
-    built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    built_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = render_manifest_v9_4((base_dir / "manifest.txt").read_text(encoding="utf-8"),
                                     sha_updates, built_utc, report["dedup"]["stats"],
                                     report.get("base_tag", BASE_TAG))
@@ -1708,7 +1707,7 @@ def verify_stage(stage_dir: Path = STAGE_DIR_DEFAULT, base_dir: Path = BASE_STAG
 
     # (g) manifest sha table
     manifest = (stage_dir / "manifest.txt").read_text(encoding="utf-8")
-    table = re.findall(r"^\s*(\S+)\s+([0-9a-f]{64})\s*$", manifest, flags=re.M)
+    table = re.findall(r"^\s*(\S+)\s+([0-9a-f]{64})\s*$", manifest, flags=re.MULTILINE)
     _gate(bool(table), "manifest sha table missing")
     for rel, sha in table:
         _gate((stage_dir / rel).is_file() and sha256_file(stage_dir / rel) == sha, f"manifest sha mismatch: {rel}")

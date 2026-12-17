@@ -349,7 +349,7 @@ def fig_split_coverage(cov: pd.DataFrame) -> None:
 def _save_html(fig, name: str) -> str:
     path = INTERACTIVE_FIG_DIR / f"{name}.html"
     # Fill whatever frame embeds the chart (site card, or a full browser tab).
-    fig.update_layout(template="plotly_white", margin=dict(l=40, r=20, t=60, b=40), height=None, autosize=True)
+    fig.update_layout(template="plotly_white", margin={"l": 40, "r": 20, "t": 60, "b": 40}, height=None, autosize=True)
     # Fixed div id keeps re-renders byte-stable (unlike figures 04-30, see HUB-008).
     fig.write_html(str(path), include_plotlyjs="cdn", full_html=True, div_id=name,
                    default_width="100%", default_height="100vh", config={"responsive": True})
@@ -378,9 +378,9 @@ def html_gt_presence(presence: pd.DataFrame) -> str:
         z=fill.to_numpy(dtype=float), x=list(fill.columns), y=list(fill.index), colorscale="RdYlGn",
         zmin=0, zmax=1, customdata=hover, texttemplate="%{z:.0%}",
         hovertemplate="<b>%{y}</b> · %{x}<br>populated (applicable): %{z:.1%}<br>%{customdata}<extra></extra>",
-        colorbar=dict(title="filled", tickformat=".0%")))
+        colorbar={"title": "filled", "tickformat": ".0%"}))
     fig.update_layout(title="31 · Ground-truth presence — populated share of applicable rows",
-                      yaxis=dict(autorange="reversed"))
+                      yaxis={"autorange": "reversed"})
     return _save_html(fig, "31_gt_presence")
 
 
@@ -393,7 +393,7 @@ def html_annotation_provenance(gt: pd.DataFrame) -> str:
         fig.add_bar(y=prov.index, x=prov[m], name=m, orientation="h", marker_color=METHOD_COLORS.get(m),
                     hovertemplate=f"<b>%{{y}}</b><br>{m}: %{{x:,}} docs<extra></extra>")
     fig.update_layout(barmode="stack", title="32 · Annotation regime per document class",
-                      xaxis_title="documents", yaxis=dict(autorange="reversed"))
+                      xaxis_title="documents", yaxis={"autorange": "reversed"})
     return _save_html(fig, "32_annotation_provenance")
 
 
@@ -412,10 +412,10 @@ def html_routing_sankey(gt: pd.DataFrame) -> str:
     src, dst, val, col = (list(c) for c in zip(*links))
     node_col = [TYPE_COLORS.get(n) or METHOD_COLORS.get(n) or "#555" for n in nodes]
     fig = go.Figure(go.Sankey(
-        node=dict(label=[n.replace("_specialist", " ▸") for n in nodes], customdata=nodes, color=node_col,
-                  pad=14, thickness=16, hovertemplate="%{customdata}: %{value:,}<extra></extra>"),
-        link=dict(source=src, target=dst, value=val, color=col,
-                  hovertemplate="%{source.customdata} → %{target.customdata}: %{value:,}<extra></extra>")))
+        node={"label": [n.replace("_specialist", " ▸") for n in nodes], "customdata": nodes, "color": node_col,
+                  "pad": 14, "thickness": 16, "hovertemplate": "%{customdata}: %{value:,}<extra></extra>"},
+        link={"source": src, "target": dst, "value": val, "color": col,
+                  "hovertemplate": "%{source.customdata} → %{target.customdata}: %{value:,}<extra></extra>"}))
     fig.update_layout(title="33 · Class → specialist → annotation regime")
     return _save_html(fig, "33_routing_sankey")
 
@@ -433,7 +433,7 @@ def html_context_window(gt: pd.DataFrame) -> str:
                     customdata=ct[b], texttemplate="%{x:.0%}",
                     hovertemplate=f"<b>%{{y}}</b><br>{b}: %{{customdata:,}} docs (%{{x:.1%}})<extra></extra>")
     fig.update_layout(barmode="stack", title="34 · Context-window band per class",
-                      xaxis=dict(tickformat=".0%"), yaxis=dict(autorange="reversed"))
+                      xaxis={"tickformat": ".0%"}, yaxis={"autorange": "reversed"})
     return _save_html(fig, "34_context_window_bands")
 
 
@@ -446,9 +446,9 @@ def html_split_coverage(cov: pd.DataFrame) -> str:
                                                        "test_share": ":.1%", "doc_type": False},
                      symbol="no_test_rows", symbol_map={True: "x", False: "circle"}, log_x=True)
     fig.add_hline(y=TEST_SHARE_TARGET, line_dash="dash", annotation_text="10% target")
-    fig.update_traces(marker=dict(size=11, opacity=0.85))
+    fig.update_traces(marker={"size": 11, "opacity": 0.85})
     fig.update_layout(title="36 · Test share per stratum vs size (✕ = no test rows)",
-                      xaxis_title="stratum size (log)", yaxis=dict(title="test share", tickformat=".0%"))
+                      xaxis_title="stratum size (log)", yaxis={"title": "test share", "tickformat": ".0%"})
     return _save_html(fig, "36_split_coverage")
 
 
@@ -485,7 +485,7 @@ def summary(frames: dict) -> dict:
         "near_empty_rows": int((w["issue"] == "near_empty_text").sum()),
         "sentinel_coded_populated": int((w["issue"] == "sentinel_coded_populated").sum()),
         "strata_without_test_rows": int(cov["no_test_rows"].sum()),
-        "strata_total": int(len(cov)),
+        "strata_total": len(cov),
         "presence_codes": {k: int(v) for k, v in codes.items()},
     }
 

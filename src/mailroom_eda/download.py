@@ -58,16 +58,16 @@ def download_corpus(force: bool = False) -> Path:
 def parse_manifest(path: Path = MANIFEST_PATH) -> dict:
     """Parse the flat manifest.txt into a dict (multi-line values joined)."""
     raw: dict[str, list[str]] = {}
+    last_key: str | None = None
     for line in path.read_text().splitlines():
         if not line.strip() or set(line.strip()) == {"="}:
             continue
         m = re.match(r"^(\w+)\s*:\s*(.*)$", line)
         if m:
-            raw.setdefault(m.group(1), []).append(m.group(2).strip())
-        elif raw:
+            last_key = m.group(1)
+            raw.setdefault(last_key, []).append(m.group(2).strip())
+        elif last_key is not None:
             raw[last_key].append(line.strip())
-            continue
-        last_key = m.group(1) if m else None
     return {k: " ".join(v) for k, v in raw.items()}
 
 
@@ -120,7 +120,7 @@ def load_jsonl() -> pd.DataFrame:
 
 
 def row_counts(df: pd.DataFrame, split_col: str = "split") -> dict:
-    out = {"total": int(len(df))}
+    out = {"total": len(df)}
     out.update({k: int(v) for k, v in df[split_col].value_counts().items()})
     return out
 
@@ -135,7 +135,7 @@ def validate_against_manifest() -> dict:
 
     blind = load_default()
     gt = load_ground_truth()
-    report["on_disk_rows"] = int(len(blind))
+    report["on_disk_rows"] = len(blind)
     report["manifest_rows_by_config"] = {
         "default": {"train": int((blind["split"] == "train").sum()),
                     "test": int((blind["split"] == "test").sum())},

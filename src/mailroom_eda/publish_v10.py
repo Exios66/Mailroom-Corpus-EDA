@@ -29,8 +29,9 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any
 
 from . import config
 
@@ -122,7 +123,7 @@ def bump_repo_tag(tag: str, path: Path | None = None) -> bool:
     """Rewrite ``REPO_TAG = "..."`` in ``config.py``; True when it changed."""
     path = path or Path(__file__).with_name("config.py")
     text = path.read_text(encoding="utf-8")
-    new, n = re.subn(r'^REPO_TAG\s*=\s*"[^"]*"', f'REPO_TAG = "{tag}"', text, count=1, flags=re.M)
+    new, n = re.subn(r'^REPO_TAG\s*=\s*"[^"]*"', f'REPO_TAG = "{tag}"', text, count=1, flags=re.MULTILINE)
     if n != 1:
         raise SystemExit(f"{path}: no REPO_TAG line to bump")
     if new != text:
@@ -135,8 +136,8 @@ def follow_ups(tag: str, rows: int) -> list[str]:
     return [
         f"this repo: commit config.REPO_TAG = \"{tag}\" (rewritten just now)",
         f"llm-mailroom: src/pipeline/hf_corpora.py FULL_CORPUS_REVISION = \"{tag}\", n_docs {rows}",
-        f"local-mailroom-sandbox: src/mailroom_sandbox/job/spec.py FAMILY_HF_TAG = \"{tag}\", "
-        f"FAMILY_CORPUS_SIZE = {rows}",
+        (f"local-mailroom-sandbox: src/mailroom_sandbox/job/spec.py FAMILY_HF_TAG = \"{tag}\", "
+        f"FAMILY_CORPUS_SIZE = {rows}"),
         "then re-run check_lockstep.py with --rows; see docs/plans/v10-release-train.md",
     ]
 

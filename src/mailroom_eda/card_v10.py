@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from . import v10_build as v10
 
@@ -135,10 +136,10 @@ def render(stage: Path, campaign: str = "v10") -> str:
     total = s["total"]
     tr, te = s["splits"].get("train", 0), s["splits"].get("test", 0)
     body = [_yaml(s), "", "# Mailroom Dataset v10", "",
-            f"{total:,} business documents in five classes (contracts, merger agreements, correspondence, "
+            (f"{total:,} business documents in five classes (contracts, merger agreements, correspondence, "
             "insurance claims and corporate records) for evaluating document triage, classification and "
             "field extraction. Each document carries typed ground-truth fields with a presence code, "
-            "evidence spans and a provenance string per field.", "",
+            "evidence spans and a provenance string per field."), "",
             "| class | train | test | total |", "|---|---:|---:|---:|"]
     for c in v10.CLASSES:
         n = s["classes"][c]
@@ -149,8 +150,8 @@ def render(stage: Path, campaign: str = "v10") -> str:
              f'routing = load_dataset("{REPO}", "routing")   # class, subclass, specialist',
              f'contracts = load_dataset("{REPO}", "gt_contract")',
              "# join every config on document_id", "```", "",
-             "Score extraction with `llm-dojo-scoring` (`parse_gt_fields` + `score_document`) against the "
-             "deprecated `ground_truth` config, or read the typed `gt_<class>` columns directly.", "",
+             ("Score extraction with `llm-dojo-scoring` (`parse_gt_fields` + `score_document`) against the "
+             "deprecated `ground_truth` config, or read the typed `gt_<class>` columns directly."), "",
              "## Supported tasks", "",
              "- document classification (5 classes) and subclass routing (`routing`);",
              "- typed field extraction per class (`gt_<class>`), with evidence spans;",
@@ -160,8 +161,8 @@ def render(stage: Path, campaign: str = "v10") -> str:
     for name in s["configs"]:
         r = s["rows"][name]
         body.append(f"| `{name}` | {r.get('train', 0):,} | {r.get('test', 0):,} |")
-    body += ["", "`default` is blind: it carries only `document_id`, `doc_text` and an empty `prompt`. "
-             "Filenames and source metadata are in `source_metadata`.", ""]
+    body += ["", ("`default` is blind: it carries only `document_id`, `doc_text` and an empty `prompt`. "
+             "Filenames and source metadata are in `source_metadata`."), ""]
     for c in v10.CLASSES:
         body += [f"<details><summary><code>gt_{c}</code> fields</summary>", "",
                  "| field | type | coverage | description |", "|---|---|---:|---|"]
@@ -170,16 +171,16 @@ def render(stage: Path, campaign: str = "v10") -> str:
                         f"({f['covered']:,}/{f['applicable']:,}) | {f['description']} |")
         subs = ", ".join(f"{k} {v:,}" for k, v in s["subclasses"][c].items())
         body += ["", f"Subclasses: {subs}. Example row: `{s['examples'].get(c, '')}`.", "", "</details>", ""]
-    body += ["Coverage counts rows where a field applies and is `populated` or `schema_documented_absence`; "
-             f"{s['residue']:,} applicable cells are still `pending_annotation`.", "",
+    body += [("Coverage counts rows where a field applies and is `populated` or `schema_documented_absence`; "
+             f"{s['residue']:,} applicable cells are still `pending_annotation`."), "",
              "## Splits", "",
-             f"{tr:,} train and {te:,} test rows. A row is in test when `md5(filename) % 10 == 0`; the rule "
-             "is unchanged from v9, so no row changed split.", "",
+             (f"{tr:,} train and {te:,} test rows. A row is in test when `md5(filename) % 10 == 0`; the rule "
+             "is unchanged from v9, so no row changed split."), "",
              "## Curation rationale", "",
-             "The corpus mirrors a legal mailroom: mixed document types arrive unlabeled and must be "
+             ("The corpus mirrors a legal mailroom: mixed document types arrive unlabeled and must be "
              "routed and read. v10 types every field, removes stray control characters from about 200 "
              "texts (hashes recomputed; the old hash is `source_content_sha256`), and completes labels "
-             "the earlier releases left empty.", "",
+             "the earlier releases left empty."), "",
              "## Sources and licenses", "", "| source | classes | rows | license |", "|---|---|---:|---|"]
     for src, n in s["sources"].items():
         cls, name, lic = SOURCE_LICENSES.get(src, ("", src, "see source"))
@@ -194,22 +195,22 @@ def render(stage: Path, campaign: str = "v10") -> str:
              "| source of a populated value | values | share |", "|---|---:|---:|"]
     for k in PROVENANCE_KINDS:
         body.append(f"| {k} | {prov[k]:,} | {_pct(prov[k], populated)} |")
-    body += ["", "Gold values come from the source corpora's experts or native fields; deterministic values "
+    body += ["", ("Gold values come from the source corpora's experts or native fields; deterministic values "
              "are computed from the row; `llm` values come from two-model agreement with verbatim evidence; "
              "`reviewer` values are a person's verdict on a disagreement. A model configuration labels "
-             "data only after it passes a calibration gate on gold data:", ""]
+             "data only after it passes a calibration gate on gold data:"), ""]
     body += [f"- `{f}`" for f in floors]
-    body += ["", f"Models that labeled approved chunks: {', '.join(f'`{m}`' for m in models) or 'none yet'}. "
-             f"Field registry pinned to llm-dojo-scoring {fields_registry()['dojo_pin']['version']}.", "",
+    body += ["", (f"Models that labeled approved chunks: {', '.join(f'`{m}`' for m in models) or 'none yet'}. "
+             f"Field registry pinned to llm-dojo-scoring {fields_registry()['dojo_pin']['version']}."), "",
              "## Personal information", "",
-             "The correspondence class is drawn from the Enron corpus and contains real names and email "
+             ("The correspondence class is drawn from the Enron corpus and contains real names and email "
              "addresses of individuals. The CMS insurance claims are synthetic (DE-SynPUF); the other "
-             "insurance sources are synthetic or public.", "",
+             "insurance sources are synthetic or public."), "",
              "## Bias and limitations", "",
              "- Contracts and mergers are US public-company documents; other jurisdictions are rare.",
              "- Insurance claims are synthetic and simpler than real claim files.",
-             "- Machine-labeled fields can be wrong where both models agree on the same mistake; their "
-             "provenance says so, and the calibration floors bound the error measured on gold data.", "",
+             ("- Machine-labeled fields can be wrong where both models agree on the same mistake; their "
+             "provenance says so, and the calibration floors bound the error measured on gold data."), "",
              "## Versions", "", "| version | change |", "|---|---|",
              "| v10 | typed per-class configs, blind `default`, evidence and provenance, label completion |",
              "| v9.4 | duplicate removal and label completion |",
@@ -220,8 +221,8 @@ def render(stage: Path, campaign: str = "v10") -> str:
              "  author       = {Morningstar, Lucius},", "  year         = {2026},",
              f"  howpublished = {{Hugging Face: \\url{{https://huggingface.co/datasets/{REPO}}}}}",
              "}", "```", "",
-             "Contributions: issues and pull requests at "
-             "[Exios66/Mailroom-Corpus-EDA](https://github.com/Exios66/Mailroom-Corpus-EDA).", ""]
+             ("Contributions: issues and pull requests at "
+             "[Exios66/Mailroom-Corpus-EDA](https://github.com/Exios66/Mailroom-Corpus-EDA)."), ""]
     return "\n".join(body)
 
 
