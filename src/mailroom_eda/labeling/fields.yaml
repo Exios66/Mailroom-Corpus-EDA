@@ -98,7 +98,9 @@ classes:
     fields:
       claim_number: {type: id, source: gold, absence: never_absent}
       policy_number: {type: id, source: gold, absence: never_absent}
-      insurer: {type: name, source: gold, absence: never_absent}
+      # absent_ok since v10: the property FNOL bundles print a product, never an insurer
+      # (labeling/gold_fixes.py)
+      insurer: {type: name, source: gold, absence: absent_ok}
       insured_party: {type: name, source: gold, absence: never_absent}
       claim_type: {type: label, source: gold, absence: never_absent}
       date_of_loss: {type: date, source: gold, absence: absent_ok}
