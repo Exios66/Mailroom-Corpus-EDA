@@ -8,6 +8,17 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- Review page and portal fixes (from PR #60, without its model-identity change). Unticking a model
+  row threw `TypeError` (the cell shadowed the run matcher). Opening an undecided target wrote the
+  remembered initials into it, so a saved page looked unsaved; the initials now fill the field and
+  are adopted when a decision is made. Older receipts' history is normalized, so a re-save is not
+  refused for "no matching change log". ACCEPT refuses an empty candidate, and Save names the first
+  target it cannot save. A failed checkpoint no longer moves the state revision (which refused every
+  open page's next save), and the save and state responses carry the live revision queue. The
+  checkpoint result stays on screen after the reload, with any warning the reload raised; a fully
+  decided batch jump says why it stayed put; the run log is a focusable `role="log"`.
+  `tests/browser_review_page.mjs` runs on Linux (`CHROME`, `CHROME_NO_SANDBOX=1`).
+
 - Document renders. New `mailroom_eda.doc_render` and `scripts/build/render_documents.py` print every
   `doc_text` to a US Letter PDF laid out like its kind of document. Email header blocks, fixed-width claim
   notices, hard-wrapped messages and legal documents (centred titles, justified paragraphs, bold, tables,

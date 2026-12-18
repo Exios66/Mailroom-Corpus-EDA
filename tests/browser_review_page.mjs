@@ -2,12 +2,13 @@
 // CHROME=/path/to/chrome node tests/browser_review_page.mjs [evidence-directory]
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 
-const out=process.argv[2] || '/private/tmp/opencode/review-integrated-evidence';
+const out=process.argv[2] || path.join(os.tmpdir(),'opencode','review-integrated-evidence');
 fs.mkdirSync(out,{recursive:true});
 const text='🧾 SYNTHETIC DOCUMENT ONLY\nProvide a signed claim form.\n<img src=x onerror="window.injected=true">\nEND OF COMPLETE SOURCE';
 const quote='signed claim form', start=Array.from(text.split(quote)[0]).length;
@@ -68,7 +69,7 @@ const server=http.createServer(async(req,res)=>{
   res.writeHead(404);res.end('{}');
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const chrome=spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port=0','--user-data-dir='+path.join(out,'chrome-profile'),'--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--window-size=1440,1100','about:blank'],{stdio:['ignore','ignore','pipe']});
+const chrome=spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new',...(process.env.CHROME_NO_SANDBOX?['--no-sandbox']:[]),'--remote-debugging-port=0','--user-data-dir='+path.join(out,'chrome-profile'),'--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--window-size=1440,1100','about:blank'],{stdio:['ignore','ignore','pipe']});
 let ws,session,sequence=0;const pending=new Map(),errors=[];
 try {
   const address=await new Promise((resolve,reject)=>{let output='';chrome.stderr.on('data',d=>{output+=d;const m=output.match(/DevTools listening on (ws:\/\/[^\s]+)/);if(m)resolve(m[1]);});chrome.on('error',reject);chrome.on('exit',code=>reject(Error('Chrome exit '+code)));});
@@ -199,6 +200,9 @@ try {
   await evaluate(`$('target').value='0';$('target').dispatchEvent(new Event('change'));`);
   assert.equal(await evaluate(`$('initials').value`),'AB','remembered initials pre-fill the next target');
   await evaluate(`$('target').value='1';$('target').dispatchEvent(new Event('change'));`);
+  assert.equal(await evaluate(`$('initials').value`),'AB','the remembered initials fill the field');
+  assert.equal(await evaluate(`decisions.get('SYNTH-002\\nentity_name').reviewer_initials`),'',
+    'opening an undecided target does not write the initials into it (it would look unsaved)');
   check('sticky reviewer initials across targets');
   // Bulk accept: one click marks the verified undecided targets of the batch with the
   // reviewer's own initials — the agent accelerates, the human still owns the decision.
@@ -290,6 +294,10 @@ try {
   await evaluate(`$('target').value='1';$('target').dispatchEvent(new Event('change'));`);
   const ticked=await evaluate(`(()=>{[...document.querySelectorAll('#model-answers input')][0].click();return decisions.get('SYNTH-002\\nentity_name').verified_outputs;})()`);
   assert.deepEqual(ticked,[{model:'synthetic/model-a',pass:null}],'ticking a model row records the exact run');
+  const unticked=await evaluate(`(()=>{[...document.querySelectorAll('#model-answers input')][0].click();return decisions.get('SYNTH-002\\nentity_name').verified_outputs;})()`);
+  assert.deepEqual(unticked,[],'unticking removes the run (the handler calls the run matcher, not the cell)');
+  assert.deepEqual(errors,[],'ticking and unticking a model row throws nothing');
+  await evaluate(`[...document.querySelectorAll('#model-answers input')][0].click()`);
   // "Use value" turns the verified model answer into the CORRECT replacement in one click.
   await evaluate(`[...document.querySelectorAll('#model-answers button')][0].click()`);
   assert.equal(await evaluate(`$('decision').value`),'CORRECT','use-value selects CORRECT');
@@ -307,6 +315,39 @@ try {
     'the verification flag travels with the decision');
   await evaluate(`records[1].candidate_status='source_checks_passed';decisions.set('SYNTH-002\\nentity_name',${JSON.stringify(saved1)});persist();$('target').value='1';$('target').dispatchEvent(new Event('change'));`);
   check('manual source verification and per-model attribution');
+  // ACCEPT confirms the candidate, so an empty proposal cannot be accepted.
+  // An unchecked candidate with no value reports the empty value first, as decisionProblem does.
+  await evaluate(`records[1].candidate_labels=null;records[1].candidate_status='source_checks_failed';renderTarget();$('manual-verify').checked=false;$('decision').value='ACCEPT';$('decision').dispatchEvent(new Event('input'));`);
+  assert.equal(await evaluate(`validate()`),false,'ACCEPT on an empty candidate is refused');
+  assert.match(await evaluate(`$('message').textContent`),/no candidate value to approve/);
+  assert.match(await evaluate(`decisionProblem(decisions.get('SYNTH-002\\nentity_name'),records[1])`),/no candidate value/);
+  await evaluate(`records[1].candidate_labels='Example Corporation';records[1].candidate_status='source_checks_passed';decisions.set('SYNTH-002\\nentity_name',${JSON.stringify(saved1)});persist();renderTarget();`);
+  // Save refused for another target: the page moves there and focuses the control to fix.
+  const refusedFocus=await evaluate(`(async()=>{const k='SYNTH-002\\nentity_name';const keep=decisions.get(k);
+    decisions.set(k,{...keep,decision:'REJECT',reviewer_initials:''});$('target').value='0';$('target').dispatchEvent(new Event('change'));
+    dirty=true;$('save').click();const end=Date.now()+5000;while(busy&&Date.now()<end)await new Promise((r)=>setTimeout(r,10));
+    const out={target:current,focus:document.activeElement&&document.activeElement.id,message:$('message').textContent};
+    out.tab=$('review-view').hidden?'other':'review';
+    decisions.set(k,keep);persist();$('target').value='1';$('target').dispatchEvent(new Event('change'));showTab('launch');return out;})()`);
+  assert.equal(refusedFocus.tab,'review','a refusal from another tab shows the review tab');
+  assert.equal(refusedFocus.target,1,'Save moves to the target that cannot be saved');
+  assert.match(refusedFocus.message,/Cannot save: reviewer initials/);
+  assert.equal(refusedFocus.focus,'initials','focus lands on the control to fix');
+  // A fully decided batch: the jump stays put and says why.
+  const decidedJump=await evaluate(`(()=>{const keep=decisions.get('SYNTH-002\\nentity_name');decisions.set('SYNTH-002\\nentity_name',{...keep,decision:'REJECT'});$('batch-jump').value='9a';$('batch-jump').dispatchEvent(new Event('change'));const m=$('message').textContent;decisions.set('SYNTH-002\\nentity_name',keep);return m;})()`);
+  assert.match(decidedJump,/Batch "9a" has no pending targets \(1 of 1 decided\)/);
+  check('empty ACCEPT refused; decided batch jump explains itself');
+  // The run log is a polite live region: a repeated poll adds nothing, a moved tail adds only its new lines.
+  const logProbe=await evaluate(`(async()=>{const el=$('launch-log');const tick=()=>new Promise((r)=>setTimeout(r,0));
+    const added=[];const mo=new MutationObserver((ms)=>{for(const m of ms)for(const n of m.addedNodes)added.push(n.textContent);});
+    renderLaunchLog([]);mo.observe(el,{childList:true,characterData:true,subtree:true});
+    renderLaunchLog(['a','b']);await tick();const first=added.splice(0);
+    renderLaunchLog(['a','b']);await tick();const unchanged=added.splice(0);
+    renderLaunchLog(['b','c','d']);await tick();const moved=added.splice(0);
+    const text=el.textContent;renderLaunchLog(['x']);await tick();const replaced=added.splice(0);
+    mo.disconnect();renderLaunchLog([]);return {first,unchanged,moved,text,replaced};})()`);
+  assert.deepEqual(logProbe,{first:['a\n','b\n'],unchanged:[],moved:['c\n','d\n'],text:'b\nc\nd\n',replaced:['x\n']});
+  check('run log appends only new lines');
   // Autosave: complete decisions reach the server without the Save click, so a crash or
   // restart cannot strand reviewed work inside this tab.
   failSave=false; // the 409 rehearsal above left the mock rejecting writes
