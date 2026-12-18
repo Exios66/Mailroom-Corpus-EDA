@@ -11,9 +11,10 @@ import json
 import re
 import unicodedata
 import zipfile
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from . import export, scoring, tasks, verify
 from .registry import fields_registry
@@ -134,19 +135,19 @@ def _workbook(rows: Sequence[Mapping[str, str]]) -> bytes:
                 ["decision_contract_version", DECISION_VERSION],
                 *([code, meaning] for code, meaning in DECISION_KEY.items()),
                 ["Editable cells (light yellow)", ", ".join(editable)],
-                ["Scope", "claim_checklist only; legacy GT is separate context, not GLM output. "
-                 "All human approvals are pending. No automatic ingestion or gold staging."],
-                ["CORRECT example — synthetic FORMAT ONLY", 'corrected_labels_json: ["Deductible: Deductible: $500"] ; '
-                 'reviewer_initials: AB ; reviewer_notes: Replaced the displayed candidate after full-source review.'],
-                ["Return mapping", "Keep document_id, field, split, source hashes and provenance unchanged. "
-                 "Decisions concern reviewed candidates, not raw GLM precision. Neither blank nor NOT_REVIEWED approves."],
-                ["Checks", "Source checks are not legal correctness, completeness or official Dojo scoring. "
-                 "Blocked/source-policy examples remain needs_source_review; existing final decisions are unchanged."],
-                ["Full text", "full_document_text is unchanged literal text, including original newlines. "
+                ["Scope", ("claim_checklist only; legacy GT is separate context, not GLM output. "
+                 "All human approvals are pending. No automatic ingestion or gold staging.")],
+                ["CORRECT example — synthetic FORMAT ONLY", ('corrected_labels_json: ["Deductible: Deductible: $500"] ; '
+                 'reviewer_initials: AB ; reviewer_notes: Replaced the displayed candidate after full-source review.')],
+                ["Return mapping", ("Keep document_id, field, split, source hashes and provenance unchanged. "
+                 "Decisions concern reviewed candidates, not raw GLM precision. Neither blank nor NOT_REVIEWED approves.")],
+                ["Checks", ("Source checks are not legal correctness, completeness or official Dojo scoring. "
+                 "Blocked/source-policy examples remain needs_source_review; existing final decisions are unchanged.")],
+                ["Full text", ("full_document_text is unchanged literal text, including original newlines. "
                  "Workbook cells above 32767 UTF-16 units are refused, never trimmed. "
-                 "No formulas are stored; no recalculation is required."],
-                ["Review", "Read the entire source and quoted evidence, choose a decision, and record actual human initials. "
-                 "Expand the row or use the formula bar to inspect long wrapped cells."]]
+                 "No formulas are stored; no recalculation is required.")],
+                ["Review", ("Read the entire source and quoted evidence, choose a decision, and record actual human initials. "
+                 "Expand the row or use the formula bar to inspect long wrapped cells.")]]
     for sheet, table in ((ws, [columns, *([row[c] for c in columns] for row in rows)]), (key, key_rows)):
         for values in table:
             for value in values:
@@ -313,7 +314,7 @@ def export_packet(rows: Sequence[Mapping[str, Any]], chunk_dir: Path, dest: Path
                 raise ValueError(f"{doc_id}: {label} {key} mismatch")
         response = call.get("response")
         if not isinstance(response, dict) or not isinstance(response.get("fields"), dict):
-            raise ValueError(f"{doc_id}: corrupt {label} response")
+            raise ValueError(f"{doc_id}: corrupt {label} response")  # noqa: TRY004  (callers treat ValueError as bad input)
         raw = response["fields"].get(FIELD)
         if not isinstance(raw, dict) or "value" not in raw or "status" not in raw or "evidence" not in raw:
             raise ValueError(f"{doc_id}: corrupt {label} field response")
@@ -410,38 +411,38 @@ def export_packet(rows: Sequence[Mapping[str, Any]], chunk_dir: Path, dest: Path
                "human_approval": "pending"}
     md = [f"# {html.escape(prefix)} checklist review\n",
           "**Source-check candidates only — no human approvals, no gold, no automatic ingest/staging.**\n",
-          f"Documents: {len(packet)}; root final accepted: {summary['accepted']}; "
+          (f"Documents: {len(packet)}; root final accepted: {summary['accepted']}; "
           f"source checks passed: {len(passed)}; blocked/source-policy examples: {len(blocked)}; "
-          f"root held: {len(excluded)}; omitted: {summary['excluded']}. Human approval: pending.\n",
-          "Checks do not establish legal correctness, completeness, or official Dojo scores. "
+          f"root held: {len(excluded)}; omitted: {summary['excluded']}. Human approval: pending.\n"),
+          ("Checks do not establish legal correctness, completeness, or official Dojo scores. "
           f"This {label} batch fills claim_checklist only. Existing GT entity fields/presence are separate "
           "legacy context, not GLM-generated labels. Changed final lists are AI source-review corrections, "
-          "not raw GLM outputs. The blind dataset config is not touched.\n",
+          "not raw GLM outputs. The blind dataset config is not touched.\n"),
           "## CSV import and reversible escaping\n",
-          "Both CSVs contain the entire original text with real quoted multiline cells. "
+          ("Both CSVs contain the entire original text with real quoted multiline cells. "
           "The Google Sheets file is UTF-8 BOM, comma-delimited, QUOTE_ALL. "
           "Import locally; disable conversion to numbers, dates and formulas, wrap cells and freeze the header. "
-          "CSV cannot encode fonts or colors. No Google Drive file is created.\n",
-          "For each column listed in `escaped_columns` (JSON), remove exactly one leading apostrophe "
+          "CSV cannot encode fonts or colors. No Google Drive file is created.\n"),
+          ("For each column listed in `escaped_columns` (JSON), remove exactly one leading apostrophe "
           "to recover its original string. Do not unescape other cells or interpret backslashes. "
           "Hash the recovered full_document_text as UTF-8 to verify document_sha256. "
           "Cells over the Sheets 50,000-character limit are refused, never trimmed. "
-          "Legacy calls without input hashes are explicitly marked; current prompt and available hashes are checked.\n",
-          "Fill human_decision, corrected_labels_json (a complete replacement JSON list), reviewer_initials "
+          "Legacy calls without input hashes are explicitly marked; current prompt and available hashes are checked.\n"),
+          ("Fill human_decision, corrected_labels_json (a complete replacement JSON list), reviewer_initials "
           "and reviewer_notes only after actual human review. Existing reviewer metadata is AI reconciliation, "
-          "not a human approval. These files are not auto-ingested.\n",
+          "not a human approval. These files are not auto-ingested.\n"),
           "## Shared decision key — " + DECISION_VERSION + "\n",
-          "Stable mapping: document_id + field identifies the review; keep split and source hashes unchanged. "
+          ("Stable mapping: document_id + field identifies the review; keep split and source hashes unchanged. "
           "CSV decision_key_json repeats this exact mapping. The XLSX companion has a native dropdown; "
           "CSV and Markdown cannot persist dropdown controls. Yellow workbook cells are editable. "
-          "NOT_REVIEWED is the default, not an approval; blank also never approves.\n",
+          "NOT_REVIEWED is the default, not an approval; blank also never approves.\n"),
           *[f"- **{code}**: {meaning}\n" for code, meaning in DECISION_KEY.items()],
           "## Summary index\n"]
     for i, record in enumerate(packet, 1):
         md.append(f"- [Document {i}](#doc-{i}): " + html.escape(record["document_id"]) + "\n")
     md += ["\n## Held / excluded manifest\n",
-           "Root held decisions remain held, including test counterparts. With an AI sidecar they are "
-           "included below as provisional candidates or blocked examples, never promoted to accepted/gold.\n",
+           ("Root held decisions remain held, including test counterparts. With an AI sidecar they are "
+           "included below as provisional candidates or blocked examples, never promoted to accepted/gold.\n"),
            _fence(_json({"held_count": len(excluded), "omitted_count": summary["excluded"], "rows": excluded}), "json")]
     for status, title in (("source_checks_passed", "Source-checked candidates — human review pending"),
                           ("needs_source_review", "Blocked / source-policy examples — NOT source-check passed")):
@@ -470,12 +471,12 @@ def _document_markdown(md: list[str], i: int, record: Mapping[str, str]) -> None
     context = {"existing_gt_fields": json.loads(record["existing_gt_fields_json"]),
                "dojo_field_types": json.loads(record["dojo_field_types_json"])}
     md += [f'\n<a id="doc-{i}"></a>\n<h3>{html.escape(record["document_id"])}</h3>\n',
-           "- [ ] Human reviewed the full source and every candidate\n"
-           "- [ ] Human decision and initials recorded (currently blank)\n",
+           ("- [ ] Human reviewed the full source and every candidate\n"
+           "- [ ] Human decision and initials recorded (currently blank)\n"),
            "<details open>\n<summary>Labels, evidence, corrections and provenance</summary>\n\n",
            _fence(json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2), "json"),
-           "\n</details>\n\n<details>\n<summary>Existing GT entity labels / presence and pinned Dojo types "
-           "— legacy context, NOT GLM output</summary>\n\n",
+           ("\n</details>\n\n<details>\n<summary>Existing GT entity labels / presence and pinned Dojo types "
+           "— legacy context, NOT GLM output</summary>\n\n"),
            _fence(json.dumps(context, ensure_ascii=False, sort_keys=True, indent=2), "json"),
            "\n</details>\n\n<details>\n<summary>Entire original document text — unchanged</summary>\n\n",
            _fence(record["full_document_text"], "text"), "\n</details>\n"]

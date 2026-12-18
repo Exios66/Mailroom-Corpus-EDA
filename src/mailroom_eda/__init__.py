@@ -1,45 +1,45 @@
 """Mailroom Corpus EDA library."""
-from . import config  # noqa: F401
-from . import download  # noqa: F401
-from . import integrity  # noqa: F401
-from . import composition  # noqa: F401
-from . import identity  # noqa: F401
-from . import eval_contract  # noqa: F401
-from . import matter  # noqa: F401
-from . import bundles  # noqa: F401
-from . import fixtures  # noqa: F401
-from . import token_budget  # noqa: F401
-from . import release_sections  # noqa: F401
-from . import hardened  # noqa: F401
-from . import hf_interface  # noqa: F401
-from . import dataset_export  # noqa: F401
-from . import docclass_uploader  # noqa: F401
-from . import intent_backfill  # noqa: F401
-from . import visualizations  # noqa: F401
-from . import visualizations_interactive  # noqa: F401
-from . import v8_build  # noqa: F401
-from . import v9_build  # noqa: F401
+from . import config  # noqa: I001  (import order is deliberate: some modules set up sys.path on import)
+from . import download
+from . import integrity
+from . import composition
+from . import identity
+from . import eval_contract
+from . import matter
+from . import bundles
+from . import fixtures
+from . import token_budget
+from . import release_sections
+from . import hardened
+from . import hf_interface
+from . import dataset_export
+from . import docclass_uploader
+from . import intent_backfill
+from . import visualizations
+from . import visualizations_interactive
+from . import v8_build
+from . import v9_build
 
 __version__ = "0.1.0"
 __all__ = [
-    "config",
-    "download",
-    "integrity",
-    "composition",
-    "identity",
-    "eval_contract",
-    "matter",
     "bundles",
-    "fixtures",
-    "token_budget",
-    "release_sections",
-    "hardened",
-    "hf_interface",
+    "composition",
+    "config",
     "dataset_export",
     "docclass_uploader",
+    "download",
+    "eval_contract",
+    "fixtures",
+    "hardened",
+    "hf_interface",
+    "identity",
+    "integrity",
     "intent_backfill",
-    "visualizations",
-    "visualizations_interactive",
+    "matter",
+    "release_sections",
+    "token_budget",
     "v8_build",
     "v9_build",
+    "visualizations",
+    "visualizations_interactive",
 ]

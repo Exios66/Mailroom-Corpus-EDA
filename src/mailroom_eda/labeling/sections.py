@@ -10,7 +10,8 @@ in the definitions article).
 from __future__ import annotations
 
 import re
-from typing import NamedTuple, Sequence
+from collections.abc import Sequence
+from typing import NamedTuple
 
 #: Bump when the locator changes: it is hashed into the merger prompt shas.
 VERSION = 5
@@ -95,7 +96,7 @@ def section_text(text: str, heading: Heading, cap: int = SECTION_CAP,
 def definition(text: str, term: str) -> str | None:
     """The paragraph that defines ``term``, at most ``DEFINITION_CAP`` characters."""
     m = re.search(rf"{_QUOTE}{re.escape(term)}{_QUOTE}\s*(?:means|shall\s+mean|has\s+the\s+meaning|"
-                  rf"shall\s+have\s+the\s+meaning|shall\s+be|shall\s+equal)", text, re.I)
+                  rf"shall\s+have\s+the\s+meaning|shall\s+be|shall\s+equal)", text, re.IGNORECASE)
     if m is None:
         return None
     # the defining line, but never more than a little before the term: flattened text can
@@ -115,7 +116,7 @@ def _inline(text: str, need: Need) -> re.Match[str] | None:
     restates the deal, it does not operate it)."""
     if not need.inline:
         return None
-    for m in re.finditer(need.inline, text, re.I):
+    for m in re.finditer(need.inline, text, re.IGNORECASE):
         if "WHEREAS" not in text[max(0, m.start() - 600):m.start()]:
             return m
     return None
@@ -129,7 +130,7 @@ def _find(text: str, heads: Sequence[Heading], need: Need) -> Heading | None:
         if hit:
             return hit
     for pat in need.titles:
-        hit = next((h for h in sections if re.search(pat, h.title, re.I)), None)
+        hit = next((h for h in sections if re.search(pat, h.title, re.IGNORECASE)), None)
         if hit:
             return hit
     return None

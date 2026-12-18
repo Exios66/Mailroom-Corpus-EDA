@@ -13,8 +13,9 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
 from . import v10_build as v10
 
@@ -316,7 +317,7 @@ def gate_8(st: Stage) -> tuple[bool, str]:
 
 def _llm_provenances(st: Stage) -> Counter:
     out: Counter = Counter()
-    for c, rows in st.class_rows().items():
+    for rows in st.class_rows().values():
         for r in rows:
             for v in (r.get("provenance") or {}).values():
                 for part in str(v or "").split("+"):

@@ -25,8 +25,9 @@ import hashlib
 import os
 import re
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from .. import hf_interface
 
@@ -254,7 +255,7 @@ def token_ready() -> bool:
     """An HF token is in the environment (``HF_TOKEN``) or the huggingface_hub cache."""
     if os.environ.get("HF_TOKEN"):
         return True
-    from huggingface_hub import get_token  # noqa: PLC0415
+    from huggingface_hub import get_token
 
     return bool(get_token())
 
@@ -303,7 +304,7 @@ def write_access(repo_id: str = STAGING_REPO, *, api: Any = None) -> tuple[bool,
         return False, why
     try:
         private = api.repo_info(repo_id=repo_id, repo_type="dataset").private
-    except Exception as exc:  # noqa: BLE001 - a repo that does not exist yet is created private on upload
+    except Exception as exc:
         if type(exc).__name__ == "RepositoryNotFoundError":
             return True, f"{why}; {repo_id} will be created private on the first checkpoint"
         raise

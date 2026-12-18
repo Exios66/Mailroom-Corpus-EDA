@@ -1,9 +1,8 @@
 """P1 — structural integrity & provenance audit (full, no sampling)."""
 from __future__ import annotations
 
-import logging
-
 import json
+import logging
 from collections import Counter
 
 import numpy as np
@@ -33,8 +32,8 @@ def _align_configs(blind: pd.DataFrame, gt: pd.DataFrame) -> tuple[pd.DataFrame,
 
 def audit_config_join(blind: pd.DataFrame, gt: pd.DataFrame) -> dict:
     return {
-        "blind_rows": int(len(blind)),
-        "gt_rows": int(len(gt)),
+        "blind_rows": len(blind),
+        "gt_rows": len(gt),
         "blind_unique_filenames": bool(blind["filename"].is_unique),
         "gt_unique_filenames": bool(gt["filename"].is_unique),
         "filename_sets_equal": set(blind["filename"]) == set(gt["filename"]),
@@ -90,12 +89,12 @@ def _norm_md(d) -> dict:
 
 def audit_jsonl_parity(blind: pd.DataFrame, gt: pd.DataFrame) -> dict:
     jl = load_jsonl()
-    out = {"jsonl_rows": int(len(jl)), "jsonl_columns": list(jl.columns)}
+    out = {"jsonl_rows": len(jl), "jsonl_columns": list(jl.columns)}
     b = blind.set_index("filename")
     g = gt.set_index("filename")
     joined = jl.set_index("filename")
     common = joined.index.intersection(b.index)
-    out["jsonl_rows_in_blind"] = int(len(common))
+    out["jsonl_rows_in_blind"] = len(common)
     out["jsonl_rows_not_in_blind"] = int(len(joined) - len(common))
     if len(common):
         dt_eq = (joined.loc[common, "doc_text"].astype(str) == b.loc[common, "doc_text"].astype(str))
@@ -218,14 +217,14 @@ def audit_maud_labels(blind: pd.DataFrame, gt: pd.DataFrame) -> dict:
         cats = meta_series.iloc[i].get("maud_categories")
         try:
             cat_sum = sum(json.loads(cats).values()) if isinstance(cats, str) and cats.strip() else None
-        except Exception:
+        except (ValueError, TypeError, AttributeError):
             cat_sum = None
         if cat_sum is not None:
             meta_checked += 1
             try:
                 if int(float(str(cat_sum))) == int(float(str(mc))) and int(float(str(mc))) >= len(labels):
                     meta_counts_ok += 1
-            except Exception as exc:
+            except (ValueError, TypeError, OverflowError) as exc:
                 logging.getLogger(__name__).warning(
                     "MAUD meta-count comparison skipped for row %s (cat_sum=%r mc=%r): %s",
                     i,

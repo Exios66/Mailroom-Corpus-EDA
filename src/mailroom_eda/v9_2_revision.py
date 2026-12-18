@@ -49,14 +49,15 @@ import json
 import re
 import shutil
 from collections import Counter
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from . import eval_contract as ec
 from . import matter
 from .config import DATA_DIR, REPO_ID
-from .dataset_export import normalize_metadata_rows, safe_jsonl_line
+from .dataset_export import normalize_metadata_rows
 from .release_sections import (
     CONTRACT_FIELDS,
     IDENTITY_FIELDS,
@@ -64,7 +65,6 @@ from .release_sections import (
     MATTER_SCALARS,
 )
 from .v9_1_revision import (
-    _load_matter_list,
     load_live_merged_rows,
     load_live_sidecar_rows,
     upsert_readme_addendum,
@@ -483,10 +483,10 @@ def render_manifest_v9_2(old_manifest: str, sha_updates: dict[str, str], built_u
         if ln.startswith("split_rule"):
             header = header[: i + 1] + [
                 f"built_utc  : {built_utc}",
-                f"revision   : {V9_2_VERSION} relations & provenance revision "
+                (f"revision   : {V9_2_VERSION} relations & provenance revision "
                 f"(annotation provenance six-regime fix, relation producer + "
                 f"mirror SSOT, _published removal; row set / identity / "
-                f"content unchanged)",
+                f"content unchanged)"),
             ] + header[i + 1 :]
             break
     return "\n".join(header + ["sha256     :", *[f"  {k}  {v}" for k, v in sorted(merged_shas.items())], ""])
@@ -557,7 +557,7 @@ def build_all(
             p = stage_dir / "parquet" / cfg / split / f"{split}-00000-of-00001.parquet"
             sha_updates[str(p.relative_to(stage_dir))] = hashlib.sha256(p.read_bytes()).hexdigest()
 
-    built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    built_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     old_manifest = (snapshot_dir / "manifest.txt").read_text(encoding="utf-8")
     new_manifest = render_manifest_v9_2(old_manifest, sha_updates, built_utc)
     (stage_dir / "manifest.txt").write_text(new_manifest, encoding="utf-8")

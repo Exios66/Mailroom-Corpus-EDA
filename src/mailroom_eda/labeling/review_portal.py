@@ -15,11 +15,12 @@ import os
 import re
 import threading
 from collections import Counter
+from collections.abc import Mapping
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from . import checkpoint, local_backup, registry, review_page, scoring, verify
 from .review_packet import DECISION_KEY
@@ -68,7 +69,7 @@ def _json(value: Any) -> bytes:
 
 def _now() -> str:
     """Return the current UTC timestamp in ISO format."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _read(path: Path) -> Any:
@@ -218,7 +219,7 @@ class ReviewPortal:
         self._tracker = None
         self._stage_key = None
         self._stage_rows = None
-        from . import launch  # noqa: PLC0415 - launch imports the runner; keep the portal import light
+        from . import launch
 
         self.launcher = launch.Launcher(self, enabled=launch_enabled, **(launch_options or {}))
 
@@ -485,23 +486,23 @@ class ReviewPortal:
                 "rules": [
                     "Read /review-data.json first: records are keyed on (document_id, field); check each record's candidate_status before ACCEPT.",
                     "Saved decisions carry initials (2-6 capital letters) and updated_at as a timestamp with a timezone.",
-                    "ACCEPT on a candidate that did not pass automated source checks (candidate_status "
+                    ("ACCEPT on a candidate that did not pass automated source checks (candidate_status "
                     "'needs_source_review') is allowed only with manual_source_verification: true — the "
                     "reviewer verified the value against the full source themselves. Without that flag the "
                     "server refuses it (save 400). CORRECT with complete replacement JSON, REJECT and "
-                    "NEEDS_SOURCE never need the flag.",
-                    "Record which model(s) produced the verified output in verified_models (array of the "
+                    "NEEDS_SOURCE never need the flag."),
+                    ("Record which model(s) produced the verified output in verified_models (array of the "
                     "record's model_outputs model names); the journal and every local backup keep that "
-                    "attribution alongside the decision.",
-                    "Per-label items: when a record's correction_type is 'array' and candidate_labels is a list of "
+                    "attribution alongside the decision."),
+                    ("Per-label items: when a record's correction_type is 'array' and candidate_labels is a list of "
                     "strings, preserve or drop individual labels by posting CORRECT whose corrected_labels_json "
                     "is exactly the JSON array of kept labels (apply edits inline). The review page builds the "
-                    "same replacement list from its per-item checkboxes.",
-                    "POST /api/reviews the whole payload including the state_revision you read; a changed "
-                    "packet answers 409 and the client must re-read before saving again.",
-                    "The page never publishes: checkpointing is an explicit POST /api/checkpoint (needs "
-                    "--hf-checkpoint on the server) or the page's Checkpoint button; nothing else advances staging.",
-                    "Agents accelerate, humans countersign: any decision the agent composes for a "
+                    "same replacement list from its per-item checkboxes."),
+                    ("POST /api/reviews the whole payload including the state_revision you read; a changed "
+                    "packet answers 409 and the client must re-read before saving again."),
+                    ("The page never publishes: checkpointing is an explicit POST /api/checkpoint (needs "
+                    "--hf-checkpoint on the server) or the page's Checkpoint button; nothing else advances staging."),
+                    ("Agents accelerate, humans countersign: any decision the agent composes for a "
                     "human reviewer must carry that reviewer's own initials; the page's 'Accept "
                     "verified in batch' is the intended path — candidates that already passed "
                     "source checks get ACCEPT with the reviewer's remembered initials in one "
@@ -509,7 +510,7 @@ class ReviewPortal:
                     "service and the save route never authenticates humans, so receipts and "
                     "journals record attribution, they are not proof of it (the same caveat "
                     "the page's Change journal prints). Provenance discipline is enforced by "
-                    "the review process, not by the transport.",
+                    "the review process, not by the transport."),
                 ]}
 
 
@@ -647,7 +648,7 @@ class ReviewPortal:
                     raise ValueError("verified checkpoint revision unavailable")
                 if self._collect()["packet_id"] != packet_id or self._state_revision() != state_revision:
                     raise Conflict("source or review state changed during checkpoint; reload and retry")
-            except (Exception, SystemExit) as exc:
+            except (Exception, SystemExit) as exc:  # noqa: BLE001  (every failure is journaled as an unverified checkpoint)
                 _append(self.checkpoints, [{"verified": False, "server_received_at": _now(),
                                            "error_type": type(exc).__name__, "event_ids": event_ids}])
                 return {"verified": False, "pending_fields": len(event_ids), "local_backup": mirror,
@@ -665,12 +666,12 @@ def make_server(portal: ReviewPortal, port: int = 8765) -> ThreadingHTTPServer:
 
     ``port=0`` requests an available port. Fixed routes validate Host and
     same-origin JSON writes. Binding failures propagate as OSError."""
-    from .launch import LaunchConflict  # noqa: PLC0415
+    from .launch import LaunchConflict
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             """Suppress HTTP access logging."""
-            pass  # Source IDs, reviewer notes and tokens never enter access logs.
+            # Source IDs, reviewer notes and tokens never enter access logs.
 
         def _reply(self, status, value, content_type="application/json; charset=utf-8"):
             """Send bytes or JSON with the supplied status and response security headers."""
@@ -761,7 +762,7 @@ def make_server(portal: ReviewPortal, port: int = 8765) -> ThreadingHTTPServer:
                     raise ValueError("incomplete request body")
                 value = json.loads(body)
                 if not isinstance(value, dict):
-                    raise ValueError("JSON body must be an object")
+                    raise ValueError("JSON body must be an object")  # noqa: TRY004  (callers treat ValueError as bad input)
                 if self.path == "/api/reviews":
                     self._reply(200, portal.save(value))
                 elif self.path == "/api/launch/preflight":

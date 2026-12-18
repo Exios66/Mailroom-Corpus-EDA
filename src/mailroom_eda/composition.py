@@ -36,7 +36,7 @@ def imbalance_metrics(gt: pd.DataFrame) -> dict:
         "type_counts": counts.to_dict(),
         "type_entropy_bits": float(-(p * np.log2(p)).sum()),
         "max_min_imbalance_ratio_type": float(counts.max() / counts.min()),
-        "n_strata": int(len(strata)),
+        "n_strata": len(strata),
         "max_min_imbalance_ratio_strata": float(strata.max() / strata.min()),
         "min_stratum": {"stratum": list(strata.idxmin()), "count": int(strata.min())},
         "split_homogeneity_chi2": float(chi2),
