@@ -1,12 +1,14 @@
 {
-  "absences": 1050,
+  "absences": 1250,
   "by_field": {
     "claimed_amount": 450,
     "date_filed": 600,
-    "entity_name": 131
+    "entity_name": 131,
+    "insurer": 350,
+    "intent": 1
   },
   "claimed_amount_was_paid_total": 440,
-  "corrections": 1181,
+  "corrections": 1532,
   "date_filed_copied": {
     "Date of service": 150,
     "Discharge date": 150,
@@ -17,6 +19,7 @@
     "punctuation": 61,
     "wording": 54
   },
+  "insurer_absent": 200,
   "needs_review": 169,
   "needs_review_by_why": {
     "gold name is not printed in the document (in any case or abbreviation)": 62,
@@ -24,5 +27,6 @@
     "the document defines a different party": 70,
     "the document prints": 11
   },
+  "rulings": 1,
   "stage": "data/v9_4/stage"
 }
