@@ -108,6 +108,24 @@ def prior_hashes(paths: Sequence[Path]) -> dict[str, set[str]]:
     return out
 
 
+def _bind(rec: Mapping[str, Any], by_id: Mapping[str, Mapping[str, Any]],
+          prior: Mapping[str, set[str]], counts: Counter) -> Mapping[str, Any] | None:
+    """The stage row ``rec`` was cut from, or ``None`` (counted) when its document or hash does not match."""
+    row = by_id.get(str(rec.get("doc_id")))
+    if row is None:
+        counts["no_document"] += 1
+        return None
+    sha = rec.get("content_sha256")
+    current_hashes = {h for h in (row.get("content_sha256"), row.get("source_content_sha256")) if h}
+    earlier = prior.get(str(row.get("document_id")), set())
+    if not (isinstance(sha, str) and _SHA256.fullmatch(sha) and (sha in current_hashes or sha in earlier)):
+        counts["hash_mismatch"] += 1
+        return None
+    if sha not in current_hashes:
+        counts["prior_release_match"] += 1
+    return row
+
+
 def candidates(records: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]], version: str,
                prior: Mapping[str, set[str]] | None = None
                ) -> tuple[list[dict[str, str]], list[dict[str, str]], Counter]:
@@ -122,18 +140,9 @@ def candidates(records: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str,
     corrections: list[dict[str, str]] = []
     counts: Counter = Counter()
     for rec in records:
-        row = by_id.get(str(rec.get("doc_id")))
+        row = _bind(rec, by_id, prior or {}, counts)
         if row is None:
-            counts["no_document"] += 1
             continue
-        sha = rec.get("content_sha256")
-        current_hashes = {h for h in (row.get("content_sha256"), row.get("source_content_sha256")) if h}
-        earlier = (prior or {}).get(str(row.get("document_id")), set())
-        if not (isinstance(sha, str) and _SHA256.fullmatch(sha) and (sha in current_hashes or sha in earlier)):
-            counts["hash_mismatch"] += 1
-            continue
-        if sha not in current_hashes:
-            counts["prior_release_match"] += 1
         cls = str(rec.get("doc_class"))
         if row.get("expected") != cls:
             counts["class_mismatch"] += 1
