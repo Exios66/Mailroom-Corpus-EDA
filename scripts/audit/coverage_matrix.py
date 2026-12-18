@@ -29,21 +29,19 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
-import importlib.util
-import sys
 _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402
+from _bootstrap import ROOT
 
-from mailroom_eda.config import PARQUET_DIR  # noqa: E402
-from mailroom_eda.eval_contract import SOURCE_BY_CLASS, specialist_registry  # noqa: E402
-from mailroom_eda.gt_presence import (  # noqa: E402
+from mailroom_eda.config import PARQUET_DIR
+from mailroom_eda.eval_contract import SOURCE_BY_CLASS, specialist_registry
+from mailroom_eda.gt_presence import (
     ABSENCE_RULES,
     FIELD_KEYS_BY_CLASS,
     PENDING_ANNOTATION_RULES,
@@ -261,8 +259,8 @@ def render_md(coverage: dict) -> str:
     lines = [
         "# docclass coverage matrix (plan §40–§41)",
         "",
-        f"Generated from the local pinned snapshot — {coverage['rows_total']} rows, "
-        f"{coverage['classes']} classes, {coverage['strata']} class × subclass strata.",
+        (f"Generated from the local pinned snapshot — {coverage['rows_total']} rows, "
+        f"{coverage['classes']} classes, {coverage['strata']} class × subclass strata."),
         "",
         "## Class view (§40)",
         "",
@@ -276,7 +274,7 @@ def render_md(coverage: dict) -> str:
         )
     lines += ["", "## Field coverage per specialist (§41)", ""]
     lines += [
-        "Coverage is reported over **eligible rows only** (populated / "
+        ("Coverage is reported over **eligible rows only** (populated / "
         "eligible, eligible = populated + genuine_gap + pending_annotation). "
         "Unpopulated cells are classified "
         "`schema_documented_absence` — the v8_build/v9 conformance law says "
@@ -295,7 +293,7 @@ def render_md(coverage: dict) -> str:
         "reports zero undiagnosed genuine gaps; the EX-10 clause hole is now "
         "honestly `pending_annotation`, not silently folded into "
         "`schema_documented_absence`). Documented absences are tallied but "
-        "never counted as gaps (issue #28).",
+        "never counted as gaps (issue #28)."),
         "",
     ]
     for doc_class in sorted(coverage["class_view"]):
@@ -328,10 +326,10 @@ def render_md(coverage: dict) -> str:
         lines += [
             "## Documented absences (§v8_build/v9 conformance law)",
             "",
-            "Rows classified `schema_documented_absence` are **not coverage "
+            ("Rows classified `schema_documented_absence` are **not coverage "
             "gaps**: the conformance law documents the field empty on them "
             "by design — they never close. "
-            "Rules (with code citations; full text in the JSON):",
+            "Rules (with code citations; full text in the JSON):"),
             "",
         ]
         for key in sorted(absence_rules):
@@ -349,10 +347,10 @@ def render_md(coverage: dict) -> str:
         lines += [
             "## Pending annotations (catalogued gaps blocked on a dependency)",
             "",
-            "Rows classified `pending_annotation` ARE coverage gaps — they "
+            ("Rows classified `pending_annotation` ARE coverage gaps — they "
             "count against `coverage_pct` above — but the gap is diagnosed "
             "and catalogued (never a silent `{}`), and closes as soon as the "
-            "named dependency clears (mailroom-issues#196 Phase B2):",
+            "named dependency clears (mailroom-issues#196 Phase B2):"),
             "",
         ]
         for key in sorted(pending_rules):

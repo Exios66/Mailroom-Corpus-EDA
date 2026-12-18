@@ -19,8 +19,8 @@ from __future__ import annotations
 import argparse
 import shutil
 import subprocess
-import tarfile
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 

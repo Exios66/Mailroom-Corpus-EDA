@@ -11,15 +11,15 @@ import http.client
 import json
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from test_labeling_review_portal import record, write_packet
 
 from mailroom_eda.labeling import checkpoint, export, launch, operate, providers, registry, runner, tasks
 from mailroom_eda.labeling import review_portal as portal
-from test_labeling_review_portal import record, write_packet
 
 KEY = "sk-or-v1-PROVIDED-launch-key-7f3a9c21"
 ENV_KEY = "sk-or-v1-ENVIRONMENT-key-0b8d44e5"
@@ -160,7 +160,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     root = tmp_path / "labels"
     # fresh, passing pings for the routes the campaign arm below uses
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     for model, reasoning in ((DEEPSEEK, "off"), (DEEPSEEK, "low"), (MINIMAX, "low")):
         export.append_journal(root / "ping.jsonl", {"model": model, "reasoning": reasoning, "utc": now,
                                                     "response": {"ok": True, "word": "mailroom"}, "used_schema": True})
@@ -521,7 +521,7 @@ def test_start_rechecks_server_side_whatever_the_page_saw(env):
 def test_a_second_start_while_running_is_a_conflict(env):
     env.fakes.gate = threading.Event()
     with serving(env.app) as server:
-        status, first = call(server, "POST", "/api/launch/start", {**good(), "confirm": "0.25"})
+        status, _first = call(server, "POST", "/api/launch/start", {**good(), "confirm": "0.25"})
         assert status == 200
         try:
             status, second = call(server, "POST", "/api/launch/start", {**good(), "confirm": "0.25"})
@@ -736,9 +736,9 @@ def test_campaign_arm_reaches_cmd_chunk_with_the_cli_arguments(env, monkeypatch)
     assert seen["kw"]["chat"] == env.fakes.chat
     chunk = env.root / "7a_correspondence-pilot"
     assert (chunk / "calls.jsonl").exists()
-    assert done["result"]["packet"] == f"7a_correspondence-pilot/7a_correspondence-pilot-review-data.json"
+    assert done["result"]["packet"] == "7a_correspondence-pilot/7a_correspondence-pilot-review-data.json"
     assert done["target"]["kind"] == "campaign"
-    run = [r for r in export.read_journal(chunk / "runs.jsonl") if r.get("task")][0]
+    run = next(r for r in export.read_journal(chunk / "runs.jsonl") if r.get("task"))
     assert run["initials"] == "JB" and run["api_cost_cap_usd"] == 0.15 and run["chunk"] == "7a"
     new_packet_loaded(env, ["corr-01"])
 
@@ -774,10 +774,10 @@ def test_a_provided_key_reaches_the_run_but_never_a_file_a_response_or_the_log(e
     app = env.make(environ={})
     BODIES.clear()
     with serving(app) as server:
-        status, options = call(server, "GET", "/api/launch/options")
+        status, _options = call(server, "GET", "/api/launch/options")
         res = pre(server, good(api_key=KEY))
         assert res["can_launch"], failed(res)
-        status, started = call(server, "POST", "/api/launch/start", {**good(api_key=KEY), "confirm": "0.25"})
+        status, _started = call(server, "POST", "/api/launch/start", {**good(api_key=KEY), "confirm": "0.25"})
         assert status == 200
         app.launcher.join(60)
         done = call(server, "GET", "/api/launch/status")[1]

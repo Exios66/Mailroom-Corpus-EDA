@@ -19,9 +19,11 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from mailroom_eda.config import ensure_dirs, setup_matplotlib  # noqa: E402
-from mailroom_eda.download import download_corpus, validate_against_manifest  # noqa: E402
-from mailroom_eda import integrity, composition  # noqa: E402
+from datetime import UTC
+
+from mailroom_eda import composition, integrity
+from mailroom_eda.config import ensure_dirs, setup_matplotlib
+from mailroom_eda.download import download_corpus, validate_against_manifest
 
 
 def phase_timer(fn):
@@ -176,7 +178,7 @@ def main() -> int:
             continue
         try:
             results[phase] = PHASES[phase]()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  (one failed phase is recorded; the rest still run)
             print(f"ERROR phase {phase}: {exc}")
             results[phase] = {"error": str(exc)}
 
@@ -212,12 +214,12 @@ def main() -> int:
     failed = [p for p, r in results.items() if "error" in r]
     full_run = tuple(sorted(k for k in results if not k.startswith("_"))) == FULL_PIPELINE and not failed
     if full_run:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from mailroom_eda import config as _cfg
         # Provenance for the report generators: never hard-code the pin or date.
         results["_meta"] = {
-            "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "generated_utc": datetime.now(UTC).strftime("%Y-%m-%d"),
             "repo_id": _cfg.REPO_ID,
             "repo_tag": _cfg.REPO_TAG,
             "repo_revision": _cfg.REPO_REVISION,

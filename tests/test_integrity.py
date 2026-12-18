@@ -53,7 +53,7 @@ def test_maud_count_not_read_from_blind_metadata():
     assert report["metadata_count_consistency_ok"] == 1
 
 
-from mailroom_eda import integrity as itg  # noqa: E402
+from mailroom_eda import integrity as itg
 
 
 def test_metadata_coverage_treats_empty_string_as_absent():

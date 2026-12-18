@@ -24,14 +24,14 @@ OUT = ROOT / "src" / "mailroom_eda" / "labeling" / "dojo_snapshot" / "dojo_schem
 def build_snapshot(dojo_src: Path) -> dict:
     """Read the Dojo catalogs from ``dojo_src`` and return the snapshot dict."""
     sys.path.insert(0, str(dojo_src))
-    from llm_dojo_scoring import __version__ as version  # noqa: PLC0415
-    from llm_dojo_scoring.config import MAUD_CONSIDERATION_TYPES  # noqa: PLC0415
-    from llm_dojo_scoring.schemas.corporate_record_schema import SUBCLASS_SCHEMAS  # noqa: PLC0415
-    from llm_dojo_scoring.schemas.cuad_schema import CUAD_CATEGORIES, CUAD_FAMILIES  # noqa: PLC0415
-    from llm_dojo_scoring.schemas.maud_schema import (  # noqa: PLC0415
+    from llm_dojo_scoring import __version__ as version
+    from llm_dojo_scoring.config import MAUD_CONSIDERATION_TYPES
+    from llm_dojo_scoring.schemas.corporate_record_schema import SUBCLASS_SCHEMAS
+    from llm_dojo_scoring.schemas.cuad_schema import CUAD_CATEGORIES, CUAD_FAMILIES
+    from llm_dojo_scoring.schemas.maud_schema import (
         MAUD_TYPE_OF_CONSIDERATION_TO_TOKEN,
     )
-    from llm_dojo_scoring.scoring.suites import DEFAULT_FIELD_TYPES  # noqa: PLC0415
+    from llm_dojo_scoring.scoring.suites import DEFAULT_FIELD_TYPES
 
     vendor_md = dojo_src.parent / "VENDOR.md"
     commit = ""

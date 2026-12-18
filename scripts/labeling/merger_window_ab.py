@@ -20,9 +20,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import _bootstrap  # noqa: E402,F401
+import _bootstrap  # noqa: F401
 
-from mailroom_eda.labeling import export, operate, runner  # noqa: E402
+from mailroom_eda.labeling import export, operate, runner
 
 MODEL = "deepseek/deepseek-v4.1-flash"
 ROOT = runner.DEFAULT_OUT

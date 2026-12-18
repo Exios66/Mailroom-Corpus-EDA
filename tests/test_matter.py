@@ -237,7 +237,7 @@ def test_subject_thread_ids_stable_across_processes(snapshot_rows, snapshot_meta
         "for r in m.enrich_rows(rows) if r['matter_construction'])))\n"
     )
     result = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, timeout=600,
+        [sys.executable, "-c", code], check=False, capture_output=True, text=True, timeout=600,
         cwd=tests_dir,
     )
     assert result.returncode == 0, result.stderr[-2000:]

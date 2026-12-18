@@ -44,8 +44,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-import mailroom_eda.corporate_presence as cp  # noqa: E402
-import mailroom_eda.v9_3_revision as v93  # noqa: E402
+import mailroom_eda.corporate_presence as cp
+import mailroom_eda.v9_3_revision as v93
 
 
 def _sha(path: Path) -> str:
@@ -79,7 +79,7 @@ def _dojo_facets_via_venv(checkout: Path) -> dict | None:
                     "'applicable': sorted(v.core_applicable), "
                     "'entities': [e.key for e in v.entities]} for s, v in m.SUBCLASS_SCHEMAS.items()}}))"
                 )],
-                capture_output=True, text=True, timeout=120, cwd=str(checkout),
+                check=False, capture_output=True, text=True, timeout=120, cwd=str(checkout),
             )
             if out.returncode == 0:
                 return json.loads(out.stdout.strip().splitlines()[-1])
@@ -133,12 +133,10 @@ def verify_registry_parity() -> str:
     if str(dojo) not in sys.path:
         sys.path.insert(0, str(dojo))
     try:
+        from llm_dojo_scoring.corporate_record_schema import ENTITY_CORE_FIELDS as ss_entity_core
+        from llm_dojo_scoring.corporate_record_schema import RECORD_TYPES as ss_record_types
         from llm_dojo_scoring.corporate_record_schema import SUBCLASS_SCHEMAS as ss_subclass_schemas
-        from llm_dojo_scoring.corporate_record_schema import (
-            ENTITY_CORE_FIELDS as ss_entity_core,
-            RECORD_TYPES as ss_record_types,
-        )
-    except Exception:
+    except Exception:  # noqa: BLE001
         # deps unavailable in this interpreter — fall through to the venv probe
         ss_subclass_schemas = ss_record_types = ss_entity_core = None
     if ss_subclass_schemas is not None:
@@ -190,12 +188,12 @@ def _run(args: argparse.Namespace, stage: Path) -> int:
 
     # Run the staging build (which internally runs every gate) into a scratch
     # stage dir, then assert the gate artifacts explicitly per letter.
-    result = v93.build_all(stage, branch_dir=args.branch_dir, base_path=str(base_path))
+    v93.build_all(stage, branch_dir=args.branch_dir, base_path=str(base_path))
     branch_dir = Path(args.branch_dir) if args.branch_dir else v93.BRANCH_SNAPSHOT_DIR
 
     base_rows = v93._load_jsonl(Path(base_path))
     new_rows = v93.relabel_all_rows(base_rows)
-    branch_rows = v93._load_jsonl(branch_dir / "ground_truth_hardened.jsonl")
+    v93._load_jsonl(branch_dir / "ground_truth_hardened.jsonl")  # the branch snapshot must exist and parse
 
     # (a)
     from collections import Counter
@@ -225,16 +223,16 @@ def _run(args: argparse.Namespace, stage: Path) -> int:
     results.append((
         "(b) presence key set",
         vb,
-        f"⊇ {presence_stats['base_gt_fields']}-key BASE_GT_FIELDS (floor) / "
+        (f"⊇ {presence_stats['base_gt_fields']}-key BASE_GT_FIELDS (floor) / "
         f"⊆ {presence_stats['all_gt_fields']}-key ALL_GT_FIELDS (ceiling); "
         f"Subset law honoured: extensions corporate-only (37 registry entity keys) AND subclass-conditional"
-        f" — core + own-subclass only, foreign extensions absent, unknown subclass ⇒ core-only",
+        f" — core + own-subclass only, foreign extensions absent, unknown subclass ⇒ core-only"),
     ))
     results.append((
         "(c) presence vocabulary",
         vc,
-        f"codes shipped on corporate rows: {presence_stats['corporate_codes']}"
-        " — populated / not_applicable / schema_documented_absence / pending_annotation only",
+        (f"codes shipped on corporate rows: {presence_stats['corporate_codes']}"
+        " — populated / not_applicable / schema_documented_absence / pending_annotation only"),
     ))
 
     # (d) + (e) — raw-byte identity against the published branch sidecar
@@ -252,7 +250,7 @@ def _run(args: argparse.Namespace, stage: Path) -> int:
 
     # (f) — manifest regeneration from staged bytes
     manifest = (stage / "manifest.txt").read_text(encoding="utf-8")
-    table = dict(re.findall(r"^\s*(\S+)\s+([0-9a-f]{64})\s*$", manifest, flags=re.M))
+    table = dict(re.findall(r"^\s*(\S+)\s+([0-9a-f]{64})\s*$", manifest, flags=re.MULTILINE))
     misses = [rel for rel, sha in table.items() if rel != "manifest.txt" and _sha(stage / rel) != sha]
     labels_ok = (
         "labels_version" in manifest and manifest.count("labels_version") == 1
@@ -281,9 +279,9 @@ def _run(args: argparse.Namespace, stage: Path) -> int:
     results.append((
         "(g) staged parquet ⟷ JSONL gt_fields",
         "PASS" if ok_g else "FAIL",
-        f"{pq_stats['rows']:,} rows (splits {pq_stats['splits']}, corporate "
+        (f"{pq_stats['rows']:,} rows (splits {pq_stats['splits']}, corporate "
         f"{pq_stats['corporate']}): every filename joins and every parsed "
-        f"gt_fields value matches field-by-field",
+        f"gt_fields value matches field-by-field"),
     ))
 
     # (+) registry parity with the live dojo module

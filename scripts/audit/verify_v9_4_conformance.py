@@ -25,9 +25,9 @@ _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402,F401
+from _bootstrap import ROOT  # noqa: F401
 
-from mailroom_eda.v9_4_revision import BASE_STAGE_DIR, STAGE_DIR_DEFAULT, verify_stage  # noqa: E402
+from mailroom_eda.v9_4_revision import BASE_STAGE_DIR, STAGE_DIR_DEFAULT, verify_stage
 
 
 def main() -> int:

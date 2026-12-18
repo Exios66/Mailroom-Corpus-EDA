@@ -12,7 +12,7 @@ import pytest
 
 from mailroom_eda import v9_1_revision as rev
 from mailroom_eda.config import REPO_ID, V8_REPO_ID
-from mailroom_eda.gt_presence import ALL_GT_FIELDS, BASE_GT_FIELDS, PRESENCE_CODES
+from mailroom_eda.gt_presence import BASE_GT_FIELDS, PRESENCE_CODES
 
 
 def _gt_row(**over) -> dict:
