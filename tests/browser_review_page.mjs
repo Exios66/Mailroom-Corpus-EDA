@@ -316,15 +316,38 @@ try {
   await evaluate(`records[1].candidate_status='source_checks_passed';decisions.set('SYNTH-002\\nentity_name',${JSON.stringify(saved1)});persist();$('target').value='1';$('target').dispatchEvent(new Event('change'));`);
   check('manual source verification and per-model attribution');
   // ACCEPT confirms the candidate, so an empty proposal cannot be accepted.
-  await evaluate(`records[1].candidate_labels=null;renderTarget();$('decision').value='ACCEPT';$('decision').dispatchEvent(new Event('input'));`);
+  // An unchecked candidate with no value reports the empty value first, as decisionProblem does.
+  await evaluate(`records[1].candidate_labels=null;records[1].candidate_status='source_checks_failed';renderTarget();$('manual-verify').checked=false;$('decision').value='ACCEPT';$('decision').dispatchEvent(new Event('input'));`);
   assert.equal(await evaluate(`validate()`),false,'ACCEPT on an empty candidate is refused');
   assert.match(await evaluate(`$('message').textContent`),/no candidate value to approve/);
   assert.match(await evaluate(`decisionProblem(decisions.get('SYNTH-002\\nentity_name'),records[1])`),/no candidate value/);
-  await evaluate(`records[1].candidate_labels='Example Corporation';decisions.set('SYNTH-002\\nentity_name',${JSON.stringify(saved1)});persist();renderTarget();`);
+  await evaluate(`records[1].candidate_labels='Example Corporation';records[1].candidate_status='source_checks_passed';decisions.set('SYNTH-002\\nentity_name',${JSON.stringify(saved1)});persist();renderTarget();`);
+  // Save refused for another target: the page moves there and focuses the control to fix.
+  const refusedFocus=await evaluate(`(async()=>{const k='SYNTH-002\\nentity_name';const keep=decisions.get(k);
+    decisions.set(k,{...keep,decision:'REJECT',reviewer_initials:''});$('target').value='0';$('target').dispatchEvent(new Event('change'));
+    dirty=true;$('save').click();const end=Date.now()+5000;while(busy&&Date.now()<end)await new Promise((r)=>setTimeout(r,10));
+    const out={target:current,focus:document.activeElement&&document.activeElement.id,message:$('message').textContent};
+    out.tab=$('review-view').hidden?'other':'review';
+    decisions.set(k,keep);persist();$('target').value='1';$('target').dispatchEvent(new Event('change'));showTab('launch');return out;})()`);
+  assert.equal(refusedFocus.tab,'review','a refusal from another tab shows the review tab');
+  assert.equal(refusedFocus.target,1,'Save moves to the target that cannot be saved');
+  assert.match(refusedFocus.message,/Cannot save: reviewer initials/);
+  assert.equal(refusedFocus.focus,'initials','focus lands on the control to fix');
   // A fully decided batch: the jump stays put and says why.
   const decidedJump=await evaluate(`(()=>{const keep=decisions.get('SYNTH-002\\nentity_name');decisions.set('SYNTH-002\\nentity_name',{...keep,decision:'REJECT'});$('batch-jump').value='9a';$('batch-jump').dispatchEvent(new Event('change'));const m=$('message').textContent;decisions.set('SYNTH-002\\nentity_name',keep);return m;})()`);
   assert.match(decidedJump,/Batch "9a" has no pending targets \(1 of 1 decided\)/);
   check('empty ACCEPT refused; decided batch jump explains itself');
+  // The run log is a polite live region: a repeated poll adds nothing, a moved tail adds only its new lines.
+  const logProbe=await evaluate(`(async()=>{const el=$('launch-log');const tick=()=>new Promise((r)=>setTimeout(r,0));
+    const added=[];const mo=new MutationObserver((ms)=>{for(const m of ms)for(const n of m.addedNodes)added.push(n.textContent);});
+    renderLaunchLog([]);mo.observe(el,{childList:true,characterData:true,subtree:true});
+    renderLaunchLog(['a','b']);await tick();const first=added.splice(0);
+    renderLaunchLog(['a','b']);await tick();const unchanged=added.splice(0);
+    renderLaunchLog(['b','c','d']);await tick();const moved=added.splice(0);
+    const text=el.textContent;renderLaunchLog(['x']);await tick();const replaced=added.splice(0);
+    mo.disconnect();renderLaunchLog([]);return {first,unchanged,moved,text,replaced};})()`);
+  assert.deepEqual(logProbe,{first:['a\n','b\n'],unchanged:[],moved:['c\n','d\n'],text:'b\nc\nd\n',replaced:['x\n']});
+  check('run log appends only new lines');
   // Autosave: complete decisions reach the server without the Save click, so a crash or
   // restart cannot strand reviewed work inside this tab.
   failSave=false; // the 409 rehearsal above left the mock rejecting writes

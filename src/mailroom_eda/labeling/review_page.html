@@ -880,13 +880,13 @@ function validate(){
   const d=decision();
   if (d.decision==='NOT_REVIEWED') return true;
   if (!/^[A-Z]{2,6}$/.test(d.reviewer_initials)){ message('Reviewer initials (2–6 uppercase letters) are required for a decision.'); return false; }
+  if (d.decision==='ACCEPT'&&!hasCandidate(records[current])){ // same order as decisionProblem
+    message('There is no candidate value to approve. Choose CORRECT with the verified value, REJECT, or NEEDS_SOURCE: ACCEPT cannot confirm an empty proposal.');
+    return false;
+  }
   if (d.decision==='ACCEPT'&&records[current].candidate_status!=='source_checks_passed'){
     if (!$('manual-verify').checked){ message('This candidate did not pass automated source checks. Verify the value against the full source, tick "I verified this value against the full source myself", then ACCEPT — or choose CORRECT with verified JSON, REJECT, or NEEDS_SOURCE.'); return false; }
     d.manual_source_verification=true; // logged with the decision; unverified ACCEPT stays impossible
-  }
-  if (d.decision==='ACCEPT'&&!hasCandidate(records[current])){
-    message('There is no candidate value to approve. Choose CORRECT with the verified value, REJECT, or NEEDS_SOURCE: ACCEPT cannot confirm an empty proposal.');
-    return false;
   }
   if (d.decision==='CORRECT'){ try { JSON.parse(d.corrected_labels_json||''); } catch (exc) { message('CORRECT needs valid JSON matching the native type.'); return false; } }
   return true;
@@ -914,8 +914,12 @@ $('save').addEventListener('click', ()=>operation(async()=>{
   const bad=invalidDecisions();
   if (bad.length){
     const [record,why]=bad[0];
-    current=records.indexOf(record); renderTarget(); controls();
+    current=records.indexOf(record); showTab('review'); renderTarget(); controls();
     message('Cannot save: '+why+' ('+record.document_id+' / '+humanize(record.field)+'). Fix that target first.');
+    // land keyboard users on the control that needs fixing, not on Save
+    const fix=/initials/.test(why)?'initials':/source checks/.test(why)?'manual-verify'
+      :/JSON/.test(why)?'correction':'decision';
+    const el=$(fix); if (el&&!el.disabled&&el.offsetParent!==null) el.focus(); else $('decision').focus();
     return;
   }
   const seq=editSeq;
@@ -1208,7 +1212,25 @@ function renderLaunchStatus(s){
   if (s.result) parts.push('spent '+(s.result.spent_usd==null?'?':'$'+s.result.spent_usd)+(s.result.packet?' · packet '+s.result.packet:''));
   if (s.error) parts.push('error: '+s.error);
   $('launch-status').textContent=parts.join(' — ');
-  $('launch-log').textContent=(s.log_tail||[]).join('\n');
+  renderLaunchLog(s.log_tail||[]);
+}
+/** Show the run's log tail without re-announcing it. role="log" is a polite live region, so an
+ * unchanged poll writes nothing and a moved tail appends only its new lines (dropping lines that
+ * scrolled out of the tail from the top, which is not announced).
+ */
+let launchLogLines=[];
+function renderLaunchLog(lines){
+  const el=$('launch-log');
+  const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+  if (same(lines,launchLogLines)) return;
+  let keep=0; // longest suffix of the shown lines that starts the new tail
+  for (let k=Math.min(launchLogLines.length,lines.length); k>0; k--){
+    if (same(launchLogLines.slice(-k),lines.slice(0,k))){ keep=k; break; }
+  }
+  if (!keep){ el.textContent=''; }
+  else { for (let i=launchLogLines.length-keep; i>0; i--) el.removeChild(el.firstChild); }
+  for (const line of lines.slice(keep)) el.appendChild(document.createTextNode(line+'\n'));
+  launchLogLines=lines.slice();
 }
 async function pollLaunch(){
   clearTimeout(launchPoll);
