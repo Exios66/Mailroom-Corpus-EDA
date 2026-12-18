@@ -19,7 +19,12 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
     correction reaches v10 only when a person initials it and moves it into
     `gold-corrections.csv`, which still refuses rows without initials.
   - The cut's `MANIFEST.json` must match the given sha256 and each overlay file its hash. Records
-    bind to a stage row by full content hash and class. `subclass`, `cuad_clauses` and
+    bind to a stage row by full content hash and class. An overlay cut from v9.3 binds the 1,000
+    correspondence rows that v9.3.1 re-hashed only through `--prior-snapshot` (the v9.3
+    `ground_truth_hardened.jsonl`).
+  - Correction candidates use the current `gold-corrections.csv` columns: an absence is `gold_now`
+    empty with `presence_now = schema_documented_absence`, and `gold_was` is the gold exactly as the
+    build compares it, so list-valued gold matches. `subclass`, `cuad_clauses` and
     `maud_clauses` are dropped (v10 derives or spans them).
   - Review fixes:
     - overlay files split only on `\n`, so a U+2028 inside a value stays in its record;

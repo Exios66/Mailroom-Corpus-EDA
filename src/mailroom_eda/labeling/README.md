@@ -35,7 +35,9 @@ The sandbox's staged production overlay (mailroom-issues `mailroom_cache`, `prod
 cuts) is never an ingest source. `python -m mailroom_eda.labeling.staged --cut <dir>
 --manifest-sha256 <pin>` lists its values as fill candidates (pending cells) and unsigned
 gold-correction candidates (cells that differ from gold). Each enters v10 only through the steps
-above or a person's initials in `gold-corrections.csv`.
+above or a person's initials in `gold-corrections.csv`. For an overlay cut from v9.3, add
+`--prior-snapshot data/v9_3/base_snapshot/ground_truth_hardened.jsonl`: v9.3.1 restored the mail
+headers and re-hashed the 1,000 correspondence rows, which otherwise do not bind.
 
 ## Rules every label follows
 

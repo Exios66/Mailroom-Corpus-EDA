@@ -22,13 +22,20 @@ v10 keeps spans and answers) are counted and dropped.
 Integrity: the cut's ``MANIFEST.json`` must have the sha256 given on the command line (the pin
 the sandbox records in ``config/staged_overlays.yaml``), and every overlay file must match its
 manifest hash. A record is used only when it carries a full sha256 ``content_sha256`` that
-equals the stage row's nonempty ``content_sha256`` or ``source_content_sha256``, and its class
-matches. A staged documented absence is written to ``gold_now`` as ``N/A``, the marker v10 reads
-as ``schema_documented_absence``. The CSVs are written by ``export.write_csv``, so formula-leading
+equals the stage row's nonempty ``content_sha256`` or ``source_content_sha256``, or that row's
+hash in an earlier release named with ``--prior-snapshot``, and its class matches. The overlay
+is cut from Hub v9.3; v9.3.1 restored the 1,000 correspondence mail headers and so re-hashed
+those rows, which match only through the v9.3 snapshot (``prior_release_match``).
+
+A correction carries the ``gold-corrections.csv`` columns. ``gold_was`` is the gold as
+``v10_build.check_target`` compares it (``str`` of the stored value), so a list-valued gold
+matches. A staged documented absence is ``gold_now`` empty with ``presence_now``
+``schema_documented_absence``, the form ``operate.correction_is_absence`` accepts. The CSVs are written by ``export.write_csv``, so formula-leading
 text is escaped for spreadsheets and ``export.read_csv`` restores it.
 
     python -m mailroom_eda.labeling.staged --cut <mailroom-issues>/mailroom_cache/v9.3.0/pre-release/v9.3.1-rc.5 \\
-        --manifest-sha256 <pin> [--stage data/v9_4/stage] [--out docs/reports/audits/v10_labels/staged]
+        --manifest-sha256 <pin> [--stage data/v9_4/stage] [--out docs/reports/audits/v10_labels/staged] \\
+        [--prior-snapshot data/v9_3/base_snapshot/ground_truth_hardened.jsonl]
 
 Offline; no spend. The output stays in the gitignored labels root by default.
 """
@@ -43,8 +50,7 @@ from pathlib import Path
 from typing import Any
 
 KIND = "production-overlay"
-#: gold_now for a staged documented absence: the N/A marker v10_build types to schema_documented_absence.
-ABSENT = "N/A"
+ABSENT = "schema_documented_absence"
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 FILL_FILE = "staged-fill-candidates.csv"
 CORRECTION_FILE = "staged-gold-correction-candidates.csv"
@@ -90,9 +96,25 @@ def _cell_text(value: Any) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
-def candidates(records: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]], version: str
+def prior_hashes(paths: Sequence[Path]) -> dict[str, set[str]]:
+    """``{document_id: {content_sha256, ...}}`` from earlier releases' ``ground_truth_hardened.jsonl``."""
+    out: dict[str, set[str]] = {}
+    for path in paths:
+        for line in Path(path).read_text(encoding="utf-8").split("\n"):
+            if line.strip():
+                r = json.loads(line)
+                if r.get("document_id") and r.get("content_sha256"):
+                    out.setdefault(str(r["document_id"]), set()).add(str(r["content_sha256"]))
+    return out
+
+
+def candidates(records: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]], version: str,
+               prior: Mapping[str, set[str]] | None = None
                ) -> tuple[list[dict[str, str]], list[dict[str, str]], Counter]:
-    """``(fills, corrections, counts)`` for the stage ``rows`` (``runner.load_stage``)."""
+    """``(fills, corrections, counts)`` for the stage ``rows`` (``runner.load_stage``).
+
+    ``prior`` (``prior_hashes``) lists a document's hashes in earlier releases: a record cut from
+    one of them still binds to the row (counted as ``prior_release_match``)."""
     from .. import v10_build
 
     by_id = {str(r.get("document_id")): r for r in rows}
@@ -105,10 +127,13 @@ def candidates(records: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str,
             counts["no_document"] += 1
             continue
         sha = rec.get("content_sha256")
-        if not (isinstance(sha, str) and _SHA256.fullmatch(sha)
-                and sha in {h for h in (row.get("content_sha256"), row.get("source_content_sha256")) if h}):
+        current_hashes = {h for h in (row.get("content_sha256"), row.get("source_content_sha256")) if h}
+        earlier = (prior or {}).get(str(row.get("document_id")), set())
+        if not (isinstance(sha, str) and _SHA256.fullmatch(sha) and (sha in current_hashes or sha in earlier)):
             counts["hash_mismatch"] += 1
             continue
+        if sha not in current_hashes:
+            counts["prior_release_match"] += 1
         cls = str(rec.get("doc_class"))
         if row.get("expected") != cls:
             counts["class_mismatch"] += 1
@@ -148,10 +173,11 @@ def candidates(records: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str,
                 key = v10_build.LEGACY_KEY.get(name, name)
                 corrections.append({
                     "document_id": row["document_id"], "filename": row["filename"], "field": name,
-                    "gold_was": _cell_text(gt.get(key)),
-                    # A documented absence is written as the N/A marker v10_build reads as
-                    # schema_documented_absence, so an initialled correction is accepted.
-                    "gold_now": ABSENT if absent else _cell_text(staged),
+                    # exactly what v10_build.check_target compares, so a list-valued gold matches
+                    "gold_was": str(gt.get(key) or ""),
+                    # an absence clears the value: operate.correction_is_absence wants gold_now empty
+                    "gold_now": "" if absent else _cell_text(staged),
+                    "presence_now": ABSENT if absent else "populated",
                     "reason": (f"staged overlay v{version} ({lab.get('source')}, {lab.get('agreement')}; "
                                f"sandbox override={bool(lab.get('override'))}); evidence "
                                + json.dumps([e.get("text") for e in lab.get("evidence") or []], ensure_ascii=False)),
@@ -183,10 +209,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--manifest-sha256", required=True, help="the cut's pinned MANIFEST.json sha256")
     ap.add_argument("--stage", type=Path, default=runner.DEFAULT_STAGE)
     ap.add_argument("--out", type=Path, default=runner.DEFAULT_OUT / "staged")
+    ap.add_argument("--prior-snapshot", type=Path, action="append", default=[],
+                    help="an earlier release's ground_truth_hardened.jsonl whose hashes a record may carry "
+                         "(the v9.3 snapshot for an overlay cut from v9.3; repeatable)")
     args = ap.parse_args(argv)
     manifest, records = load(args.cut, manifest_sha256=args.manifest_sha256)
     version = str(manifest.get("version") or "")
-    fills, corrections, counts = candidates(records, runner.load_stage(args.stage), version)
+    fills, corrections, counts = candidates(records, runner.load_stage(args.stage), version,
+                                            prior_hashes(args.prior_snapshot))
     out = args.out / f"v{version}"
     write(out, fills, corrections)
     print(json.dumps({"out": str(out), "version": version, **dict(sorted(counts.items()))}, indent=1))

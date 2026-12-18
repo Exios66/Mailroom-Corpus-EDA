@@ -114,13 +114,50 @@ def test_an_absence_correction_is_accepted_once_initialled(tmp_path):
     claim = insurance_row()
     rec = _record(claim, "insurance_claim", claimed_amount=_lab(None, "documented_absence"))
     _fills, corrections, _ = staged.candidates([rec], [claim], "v")
-    assert [c["gold_now"] for c in corrections] == [staged.ABSENT]
+    assert [(c["gold_was"], c["gold_now"], c["presence_now"]) for c in corrections] == [
+        ("30.0", "", "schema_documented_absence")]
     staged.write(tmp_path, [], corrections)
     rows = export.read_csv(tmp_path / staged.CORRECTION_FILE)
     export.write_csv(tmp_path / operate.GOLD_CORRECTIONS, GOLD_CORRECTION_COLUMNS,
                      [dict(r, decided_by="QA", decided_utc="2026-11-20T00:00:00Z") for r in rows])
     found = operate.gold_corrections(tmp_path)
-    assert [c["gold_now"] for c in found.values()] == ["N/A"]
+    (c,) = found.values()
+    assert operate.correction_is_absence(c, tmp_path / operate.GOLD_CORRECTIONS)
+    fixed, n = operate.corrected_gold([claim], found)
+    assert n == 1 and fixed[0]["gt_fields"]["claimed_amount"] == ""
+    assert json.loads(fixed[0]["gt_fields"]["gt_presence"])["claimed_amount"] == "schema_documented_absence"
+
+
+def test_a_list_valued_gold_is_targeted_as_the_build_compares_it():
+    from types import SimpleNamespace
+
+    from mailroom_eda import v10_build
+
+    stored_as_text = insurance_row()
+    stored_as_list = dict(stored_as_text, gt_fields={**v10_build._gt(stored_as_text),
+                                                     "denial_reasons": ["late filing"]})
+    for claim in (stored_as_text, stored_as_list):
+        rec = _record(claim, "insurance_claim", denial_reasons=_lab(["late filing", "missing form"]))
+        _fills, corrections, _ = staged.candidates([rec], [claim], "v")
+        (c,) = corrections
+        assert c["gold_was"] == str(v10_build._gt(claim)["denial_reasons"]) and c["presence_now"] == "populated"
+        v10_build.check_target(claim, "denial_reasons", SimpleNamespace(target=(c["filename"], c["gold_was"])))
+
+
+def test_a_record_cut_from_an_earlier_release_binds_through_its_prior_hash(tmp_path):
+    contract = contract_row()
+    old = "a" * 64
+    rec = dict(_record(contract, "contract", governing_law=_lab("Delaware")), content_sha256=old)
+    _f, _c, counts = staged.candidates([rec], [contract], "v")
+    assert counts["hash_mismatch"] == 1
+    snap = tmp_path / "ground_truth_hardened.jsonl"
+    snap.write_text(json.dumps({"document_id": contract["document_id"], "content_sha256": old}) + "\n")
+    fills, _c, counts = staged.candidates([rec], [contract], "v", staged.prior_hashes([snap]))
+    assert counts["prior_release_match"] == 1 and [f["field"] for f in fills] == ["governing_law"]
+    # a prior hash binds only its own document
+    other = dict(rec, doc_id="DOC-elsewhere")
+    _f, _c, counts = staged.candidates([other], [contract], "v", staged.prior_hashes([snap]))
+    assert counts["no_document"] == 1
 
 
 def test_formula_leading_values_are_escaped_and_read_back(tmp_path):
