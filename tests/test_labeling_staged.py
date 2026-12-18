@@ -51,6 +51,19 @@ def test_records_for_other_text_or_class_are_dropped():
     assert (counts["hash_mismatch"], counts["class_mismatch"], counts["no_document"]) == (1, 1, 1)
 
 
+def test_derived_fields_and_absence_on_never_absent_fields_are_refused():
+    contract, claim = contract_row(), insurance_row()
+    records = [
+        _record(contract, "contract", cuad_family=_lab("something_else")),  # derived from the subclass
+        _record(claim, "insurance_claim", intent=_lab(None, "documented_absence"),  # never_absent
+                date_of_loss=_lab(None, "documented_absence")),  # absent_ok: still compared
+    ]
+    fills, corrections, counts = staged.candidates(records, [contract, claim], "v")
+    assert (counts["dropped_field"], counts["absence_not_allowed"]) == (1, 1)
+    assert not any(c["field"] in ("cuad_family", "intent") for c in fills + corrections)
+    assert counts["agrees_with_v10"] == 1
+
+
 def _cut(tmp_path, records):
     d = tmp_path / "cut"
     (d / "overlay").mkdir(parents=True)

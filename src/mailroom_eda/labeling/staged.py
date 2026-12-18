@@ -108,6 +108,19 @@ def prior_hashes(paths: Sequence[Path]) -> dict[str, set[str]]:
     return out
 
 
+def _refused(name: str, spec: Mapping[str, Any] | None, absent: bool) -> str:
+    """Why a staged label for ``name`` is never a candidate, or ``''``.
+
+    A field v10 derives (``source: deterministic``, such as ``merger_consideration`` from the
+    subclass) is not taken from the overlay, like ``subclass`` itself: correcting one side would
+    split it from the other. A ``never_absent`` field never takes a documented absence."""
+    if name in DROPPED_FIELDS or spec is None or spec.get("source") == "deterministic":
+        return "dropped_field"
+    if absent and spec.get("absence") == "never_absent":
+        return "absence_not_allowed"
+    return ""
+
+
 def _bind(rec: Mapping[str, Any], by_id: Mapping[str, Mapping[str, Any]],
           prior: Mapping[str, set[str]], counts: Counter) -> Mapping[str, Any] | None:
     """The stage row ``rec`` was cut from, or ``None`` (counted) when its document or hash does not match."""
@@ -152,14 +165,15 @@ def candidates(records: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str,
         applicable = v10_build.applicable_fields(cls, derived["subclass"])
         for name, lab in sorted((rec.get("labels") or {}).items()):
             spec = fields.get(name)
-            if name in DROPPED_FIELDS or spec is None:
-                counts["dropped_field"] += 1
+            absent = lab.get("presence") == "documented_absence"
+            skip = _refused(name, spec, absent)
+            if skip:
+                counts[skip] += 1
                 continue
             current, presence, _prov = v10_build.field_cell(derived, name, spec, applicable)
             if presence == "not_applicable":
                 counts["not_applicable"] += 1
                 continue
-            absent = lab.get("presence") == "documented_absence"
             try:
                 staged = None if absent else v10_build.typed(lab.get("value"), spec["type"])
             except ValueError:

@@ -25,7 +25,9 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
   - Correction candidates use the current `gold-corrections.csv` columns: an absence is `gold_now`
     empty with `presence_now = schema_documented_absence`, and `gold_was` is the gold exactly as the
     build compares it, so list-valued gold matches. `subclass`, `cuad_clauses` and
-    `maud_clauses` are dropped (v10 derives or spans them).
+    `maud_clauses` are dropped (v10 derives or spans them), as is every `source: deterministic`
+    field (`merger_consideration`, `cuad_family`), so a correction cannot split one from the
+    subclass. A documented absence for a `never_absent` field is refused (`absence_not_allowed`).
   - Review fixes:
     - overlay files split only on `\n`, so a U+2028 inside a value stays in its record;
     - a record without a full sha256 content hash is refused, even when the stage row has none;
