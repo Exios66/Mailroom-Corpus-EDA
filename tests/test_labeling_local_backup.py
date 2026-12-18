@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -40,7 +40,7 @@ def test_backup_copies_work_and_refuses_a_duplicate_review(tmp_path: Path) -> No
     _journal(labels_root, "doc-1")
 
     first = local_backup.backup(labels_root, dest, out=labels_root / "portal",
-                                now=datetime(2026, 11, 8, 20, 30, tzinfo=timezone.utc))
+                                now=datetime(2026, 11, 8, 20, 30, tzinfo=UTC))
 
     assert first["documents"] == 1 and first["decisions"] == 1
     manifest = json.loads((Path(first["path"]) / local_backup.MANIFEST).read_text())
@@ -69,8 +69,8 @@ def test_later_snapshot_of_same_document_is_not_a_duplicate(tmp_path: Path) -> N
     _packet(labels_root, "corporate-A", "p1", "doc-1", sha)
     _journal(labels_root, "doc-1")
     first = local_backup.backup(labels_root, dest, out=labels_root / "portal",
-                                now=datetime(2026, 11, 8, 20, 30, tzinfo=timezone.utc))
+                                now=datetime(2026, 11, 8, 20, 30, tzinfo=UTC))
     # A second checkpoint of the SAME document is a snapshot, not an independent duplicate.
     second = local_backup.backup(labels_root, dest, out=labels_root / "portal",
-                                 now=datetime(2026, 11, 8, 21, 30, tzinfo=timezone.utc))
+                                 now=datetime(2026, 11, 8, 21, 30, tzinfo=UTC))
     assert second["documents"] == 1 and Path(second["path"]) != Path(first["path"])

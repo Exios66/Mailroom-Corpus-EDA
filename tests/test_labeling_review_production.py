@@ -8,7 +8,8 @@ from unittest.mock import Mock
 import pytest
 
 from mailroom_eda import config
-from mailroom_eda.labeling import registry, review_production as production
+from mailroom_eda.labeling import registry
+from mailroom_eda.labeling import review_production as production
 from mailroom_eda.labeling.review_page import validate_packet, validate_return
 
 SHA = "a" * 40

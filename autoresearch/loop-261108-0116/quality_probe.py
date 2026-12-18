@@ -26,7 +26,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "src"))
 
-from mailroom_eda.labeling import providers, registry, runner, tasks  # noqa: E402
+from mailroom_eda.labeling import providers, registry, runner, tasks
 
 WHITESPACE = re.compile(r"\s+")
 
@@ -53,9 +53,7 @@ def printed_run_ok(doc_text: str, item: str, labels):
     # prefix-aware second look: the quoted line span (after "Category: ") printed?
     value = re.split(r"^?\s*[A-Za-z][^\n:~]{2,40}:\s", item)[-1] if len(item) <= 400 else item
     value = value.strip()
-    if value and (value in doc_text or WHITESPACE.sub(" ", value) in WHITESPACE.sub(" ", doc_text)):
-        return True
-    return False
+    return bool(value and (value in doc_text or WHITESPACE.sub(" ", value) in WHITESPACE.sub(" ", doc_text)))
 
 
 def main() -> int:
@@ -81,7 +79,7 @@ def main() -> int:
         import hashlib
         labels_path = Path(args.corporate_labels)
         docs_dir = REPO / "data/v10/kl3m/gold/docs"
-        for line in open(labels_path, encoding="utf-8"):
+        for line in labels_path.read_text(encoding="utf-8").splitlines():
             rec = json.loads(line)
             doc_id = rec["doc_file"].removeprefix("docs/")
             text = (docs_dir / doc_id).read_text(encoding="utf-8")
@@ -113,7 +111,7 @@ def main() -> int:
             for r in csv.DictReader(fh):
                 if r["document_id"] not in doc_ids:
                     doc_ids.append(r["document_id"])
-        rows = {d["document_id"]: d for d in (json.loads(l) for l in open(args.state, encoding="utf-8"))}
+        rows = {d["document_id"]: d for d in (json.loads(l) for l in Path(args.state).read_text(encoding="utf-8").splitlines())}
 
     try:
         backend = providers.Backend.from_env(args.provider)

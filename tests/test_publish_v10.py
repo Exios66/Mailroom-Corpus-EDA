@@ -48,8 +48,8 @@ def stage(tmp_path):
 
 
 def _args(stage, **kw):
-    base = dict(stage=stage, source=stage, labels_root=None, campaign="v10", repo="o/r", eda=ROOT,
-                mailroom=stage, sandbox=stage, dojo=None, rows=3292, tag="v10", initials="JB", confirm=False)
+    base = {"stage": stage, "source": stage, "labels_root": None, "campaign": "v10", "repo": "o/r", "eda": ROOT,
+                "mailroom": stage, "sandbox": stage, "dojo": None, "rows": 3292, "tag": "v10", "initials": "JB", "confirm": False}
     return SimpleNamespace(**{**base, **kw})
 
 
@@ -131,5 +131,5 @@ def test_clean_tree_reads_git_status():
 def test_script_dry_run_refuses_without_a_stage(tmp_path):
     res = subprocess.run([sys.executable, str(ROOT / "scripts/publish/publish_v10.py"), "--stage",
                           str(tmp_path / "none"), "--mailroom", str(tmp_path), "--sandbox", str(tmp_path)],
-                         capture_output=True, text=True)
+                         check=False, capture_output=True, text=True)
     assert res.returncode != 0 and "build the stage first" in res.stderr

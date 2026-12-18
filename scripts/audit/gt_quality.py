@@ -18,9 +18,9 @@ _b = Path(__file__).resolve()
 while not (_b / "_bootstrap.py").is_file():
     _b = _b.parent
 sys.path.insert(0, str(_b))
-from _bootstrap import ROOT  # noqa: E402
+from _bootstrap import ROOT
 
-from mailroom_eda.gt_quality import (  # noqa: E402
+from mailroom_eda.gt_quality import (
     audit_rows,
     backfill_targets,
     chunk_plan,

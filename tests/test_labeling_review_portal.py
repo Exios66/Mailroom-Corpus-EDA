@@ -6,10 +6,8 @@ import hashlib
 import http.client
 import json
 import os
-import shutil
 import threading
 from contextlib import contextmanager
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -248,7 +246,7 @@ def test_receipt_idempotency_and_defaults_do_not_erase_prior_confirmation(env):
 
 @pytest.mark.parametrize("legacy", [False, True])
 def test_timestamp_only_resave_creates_no_event_or_receipt(env, legacy):
-    first = env.app.save(returned(env.app.data(), ("entity_name", "ACCEPT", None)))
+    env.app.save(returned(env.app.data(), ("entity_name", "ACCEPT", None)))
     if legacy:
         events = portal._lines(env.app.journal)
         del events[0]["content_sha256"]
