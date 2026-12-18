@@ -7,7 +7,7 @@ from pathlib import Path
 
 from huggingface_hub import HfApi, hf_hub_download
 
-from .config import REPO_ID
+from .config import REPO_ID  # noqa: F401  (re-exported: labeling.checkpoint refuses to stage into it)
 
 HF_USERNAME = os.environ.get("HF_USERNAME", "Lucius-Morningstar")
 

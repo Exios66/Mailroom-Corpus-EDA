@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import json
-from collections import Counter
-from math import pi
 
 import numpy as np
 import pandas as pd
@@ -470,7 +468,7 @@ def fig_coverage_determination(gt: pd.DataFrame) -> None:
     claims = _claim_frame(gt)
     counts = claims["coverage_determination"].fillna("(missing)").value_counts()
     fig, ax = plt.subplots(figsize=(7, 5.5))
-    wedges, _, autotexts = ax.pie(
+    _wedges, _, autotexts = ax.pie(
         counts.values, labels=counts.index, autopct="%1.1f%%", startangle=90,
         colors=plt.cm.Set2(np.linspace(0, 1, len(counts))), pctdistance=0.78,
     )
@@ -622,13 +620,9 @@ def fig_imbalance_treemap(gt: pd.DataFrame) -> None:
     import squarify
 
     groups = gt.groupby(["expected", "expected_subclass"]).size()
-    counts = groups.values
     labels = [f"{k[0]}\n{k[1]}\n{v}" for k, v in groups.items() if v >= 3]
     sizes = [v for k, v in groups.items() if v >= 3]
-    colors = []
-    for k in groups.keys():
-        if groups[k] >= 3:
-            colors.append(TYPE_COLORS[k[0]])
+    colors = [TYPE_COLORS[k[0]] for k, v in groups.items() if v >= 3]
 
     fig, ax = plt.subplots(figsize=(12, 7))
     squarify.plot(sizes=sizes, label=labels, color=colors, alpha=0.85, ax=ax,
@@ -747,7 +741,7 @@ def fig_source_proportions(blind: pd.DataFrame, gt: pd.DataFrame, meta: pd.DataF
     src = meta["source_dataset"].fillna("(unknown)")
     counts = src.value_counts()
     fig, ax = plt.subplots(figsize=(8, 5.5))
-    wedges, _, autotexts = ax.pie(
+    _wedges, _, _autotexts = ax.pie(
         counts.values, labels=[f"{k}\n{v} ({100*v/len(src):.0f}%)" for k, v in counts.items()],
         autopct="", startangle=90, colors=plt.cm.tab10(np.linspace(0, 1, len(counts))),
     )

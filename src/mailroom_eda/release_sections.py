@@ -88,6 +88,6 @@ def fetch_live_card(repo_id: str) -> str | None:
         from pathlib import Path
 
         return Path(path).read_text(encoding="utf-8")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  (offline or Hub error: the caller works without the live card)
         print(f"WARN: could not fetch live card ({exc})")
         return None

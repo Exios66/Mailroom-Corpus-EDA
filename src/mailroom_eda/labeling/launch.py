@@ -32,11 +32,12 @@ import os
 import sys
 import threading
 from collections import deque
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any
 
 from .. import config
 from . import checkpoint, derive, export, operate, providers, registry, runner, spend, tasks
@@ -106,7 +107,7 @@ class LaunchConflict(RuntimeError):
 
 def _now() -> str:
     """UTC timestamp."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def item(id: str, title: str, status: str, detail: str = "", fix: str = "") -> dict[str, str]:
@@ -127,7 +128,7 @@ def redact(text: Any, secrets: set[str]) -> str:
 
 def _decode_gt(row: dict[str, Any]) -> dict[str, Any]:
     """Public rows carry ``gt_fields`` as JSON text; ``runner.load_stage`` decodes it, so do the same."""
-    import json  # noqa: PLC0415
+    import json
 
     if isinstance(row.get("gt_fields"), str):
         row["gt_fields"] = json.loads(row["gt_fields"])
@@ -165,7 +166,7 @@ def trial_row(row: Mapping[str, Any]) -> dict[str, Any]:
 NEEDS_REASONING = ("z-ai/glm-", "minimax/")
 
 
-def trial_reasoning(models: list[str], reasoning: "str | Mapping[str, str]") -> "str | dict[str, str]":
+def trial_reasoning(models: list[str], reasoning: str | Mapping[str, str]) -> str | dict[str, str]:
     """A trial's reasoning for ``models``: the campaign's level for each model, except DeepSeek,
     which always runs at ``off`` (:data:`TRIAL_DEEPSEEK_NOTE`), and GLM-legal and MiniMax, which
     refuse ``off`` (HTTP 400) and so run at ``low`` even where a deferred campaign entry still
@@ -179,7 +180,7 @@ def trial_reasoning(models: list[str], reasoning: "str | Mapping[str, str]") -> 
 def pick_trial(rows: list[Mapping[str, Any]], count: int, per_subclass: bool = False) -> list[Mapping[str, Any]]:
     """Deterministic trial documents: ascending ``document_id``; with ``per_subclass`` one per
     subclass in turn (subclasses sorted) until ``count`` are chosen."""
-    key = lambda r: str(r.get("document_id") or r.get("id") or r["filename"])  # noqa: E731
+    key = lambda r: str(r.get("document_id") or r.get("id") or r["filename"])
     ordered = sorted(rows, key=key)
     if not per_subclass:
         return ordered[:count]
@@ -246,11 +247,11 @@ def parse_request(body: Mapping[str, Any], *, start: bool) -> Request:
         raise ValueError("api_key contains whitespace, control or non-ASCII characters")
     req.api_key = key
     if not isinstance(body.get("ack_requires", False), bool) or not isinstance(body.get("per_subclass", False), bool):
-        raise ValueError("ack_requires and per_subclass must be true or false")
+        raise ValueError("ack_requires and per_subclass must be true or false")  # noqa: TRY004  (callers treat ValueError as bad input)
     req.ack_requires, req.per_subclass = bool(body.get("ack_requires", False)), bool(body.get("per_subclass", False))
     docs = body.get("documents", TRIAL_DEFAULT_DOCUMENTS)
     if isinstance(docs, bool) or not isinstance(docs, int):
-        raise ValueError("documents must be an integer")
+        raise ValueError("documents must be an integer")  # noqa: TRY004  (callers treat ValueError as bad input)
     req.documents = docs
     if start:
         confirm = body.get("confirm")
@@ -271,7 +272,7 @@ class Plan:
     task: str = ""
     set_name: str = ""
     models: list[str] = field(default_factory=list)
-    reasoning: "str | dict[str, str]" = "off"
+    reasoning: str | dict[str, str] = "off"
     rows: list[Any] = field(default_factory=list)
     picked: list[Any] = field(default_factory=list)
     max_wall: float = 0.0
@@ -394,7 +395,7 @@ class Launcher:
         approved = {str(a["chunk"]) for a in operate.load_approvals(self._campaign_name)}
         return ", ".join(sorted(r.removeprefix("winner_of_") for r in refs if r.removeprefix("winner_of_") not in approved))
 
-    def _resolved(self, entry: Mapping[str, Any]) -> tuple[list[str], "str | dict[str, str]", bool]:
+    def _resolved(self, entry: Mapping[str, Any]) -> tuple[list[str], str | dict[str, str], bool]:
         """``(models, reasoning, resolved)``: the approved winner replaces ``winner_of_<id>``."""
         try:
             models, reasoning = operate.resolve(self._campaign_name, entry)
@@ -403,7 +404,7 @@ class Launcher:
             return [str(m) for m in entry["models"]], entry["reasoning"], False
 
     def _trial_config(self, doc_class: str, entry: Mapping[str, Any] | None
-                      ) -> tuple[list[str], "str | dict[str, str]", bool, str]:
+                      ) -> tuple[list[str], str | dict[str, str], bool, str]:
         """``(models, reasoning, resolved, note)`` of a trial: ``TRIAL_PAIRS`` where the type has one,
         else the campaign entry's models with every DeepSeek at off (:func:`trial_reasoning`)."""
         if doc_class in TRIAL_PAIRS:
@@ -465,7 +466,7 @@ class Launcher:
 
     def _stage(self) -> tuple[list[dict[str, Any]], str]:
         """Stage rows and the file's sha256, cached by file identity. Raises OSError if absent."""
-        import hashlib  # noqa: PLC0415
+        import hashlib
 
         path = self.stage_dir / "ground_truth_hardened.jsonl"
         st = path.stat()
@@ -483,8 +484,8 @@ class Launcher:
             if self._hub is not None:
                 got = dict(self._hub())
             else:
-                from .. import hf_interface  # noqa: PLC0415
-                from .review_production import load_production  # noqa: PLC0415
+                from .. import hf_interface
+                from .review_production import load_production
 
                 got = load_production(hf_interface.get_hf_api(token=None), None)
             got["rows"] = [_decode_gt(dict(r)) for r in got["rows"]]
@@ -520,7 +521,7 @@ class Launcher:
                 "can_launch": bool(items) and all(i["status"] != FAIL for i in items),
                 "target": req.target}, plan
 
-    def _checks(self, req: Request, plan: Plan, items: list[dict[str, str]]) -> None:  # noqa: C901
+    def _checks(self, req: Request, plan: Plan, items: list[dict[str, str]]) -> None:
         add = items.append
         add(item("launch_enabled", "Launching is enabled", PASS, "the portal was started with --enable-launch"))
         with self._lock:
@@ -982,11 +983,11 @@ class Launcher:
             out=Path(self.portal.labels_root), no_restore=True)
 
     def _trial_dir(self, plan: Plan) -> Path:
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         return Path(self.portal.labels_root) / "trials" / f"{stamp}_{plan.task}-public"
 
     def _run_trial(self, req: Request, plan: Plan, out_dir: Path) -> int:
-        import json  # noqa: PLC0415
+        import json
 
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "trial.json").write_text(json.dumps({
@@ -1038,12 +1039,12 @@ class Launcher:
 
 
 def _repo() -> str:
-    from .. import config  # noqa: PLC0415
+    from .. import config
 
     return config.REPO_ID
 
 
 def _revision() -> str:
-    from .. import config  # noqa: PLC0415
+    from .. import config
 
     return config.REPO_REVISION

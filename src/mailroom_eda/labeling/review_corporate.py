@@ -11,9 +11,10 @@ import io
 import json
 import re
 import zipfile
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from .registry import dojo_snapshot
 from .review_packet import DECISION_KEY, _csv, _fence, _journal, _json
@@ -220,8 +221,8 @@ def _workbook(rows: list[dict[str, str]], decision_key: dict[str, str]) -> bytes
     Raise ValueError for cells exceeding 32,767 UTF-16 units or containing XML
     control characters. Optional openpyxl ImportError propagates."""
     from openpyxl import Workbook
-    from openpyxl.worksheet.datavalidation import DataValidation
     from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
 
     wb = Workbook()
     wb.properties.created = wb.properties.modified = datetime(2000, 1, 1)
@@ -278,11 +279,11 @@ def export_packet(root: Path, dest: Path, *, source_ids: Sequence[str] = SAMPLE_
     sheets = _csv(rows)
     workbook = _workbook(rows, packet["decision_key"])
     md = ["# Corporate review\n", SCOPE, "\n## Decisions\n", _fence(_json(packet["decision_key"]), "json"),
-          "CSV escaping: remove one leading apostrophe only for columns listed in escaped_columns. "
+          ("CSV escaping: remove one leading apostrophe only for columns listed in escaped_columns. "
           "Sheets CSV is UTF-8 BOM; disable automatic formula/date conversion. "
           "CORRECT uses each target's native JSON type and absence policy; no automatic ingestion. "
           "Documents too large for a spreadsheet cell are represented there by their linked "
-          "documents file; the JSON packet and Markdown preserve the complete text unchanged."]
+          "documents file; the JSON packet and Markdown preserve the complete text unchanged.")]
     contents = {}
     for doc_id in dict.fromkeys(r["document_id"] for r in records):
         targets = [r for r in records if r["document_id"] == doc_id]
@@ -302,7 +303,7 @@ def export_packet(root: Path, dest: Path, *, source_ids: Sequence[str] = SAMPLE_
         path = _inside(Path(dest), name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
-    return {"packet_id": packet["packet_id"], "documents": len(set(r["document_id"] for r in records)),
+    return {"packet_id": packet["packet_id"], "documents": len({r["document_id"] for r in records}),
             "targets": len(records), "source_checks_passed": sum(r["candidate_status"] == "source_checks_passed" for r in records),
             "files": [str(Path(dest) / name) for name in contents]}
 

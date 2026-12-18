@@ -167,7 +167,7 @@ def review_correction_scenario() -> dict[str, Any]:
 def arbiter_scenarios() -> list[dict[str, Any]]:
     """§72A: one scenario per closed arbiter outcome (stands/re-extract/
     escalate) — the recovery ladder as testable ground truth."""
-    common = dict(failure_stage="extraction")
+    common = {"failure_stage": "extraction"}
 
     def _scenario(name: str, doc_class: str, body: str, **extra: Any) -> dict[str, Any]:
         row = _fixture_row(f"arbiter-{name}", doc_class, body)

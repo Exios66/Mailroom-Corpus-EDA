@@ -65,3 +65,18 @@ def test_cuad_top_clauses_coverage_denominator_excludes_pending(tmp_path, monkey
     coverage = (mat > 0).mean()
     assert coverage["Governing Law"] == 1.0
     assert len(mat) == 1
+
+
+def test_imbalance_treemap_renders_one_color_per_drawn_stratum(tmp_path, monkeypatch):
+    """Figure 23 colors each n>=3 stratum by its doc_type (iterating the Series yields counts, not keys)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    monkeypatch.setattr(viz, "FIG_DIR", tmp_path)
+    gt = pd.DataFrame(
+        [{"expected": "contract", "expected_subclass": "license"}] * 4
+        + [{"expected": "correspondence", "expected_subclass": "notice"}] * 3
+        + [{"expected": "insurance_claim", "expected_subclass": "auto"}] * 2  # n<3: not drawn
+    )
+    viz.fig_imbalance_treemap(gt)
+    assert (tmp_path / "23_imbalance_treemap.png").stat().st_size > 0

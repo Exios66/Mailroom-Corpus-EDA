@@ -19,16 +19,16 @@ agreements show the opening plus the located sections each field needs.
 """
 from __future__ import annotations
 
-import json
 import hashlib
-import re
+import json
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
+from . import sections
 from .derive import cuad_family as _derive_cuad_family
 from .derive import deterministic_value
 from .registry import class_fields, dojo_snapshot, prompt, prompt_bundle_sha, vocabulary
-from . import sections
 from .verify import STATUSES
 
 HEAD_CHARS = 48_000
@@ -243,7 +243,7 @@ def build_cuad(row: Mapping[str, Any], *, repair_problems: Sequence[str] = (),
 
 def build_intent(row: Mapping[str, Any], variant: str) -> Request:
     """Pass ``a`` (subject line shown) or ``b`` (body only) of the intent task."""
-    from ..intent_backfill import extract_subject, strip_email_headers  # noqa: PLC0415
+    from ..intent_backfill import extract_subject, strip_email_headers
 
     if variant not in ("a", "b"):
         raise ValueError("intent variant is 'a' or 'b'")
@@ -438,7 +438,7 @@ def build_generic(row: Mapping[str, Any], task: str) -> Request:
 
 def generic_tasks() -> dict[str, dict[str, Any]]:
     """Tasks declared in ``fields.yaml`` under ``tasks:`` (see ``integrations/``)."""
-    from .registry import fields_registry  # noqa: PLC0415
+    from .registry import fields_registry
 
     return dict(fields_registry().get("tasks") or {})
 

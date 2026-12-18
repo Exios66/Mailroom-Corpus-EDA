@@ -11,9 +11,10 @@ import argparse
 import hashlib
 import json
 import shutil
-from datetime import datetime, timezone
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 MANIFEST = "local-backup.json"
 PORTAL_STATE = ("confirmed-fields.jsonl", "checkpoints.jsonl")
@@ -115,7 +116,7 @@ def backup(labels_root: Path, dest_root: Path, *, out: Path | None = None,
             "already reviewed in an earlier backup: " + ", ".join(duplicates)
             + "; pass allow_re_review=True for an explicit re-review/correction")
 
-    stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     target = dest_root / stamp
     while target.exists():
         target = target.with_name(target.name + "-1")

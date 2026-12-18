@@ -13,8 +13,9 @@ from __future__ import annotations
 import csv
 import json
 import os
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 DOCUMENT_COLUMNS = (
     "document_id", "filename", "doc_class", "subclass", "split", "task", "status", "problems",

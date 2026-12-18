@@ -4,21 +4,17 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from datetime import datetime, timezone
-from pathlib import Path
 from collections import Counter
-from typing import Any
+from pathlib import Path
 
-from .config import DOC_TYPES, V8_REPO_ID
+from .config import V8_REPO_ID
 from .dataset_export import (
-    normalize_metadata_rows,
-    stage_parquet,
     build_manifest,
     safe_jsonl_line,
+    stage_parquet,
 )
-from .hf_interface import get_hf_api, upload_folder, sha256_file
+from .hf_interface import get_hf_api, upload_folder
 from .release_sections import GT_SCALAR_KEYS, LEGACY_V7_GT_KEYS  # noqa: F401
-
 
 REPAIRABLE_BLIND_KEYS = {"expected_doc_type", "expected_subclass"}
 HARD_LEAK_KEYS = {"ground_truth", "intent", "subject_matter", "keywords", "expected"}
@@ -103,20 +99,18 @@ def render_card_v6(rows: list[dict], append_stats: dict, file_stats: dict) -> st
     """Surgical evolution of the live card with v6 additions section."""
     corr_n_val = append_stats.get("corr_n", 0)
     ins_n_val = append_stats.get("ins_n", 0)
-    pool_n = append_stats.get("pool_n", 247413)
-    corr_overrides = append_stats.get("corr_overrides", 0)
     stripped_n = append_stats.get("stripped_n", 0)
     ins_types = append_stats.get("ins_types", "")
 
     import subprocess
     r = subprocess.run(
         ["curl", "-sL", "--max-time", "60", f"https://huggingface.co/datasets/{V8_REPO_ID}/raw/main/README.md"],
-        capture_output=True, text=True, timeout=90)
+        check=False, capture_output=True, text=True, timeout=90)
     card = r.stdout
     if not card.startswith("---"):
         # If no live card, use a minimal template
         _total = len(rows)
-        card = """---
+        card = f"""---
 license: cc-by-4.0
 task_categories:
 - text-classification
@@ -128,22 +122,22 @@ tags:
 - correspondence
 - insurance
 - classification
-pretty_name: "Docclass Merged Corpus v6 ({total} rows)"
+pretty_name: "Docclass Merged Corpus v6 ({_total} rows)"
 size_categories:
 - 1K<n<10K
 ---
 
 # Docclass Merged Corpus v6
 
-Single flat document-classification surface: **{total:,} legal documents** across
+Single flat document-classification surface: **{_total:,} legal documents** across
 five corpora, one row per document (schema v6):
-""".format(total=_total)
+"""
 
     # 1) pretty_name -> v6 (accepts the live v7 pretty_name bump; render_card_v7
     #    rewrites the result to v7, so the net effect is unchanged)
     card, n = re.subn(
         r'pretty_name: "Docclass Merged Corpus v[567] \(([^)]+)\)"',
-        f'pretty_name: "Docclass Merged Corpus v6 (\\1)"',
+        'pretty_name: "Docclass Merged Corpus v6 (\\1)"',
         card, count=1)
     assert n == 1, "pretty_name anchor"
 
@@ -251,7 +245,7 @@ def render_card_v7(
     # pretty_name -> v7
     card, n = re.subn(
         r'pretty_name: "Docclass Merged Corpus v[567] \(([^)]+)\)"',
-        f'pretty_name: "Docclass Merged Corpus v7 (\\1)"',
+        'pretty_name: "Docclass Merged Corpus v7 (\\1)"',
         card, count=1)
     assert n == 1, "pretty_name v7 anchor"
 
@@ -366,7 +360,6 @@ def publish_docclass(
 
     if publish:
         api = get_hf_api()
-        revision = f"rev2 (+{append_stats['ins_n']} insurance)" if ins_n(rows) else "rev1 (correspondence + original files)"
         upload_folder(api, stage_dir, V8_REPO_ID, commit_message or f"issue #5: schema v7 intent hydration — {len(rows)} rows")
         return {"status": "published", "repo": f"https://huggingface.co/datasets/{V8_REPO_ID}"}
 

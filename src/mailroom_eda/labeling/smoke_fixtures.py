@@ -38,14 +38,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable, Mapping, Sequence, TextIO
+from typing import Any, TextIO
 
 from .. import config
-from . import export, launch, providers, runner, spend, tasks
+from . import export, launch, providers, runner, tasks
 
 SCHEMA_VERSION = 1
 FIXTURE_ROOT = runner.ROOT / "tests" / "fixtures" / "live_smoke"
@@ -196,7 +197,7 @@ def normalize(value: Any, scrub: Sequence[str] = (), _key: str = "") -> Any:
 def normalize_packet(packet: Mapping[str, Any], scrub: Sequence[str] = ()) -> dict[str, Any]:
     """A packet with volatile content normalized and ``packet_id`` recomputed over its records,
     so a normalized packet still validates (``review_page.validate_packet``)."""
-    from .review_page import packet_id  # noqa: PLC0415
+    from .review_page import packet_id
 
     out = normalize(dict(packet), scrub)
     if out != packet:
@@ -355,8 +356,8 @@ def load_fixture(path: Path) -> Fixture:
 
 def download_public(revision: str | None = None) -> dict[str, Any]:
     """The public production rows at ``revision`` (default: the pinned one) with the file's sha256."""
-    from .. import hf_interface  # noqa: PLC0415
-    from .review_production import load_production  # noqa: PLC0415
+    from .. import hf_interface
+    from .review_production import load_production
 
     return load_production(hf_interface.get_hf_api(token=None), revision)
 
@@ -670,7 +671,7 @@ def record(types: Sequence[str], *, initials: str, cap_usd: float, documents: in
     """Plan, preflight, confirm, run and write fixtures. Exit code: 0 recorded (or planned), 1 refused,
     2 a type stopped at its cap or the wall limit (nothing written for it), 3 recorded with failed calls."""
     out = out or sys.stdout
-    say = lambda text="": print(text, file=out)  # noqa: E731
+    say = lambda text="": print(text, file=out)
     hub = hub or download_public
     stdin = stdin or sys.stdin
     root = Path(root)
@@ -689,7 +690,7 @@ def record(types: Sequence[str], *, initials: str, cap_usd: float, documents: in
     env = dict(os.environ if env is None else env)
     if plan_only:  # nothing is sent: a stand-in key keeps the preflight's key items from failing for it
         env.setdefault("OPENROUTER_API_KEY", "plan-only")
-        key_status = lambda backend: {"limit_remaining": None}  # noqa: E731
+        key_status = lambda backend: {"limit_remaining": None}
     with tempfile.TemporaryDirectory(prefix="smoke-plan-") as plan_tmp:
         work = Path(plan_tmp)
         (work / "labels").mkdir()
@@ -778,7 +779,7 @@ def _run_all(plans: Sequence[TypePlan], *, initials: str, cap_usd: float, replac
             say(f"  wrote {path}")
             problems = verify_written(path)
             if problems:
-                say(f"  WARNING: the new fixture does not pass its own checks:\n" + "\n".join(problems))
+                say("  WARNING: the new fixture does not pass its own checks:\n" + "\n".join(problems))
                 worst = max(worst, 1)
             if rec.exit_code == 3:
                 say(f"  WARNING: {calls['errors']} call(s) failed and are part of this recording; "
@@ -918,7 +919,7 @@ def stale_message(fx: Fixture, mismatch: Mismatch) -> str:
 def check(types: Sequence[str] | None = None, *, root: Path = FIXTURE_ROOT, out: TextIO | None = None) -> int:
     """Check each recorded fixture; exit 1 on any stale or unreadable fixture."""
     out = out or sys.stdout
-    say = lambda text="": print(text, file=out)  # noqa: E731
+    say = lambda text="": print(text, file=out)
     wanted = list(types or DOC_TYPES)
     found = fixture_dirs(Path(root), wanted)
     if types and len(found) != len(wanted):
@@ -1034,7 +1035,7 @@ def replay_fixture(path: Path) -> list[str]:
 def replay(types: Sequence[str] | None = None, *, root: Path = FIXTURE_ROOT, out: TextIO | None = None) -> int:
     """Replay each recorded fixture; exit 1 on a stale fixture or a packet that differs."""
     out = out or sys.stdout
-    say = lambda text="": print(text, file=out)  # noqa: E731
+    say = lambda text="": print(text, file=out)
     wanted = list(types or DOC_TYPES)
     found = fixture_dirs(Path(root), wanted)
     if types and len(found) != len(wanted):

@@ -10,12 +10,13 @@ import argparse
 import hashlib
 import json
 import math
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
-from .spend import INITIALS_RE
 from .registry import dojo_snapshot
+from .spend import INITIALS_RE
 
 PACKET_SCHEMA = "mailroom-review-packet/v1"
 RETURN_SCHEMA = "mailroom-human-review/v1"
@@ -108,7 +109,7 @@ def _time(value: Any) -> bool:
     if not isinstance(value, str):
         return False
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).tzinfo is not None
+        return datetime.fromisoformat(value).tzinfo is not None
     except ValueError:
         return False
 
@@ -148,13 +149,13 @@ def validate_return(packet: Mapping[str, Any], returned: Mapping[str, Any]) -> N
             raise ValueError(f"unknown decision: {decision!r}")
         for name in ("corrected_labels_json", "reviewer_initials", "reviewer_notes"):
             if not isinstance(d.get(name), str):
-                raise ValueError(f"{name} must be text")
+                raise ValueError(f"{name} must be text")  # noqa: TRY004  (callers treat ValueError as bad input)
         verified_models = d.get("verified_models", [])
         if not isinstance(verified_models, list) or not all(isinstance(m, str) for m in verified_models):
             raise ValueError(f"verified_models must be a list of model names: {key}")
         outputs = d.get("verified_outputs", [])
         if not isinstance(outputs, list):
-            raise ValueError(f"verified_outputs must be a list: {key}")
+            raise ValueError(f"verified_outputs must be a list: {key}")  # noqa: TRY004  (callers treat ValueError as bad input)
         known = {(str(o.get("model")), o.get("pass")) for o in source.get("model_outputs") or []
                  if isinstance(o, dict) and o.get("model")}
         seen_outputs = set()
@@ -173,7 +174,7 @@ def validate_return(packet: Mapping[str, Any], returned: Mapping[str, Any]) -> N
         if verified_models and not set(verified_models) <= {m for m, _ in known}:
             raise ValueError(f"verified_models names a model this target did not run: {key}")
         if not isinstance(d.get("manual_source_verification", False), bool):
-            raise ValueError(f"manual_source_verification must be boolean: {key}")
+            raise ValueError(f"manual_source_verification must be boolean: {key}")  # noqa: TRY004  (callers treat ValueError as bad input)
         if decision == "NOT_REVIEWED":
             continue
         if not INITIALS_RE.fullmatch(d["reviewer_initials"]) or not _time(d.get("updated_at")):

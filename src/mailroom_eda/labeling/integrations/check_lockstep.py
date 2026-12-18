@@ -30,7 +30,6 @@ import re
 import sys
 from pathlib import Path
 
-
 #: a full commit sha (a ``_VENDOR_PINS`` version slot may hold one instead of a tag)
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 
@@ -46,7 +45,7 @@ def _read(path: Path) -> str:
 
 def _find(pattern: str, text: str, group: int = 1) -> str | None:
     """First match of ``pattern`` (multiline), or None."""
-    m = re.search(pattern, text, re.M)
+    m = re.search(pattern, text, re.MULTILINE)
     return m.group(group) if m else None
 
 
