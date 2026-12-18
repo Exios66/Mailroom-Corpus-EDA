@@ -291,8 +291,9 @@ legacy v8 helpers target the frozen baseline, not the v9 dataset by default.
 ## ✅ Testing and documentation
 
 ```bash
-.venv/bin/python -m pip install "pytest>=8.0"
+.venv/bin/python -m pip install "pytest>=8.0" "openpyxl==3.1.5" "ruff==0.17.7"
 .venv/bin/python -m pytest tests/
+.venv/bin/ruff check .
 ```
 
 Full-corpus tests need the P0 snapshot. Taxonomy integration tests also need

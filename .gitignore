@@ -1,6 +1,7 @@
-.venv/
-venv/
-data/
+# no trailing slash: a worktree's .venv or data may be a symlink
+.venv
+venv
+data
 __pycache__/
 *.py[cod]
 *.egg-info/
