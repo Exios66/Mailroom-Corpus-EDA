@@ -139,6 +139,37 @@ def test_save_logs_model_attribution_and_manual_verification(env):
     assert event["human_confirmed"] is True
 
 
+def test_a_slim_save_returns_the_live_revision_queue(env):
+    """The page's post-save state carries the production queue, so it is not stale."""
+    write_packet(env.source, [record(source_dataset="Lucius-Morningstar/mailroom-dataset",
+                                     source_revision="7fd99b40")])
+    body = returned(env.app.data(), ("entity_name", "ACCEPT", None))
+    body["slim"] = True
+    queue = env.app.save(body)["data"]["revision_queue"]
+    assert [(q["field"], q["source_revision"]) for q in queue] == [("entity_name", "7fd99b40")]
+    assert queue[0]["deployment_status"].startswith("pending v10")
+    assert env.app.state()["revision_queue"] == queue
+
+
+def test_a_failed_checkpoint_does_not_invalidate_the_review_state(env, monkeypatch):
+    """A failed backup is audit history, not review state: open pages may still save."""
+    write_packet(env.source, [record(), record("jurisdiction", "Delaware")])
+    env.app.hf_checkpoint = True
+    env.app.save(returned(env.app.data(), ("entity_name", "ACCEPT", None)))
+    data = env.app.state()
+    before = data["state_revision"]
+
+    def down(*args, **kwargs):
+        raise OSError("synthetic Hub outage")
+
+    monkeypatch.setattr(checkpoint, "checkpoint", down)
+    result = env.app.checkpoint(data["packet_id"], api=object())
+    assert result["verified"] is False
+    assert '"verified":false' in (env.out / "checkpoints.jsonl").read_text()
+    assert env.app.state()["state_revision"] == before
+    assert env.app.save(returned(env.app.data(), ("jurisdiction", "ACCEPT", None)))["receipt_id"]
+
+
 def test_collector_finished_packets_only_cache_and_auto_refresh(env, monkeypatch):
     (env.root / "raw").mkdir()
     (env.root / "raw" / "fields.csv").write_text("torn,raw,not_ready")
