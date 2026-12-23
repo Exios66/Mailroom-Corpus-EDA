@@ -6,6 +6,7 @@ skip when it has not been fetched (``build_v9_4_dedup_labels.py --fetch-base``).
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -690,6 +691,29 @@ def test_end_to_end_stage_passes_gates(tmp_path):
             v94.verify_stage(stage, v94.BASE_STAGE_DIR)
     dpath.write_text(dedup_original, encoding="utf-8")
 
+    # the card is the v9.4 template rendered for these rows, and the CHANGELOG is the source
+    assert result["gates"]["g2_card"].startswith("PASS")
+    card = (stage / "README.md").read_text(encoding="utf-8")
+    assert "**Current release: v9.4**" in card and "| **all** | **2,971** | **321** | **3,292** | **55** |" in card
+    assert "{{" not in card and "## What changed in v9.4" in card
+    assert (stage / "CHANGELOG.md").read_bytes() == v94.CHANGELOG_SOURCE.read_bytes()
+    mpath = stage / "manifest.txt"
+    manifest_original = mpath.read_text(encoding="utf-8")
+    for name, edit in (("README.md", lambda s: s.replace("3,292 real", "3,302 real")),
+                       ("CHANGELOG.md", lambda s: s + "\nstale\n")):
+        path = stage / name
+        before = path.read_text(encoding="utf-8")
+        path.write_text(edit(before), encoding="utf-8")
+        with pytest.raises(AssertionError, match=f"manifest sha mismatch: {name}"):
+            v94.verify_stage(stage, v94.BASE_STAGE_DIR)
+        # re-hashed in the manifest, the edit passes gate (g); gate (g2) still refuses it
+        mpath.write_text(manifest_original.replace(_manifest_sha(manifest_original, name),
+                                                   v94.sha256_file(path)), encoding="utf-8")
+        with pytest.raises(AssertionError, match=f"{name} is not"):
+            v94.verify_stage(stage, v94.BASE_STAGE_DIR)
+        path.write_text(before, encoding="utf-8")
+        mpath.write_text(manifest_original, encoding="utf-8")
+
     # the report is bound to the staged bytes
     rpath = stage.parent / "v9_4_report.json"
     rep = json.loads(rpath.read_text())
@@ -830,3 +854,58 @@ def test_stage_matches_the_campaign_pin(tmp_path):
     v94.build_all(stage, use_cuad_journal=False, write_audit=False)
     gt = stage / "ground_truth_hardened.jsonl"
     assert hashlib.sha256(gt.read_bytes()).hexdigest() == campaign("v10")["stage_sha256"]
+
+
+def _manifest_sha(manifest: str, name: str) -> str:
+    (sha,) = re.findall(rf"^\s*{re.escape(name)}\s+([0-9a-f]{{64}})\s*$", manifest, flags=re.MULTILINE)
+    return sha
+
+
+def _card_rows() -> list[dict]:
+    """One row per card source, enough to fill every token on the v9.4 card."""
+    rows = []
+    for i, ((cls, src), _tok) in enumerate(v94.CARD_SOURCES.items()):
+        gt = {"gt_presence": json.dumps({"subject_matter": "populated", "intent": "not_applicable"})}
+        if cls == "correspondence":
+            gt |= {"intent_source": "llm_zero_shot", "intent_status": "flagged_review"}
+        if cls == "corporate_record":
+            gt["keywords"] = json.dumps(["bylaws", "Acme Inc."])
+        rows.append({"filename": f"f{i}", "expected": cls, "expected_subclass": "x", "split": "train",
+                     "source_corpus": src, "annotation_method": "heuristic", "gt_fields": gt})
+    return rows
+
+
+def _card_report() -> dict:
+    return {"dedup": {"stats": {"rows": 9, "splits": {"train": 9}}, "groups": []},
+            "placeholders": {"cells": 0, "rows": 0}, "cuad": {"counts": {"ingested": 0}},
+            "remaining": {"pending_cuad": 0},
+            "calibration": {"cuad": {"status": "not_run"}, "intent": {"status": "not_needed"}}}
+
+
+def test_card_template_renders_every_token_from_the_rows(tmp_path):
+    """Every count on the v9.4 card is a token the rows fill; nothing is left unfilled."""
+    for cfg in ("bundles", "streams", "fixtures"):
+        (tmp_path / f"{cfg}.jsonl").write_text("{}\n{}\n", encoding="utf-8")
+    template = v94.CARD_TEMPLATE.read_text(encoding="utf-8")
+    card = v94.render_card(template, _card_rows(), tmp_path, _card_report())
+    assert "{{" not in card and "<!-- v9.4:" not in card
+    assert "| `bundles` | 2 |" in card and "| **all** | **9** | **0** | **9** | **5** |" in card
+    assert "None in this release" in card
+    # 3,302 is left only where the card names the base: the v9 history row and the v9.4 change
+    base_lines = [ln for ln in card.splitlines() if "3,302" in ln]
+    assert len(base_lines) == 3 and all("3,302 →" in ln or ln.startswith("| v9 |") for ln in base_lines)
+
+
+def test_card_render_refuses_gaps(tmp_path):
+    for cfg in ("bundles", "streams", "fixtures"):
+        (tmp_path / f"{cfg}.jsonl").write_text("", encoding="utf-8")
+    rows, report = _card_rows(), _card_report()
+    template = v94.CARD_TEMPLATE.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="no line for source"):
+        v94.render_card(template, [*rows, dict(rows[0], source_corpus="new_source")], tmp_path, report)
+    with pytest.raises(ValueError, match="no line for annotation_method"):
+        v94.render_card(template, [dict(rows[0], annotation_method="vibes")], tmp_path, report)
+    with pytest.raises(ValueError, match="unknown card token"):
+        v94.render_card(template + "{{nope}}", rows, tmp_path, report)
+    with pytest.raises(ValueError, match="exactly once"):
+        v94.render_card(template.replace("<!-- v9.4:classes -->", ""), rows, tmp_path, report)

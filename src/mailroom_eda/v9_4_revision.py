@@ -89,13 +89,33 @@ BASE_REVISION = "bac8d66d650863218d70a243530835558054ca1f"
 #: sha256 of the base ``ground_truth_hardened.jsonl`` (tripwire: a different base fails the build).
 BASE_GT_SHA256 = "6963bef2af8b6f0f6e317266f80e1d50236418ba5d1304ea7f1103110a5587ff"
 #: v9.3.1 files carried into the stage unchanged (every one is present in the base).
-CARRIED_FILES = ("CHANGELOG.md", "header_restoration.jsonl", "header_restoration_refused.jsonl")
+CARRIED_FILES = ("header_restoration.jsonl", "header_restoration_refused.jsonl")
 
 BASE_STAGE_DIR = DATA_DIR / "v9_3_1" / "base"
 STAGE_DIR_DEFAULT = DATA_DIR / "v9_4" / "stage"
 LLM_DIR = DATA_DIR / "v9_4" / "llm_raw"
 QUEUE_DIR = DATA_DIR / "v9_4" / "queues"
 AUDIT_DIR = ROOT / "docs" / "reports" / "audits"
+#: The v9.4 dataset card. Its counts are ``{{token}}``s and two ``<!-- v9.4:... -->`` markers,
+#: filled from the staged rows (``render_card``), so no number on the card is typed by hand.
+CARD_TEMPLATE = ROOT / "docs" / "dataset-cards" / "mailroom-dataset-v9.4.md"
+#: The dataset CHANGELOG ships as the repository's source, not the base's copy.
+CHANGELOG_SOURCE = ROOT / "docs" / "dataset-cards" / "mailroom-dataset-CHANGELOG.md"
+#: Every (class, source_corpus) pair the card's source table counts. A staged pair missing here
+#: fails the render, so a new source cannot ship without its row in the card.
+CARD_SOURCES = {
+    ("contract", "theatticusproject/cuad"): "src_cuad",
+    ("contract", "sec_edgar"): "src_ex10",
+    ("merger_agreement", "maud"): "src_maud",
+    ("corporate_record", "sec_edgar"): "src_corporate",
+    ("correspondence", "Lucius-Morningstar/enron-correspondence-dedup"): "src_enron",
+    ("insurance_claim", "cms_desynpuf"): "src_cms",
+    ("insurance_claim", "gratex/GNOTHEIA-synthetic-insurance-dataset"): "src_gnotheia",
+    ("insurance_claim", "bdr-ai-org/insurance-motor-claims-decision-v1"): "src_bdr",
+    ("insurance_claim", "feihuangfh/INSURBIAS"): "src_insurbias",
+}
+CARD_METHODS = ("synthetic", "source_native", "heuristic", "llm_zero_shot", "verified_join", "human_annotated")
+CARD_PRESENCE = ("populated", "schema_documented_absence", "pending_annotation", "not_applicable")
 
 #: The only model whose labels v9.4 will ingest: the sandbox GT labeler's
 #: posture (local-mailroom-sandbox ``gt_labeler.POSTURE``, one H100). The
@@ -1326,6 +1346,19 @@ def render_audit_md(report: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _cuad_paragraph(ingested: int, pending: int) -> str:
+    """The card's EX-10 CUAD paragraph; it never claims labels that were not ingested."""
+    if not ingested:
+        return (f"**CUAD clause labels on SEC EDGAR EX-10.** None in this release: the {pending:,} "
+                "EX-10 contracts stay `pending_annotation`. LLM clause labels ship only after the "
+                "labeling model passes calibration against golden CUAD.\n\n")
+    return (f"**CUAD clause labels on SEC EDGAR EX-10.** {ingested:,} contracts carry "
+            f"LLM-produced CUAD clause spans from `{LABEL_MODEL}` (`annotation_method = llm_zero_shot`), "
+            "ingested only after that model passed calibration against golden CUAD. Every span is a "
+            "verbatim slice of `doc_text` at its `start` offset, re-verified at build time. Rows "
+            f"without verified labels stay `pending_annotation` ({pending:,}).\n\n")
+
+
 def render_readme_addendum(report: Mapping[str, Any]) -> str:
     """Render the dataset-card section for v9.4 from a build report.
 
@@ -1340,10 +1373,9 @@ def render_readme_addendum(report: Mapping[str, Any]) -> str:
     c = report["cuad"]["counts"]
     cal = report["calibration"]
     return (
-        "## v9.4 dedup + label-completion revision\n\n"
-        f"Rows: {EXPECTED_BASE_ROWS:,} -> {d['stats']['rows']:,} "
-        f"(train {d['stats']['splits'].get('train', 0):,} / test {d['stats']['splits'].get('test', 0):,}). "
-        f"Composition: {d['stats']['composition']}.\n\n"
+        "## What changed in v9.4\n\n"
+        f"Rows: {EXPECTED_BASE_ROWS:,} → {d['stats']['rows']:,} "
+        f"(train {d['stats']['splits'].get('train', 0):,} / test {d['stats']['splits'].get('test', 0):,}).\n\n"
         "**Duplicates removed.** Rows sharing a `content_sha256` were collapsed to one "
         "survivor (richest annotation, then no `(1)` copy marker, then `train`, then smallest "
         f"filename). One group had copies in both splits. Survivors are byte-identical to {base}; "
@@ -1358,17 +1390,96 @@ def render_readme_addendum(report: Mapping[str, Any]) -> str:
             f"dropped: its text equals train `{g['survivor']}` after whitespace normalization, so it "
             "would leak training text into test.\n\n"
             for g in d["groups"] if g.get("kind") == NEAR_DUP_KIND) +
-        f"**Placeholder hygiene.** {report['placeholders']['cells']} `gt_fields` cells on "
-        f"{report['placeholders']['rows']} insurance rows held the string `nan`; they are now `\"\"`.\n\n"
-        f"**CUAD clause labels on SEC EDGAR EX-10.** {c.get('ingested', 0)} contracts now carry "
-        f"LLM-produced CUAD clause spans from `{LABEL_MODEL}` (`annotation_method = llm_zero_shot`), "
-        "ingested only after that model passed calibration against golden CUAD. Every span is a "
-        "verbatim slice of `doc_text` at its `start` offset, re-verified at build time. Rows "
-        "without verified labels stay "
-        f"`pending_annotation` ({report['remaining']['pending_cuad']}).\n\n"
+        f"**Placeholder hygiene.** {report['placeholders']['cells']:,} `gt_fields` cells on "
+        f"{report['placeholders']['rows']:,} insurance rows held the string `nan`; they are now `\"\"`.\n\n"
+        + _cuad_paragraph(c.get("ingested", 0), report["remaining"]["pending_cuad"]) +
         f"**Calibration.** CUAD: {cal['cuad'].get('status')}; intent: {cal['intent'].get('status')}. "
-        f"Plan: `{PLAN_REF}`.\n\n"
+        f"Plan: [`{PLAN_REF}`](https://github.com/Exios66/Mailroom-Corpus-EDA/blob/main/{PLAN_REF}).\n\n"
     )
+
+
+def _json_field(value: Any) -> Any:
+    return json.loads(value) if isinstance(value, str) and value.startswith(("[", "{")) else value
+
+
+def card_class_table(rows: Sequence[Mapping[str, Any]]) -> str:
+    """The card's per-class split table (train, test, total, subclasses)."""
+    by: dict[str, Counter] = defaultdict(Counter)
+    subs: dict[str, set] = defaultdict(set)
+    for r in rows:
+        by[r["expected"]][r["split"]] += 1
+        subs[r["expected"]].add(r["expected_subclass"])
+    lines = ["| class | train | test | total | subclasses |", "|---|---:|---:|---:|---:|"]
+    for k in sorted(by):
+        lines.append(f"| `{k}` | {by[k]['train']:,} | {by[k]['test']:,} | "
+                     f"{by[k]['train'] + by[k]['test']:,} | {len(subs[k])} |")
+    tr, te = sum(c["train"] for c in by.values()), sum(c["test"] for c in by.values())
+    lines.append(f"| **all** | **{tr:,}** | **{te:,}** | **{tr + te:,}** | **{sum(map(len, subs.values()))}** |")
+    return "\n".join(lines)
+
+
+def card_facts(rows: Sequence[Mapping[str, Any]], stage_dir: Path) -> dict[str, str]:
+    """Every ``{{token}}`` on the v9.4 card, counted from the staged rows and sidecars.
+
+    Raise ``ValueError`` on a presence code, annotation method or (class, source) pair the
+    card has no line for, so the card cannot silently leave rows out.
+    """
+    def unknown(kind: str, seen: Iterable[Any], known: Iterable[Any]) -> None:
+        extra = sorted(set(seen) - set(known), key=str)
+        if extra:
+            raise ValueError(f"the v9.4 card has no line for {kind} {extra}")
+
+    presence: Counter = Counter()
+    for r in rows:
+        presence.update((_json_field(r["gt_fields"].get("gt_presence")) or {}).values())
+    sources = Counter((r["expected"], r.get("source_corpus", "")) for r in rows)
+    methods = Counter(r.get("annotation_method", "") for r in rows)
+    unknown("presence code", presence, CARD_PRESENCE)
+    unknown("source", sources, CARD_SOURCES)
+    unknown("annotation_method", methods, CARD_METHODS)
+    corr = [r["gt_fields"] for r in rows if r["expected"] == "correspondence"]
+    intent = Counter(g.get("intent_source", "") for g in corr)
+    corp_kw = sum(1 for r in rows if r["expected"] == "corporate_record"
+                  and isinstance(kw := _json_field(r["gt_fields"].get("keywords")), list) and len(kw) <= 2)
+    n = len(rows)
+    facts = {
+        "rows": n, "base_rows": EXPECTED_BASE_ROWS, "removed": EXPECTED_BASE_ROWS - n,
+        **{cfg: len(read_raw_lines(stage_dir / f"{cfg}.jsonl")) for cfg in ("bundles", "streams", "fixtures")},
+        **{f"presence_{k}": presence[k] for k in CARD_PRESENCE},
+        **{tok: sources[pair] for pair, tok in CARD_SOURCES.items()},
+        **{f"am_{k}": methods[k] for k in CARD_METHODS},
+        "intent_llm": intent["llm_zero_shot"], "intent_heuristic": intent["heuristic"],
+        "intent_machine": intent["llm_zero_shot"] + intent["heuristic"],
+        "intent_human": len(corr) - intent["llm_zero_shot"] - intent["heuristic"],
+        "intent_flagged": sum(1 for g in corr if g.get("intent_status") == "flagged_review"),
+        "pending_cuad": sum(1 for r in rows if is_pending_cuad(r)),
+        "corp_keywords_only": corp_kw,
+    }
+    return {k: f"{v:,}" for k, v in facts.items()}
+
+
+def render_card(template: str, rows: Sequence[Mapping[str, Any]], stage_dir: Path,
+                report: Mapping[str, Any]) -> str:
+    """Fill the v9.4 card template: the class table, the "What changed" section from the build
+    report, and every ``{{token}}`` from ``card_facts``. Raise ``ValueError`` on a missing
+    marker, an unknown token, or anything left unfilled."""
+    parts = {"<!-- v9.4:classes -->": card_class_table(rows),
+             "<!-- v9.4:changes -->": render_readme_addendum(report).rstrip("\n")}
+    for marker, text in parts.items():
+        if template.count(marker) != 1:
+            raise ValueError(f"the card template must hold {marker} exactly once")
+        template = template.replace(marker, text)
+    facts = card_facts(rows, stage_dir)
+
+    def fill(m: re.Match) -> str:
+        if m.group(1) not in facts:
+            raise ValueError(f"unknown card token {{{{{m.group(1)}}}}}")
+        return facts[m.group(1)]
+
+    out = re.sub(r"\{\{(\w+)\}\}", fill, template)
+    if "{{" in out or "<!-- v9.4:" in out:
+        raise ValueError("the rendered card still holds a template token or marker")
+    return out
 
 
 def render_manifest_v9_4(old_manifest: str, sha_updates: Mapping[str, str], built_utc: str,
@@ -1444,7 +1555,6 @@ def stage_payload(base_dir: Path, stage_dir: Path, rows: list[dict], raw_lines: 
     ``raw_lines`` preserves untouched rows; filenames in ``touched`` are
     serialized anew. Raise ``SystemExit`` if the stage overlaps the base.
     """
-    from .v9_1_revision import upsert_readme_addendum
     from .v9_2_revision import stage_default_and_ground_truth, verify_blind_label_free
 
     refuse_overlapping_stage(base_dir, stage_dir)
@@ -1458,6 +1568,7 @@ def stage_payload(base_dir: Path, stage_dir: Path, rows: list[dict], raw_lines: 
         "".join(safe_jsonl_line(g.as_dict()) + "\n" for g in groups), encoding="utf-8")
     for name in ("bundles.jsonl", "streams.jsonl", "fixtures.jsonl", *CARRIED_FILES):
         shutil.copyfile(base_dir / name, stage_dir / name)
+    shutil.copyfile(CHANGELOG_SOURCE, stage_dir / "CHANGELOG.md")
     for cfg in ("bundles", "streams", "fixtures"):
         shutil.copytree(base_dir / "parquet" / cfg, stage_dir / "parquet" / cfg)
     counts = stage_default_and_ground_truth(rows, stage_dir)
@@ -1465,9 +1576,8 @@ def stage_payload(base_dir: Path, stage_dir: Path, rows: list[dict], raw_lines: 
         _fix_dataset_info(base_dir / "parquet" / cfg / "dataset_info.json",
                           stage_dir / "parquet" / cfg / "dataset_info.json")
     verify_blind_label_free(stage_dir)
-    card = (base_dir / "README.md").read_text(encoding="utf-8")
-    (stage_dir / "README.md").write_text(upsert_readme_addendum(card, render_readme_addendum(report)),
-                                         encoding="utf-8")
+    (stage_dir / "README.md").write_text(
+        render_card(CARD_TEMPLATE.read_text(encoding="utf-8"), rows, stage_dir, report), encoding="utf-8")
     sha_updates = {str(p.relative_to(stage_dir)): sha256_file(p)
                    for p in sorted(stage_dir.rglob("*")) if p.is_file() and p.name != "manifest.txt"}
     built_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1721,11 +1831,21 @@ def verify_stage(stage_dir: Path = STAGE_DIR_DEFAULT, base_dir: Path = BASE_STAG
     _gate(f"labels_version: {LABELS_VERSION}" in manifest, "labels_version line missing")
     gates["g_manifest"] = f"PASS {len(table)} manifest sha entries recompute and cover every staged file"
 
+    # (g2) the card and CHANGELOG are the repository's sources, rendered for these staged rows
     report_path = stage_dir.parent / "v9_4_report.json"
+    rep = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else None
+    _gate((stage_dir / "CHANGELOG.md").is_file()
+          and sha256_file(stage_dir / "CHANGELOG.md") == sha256_file(CHANGELOG_SOURCE),
+          f"CHANGELOG.md is not {CHANGELOG_SOURCE.relative_to(ROOT)}; rebuild the stage")
+    _gate(rep is not None, f"no {report_path.name} next to the stage, so the card cannot be checked")
+    want = render_card(CARD_TEMPLATE.read_text(encoding="utf-8"), rows, stage_dir, rep)
+    _gate((stage_dir / "README.md").read_text(encoding="utf-8") == want,
+          f"README.md is not {CARD_TEMPLATE.relative_to(ROOT)} rendered for these rows; rebuild the stage")
+    gates["g2_card"] = "PASS README.md is the v9.4 card with every count taken from the staged rows; CHANGELOG.md is the source"
+
     calibration = {"publish_ready": False, "cuad": {"status": "not_run"}, "intent": {"status": "not_run"}}
     unverified: list[str] = []
-    if report_path.exists():
-        rep = json.loads(report_path.read_text(encoding="utf-8"))
+    if rep is not None:
         _gate(rep.get("stage_digest") == stage_digest(stage_dir),
               f"{report_path.name} was not written for these staged bytes (stage digest differs)")
         calibration, unverified = rederive_calibration(rep, rows)

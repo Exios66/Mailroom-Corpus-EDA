@@ -8,6 +8,16 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- v9.4 stage ships a v9.4 dataset card and the current CHANGELOG. It used to carry the v9.3.1 tag's
+  card (3,302 rows, "Current release: v9.3", "every release keeps the row set") with a v9.4 section
+  appended, and that tag's CHANGELOG ("to be folded into v10"). The card source is
+  `docs/dataset-cards/mailroom-dataset-v9.4.md`; `v9_4_revision.render_card` fills its class table,
+  its "What changed in v9.4" section and every count from the staged rows, and refuses a source,
+  presence code or annotation method the card has no line for. New gate (g2) re-renders the card and
+  checks `CHANGELOG.md` against `docs/dataset-cards/mailroom-dataset-CHANGELOG.md`, whose v9.4
+  entry now lists what was removed, fixed and left unchanged. The plan gains a publish checklist
+  (`docs/plans/v9.4-dedup-label-completion.md` §4b).
+
 - Document renders. New `mailroom_eda.doc_render` and `scripts/build/render_documents.py` print every
   `doc_text` to a US Letter PDF laid out like its kind of document. Email header blocks, fixed-width claim
   notices, hard-wrapped messages and legal documents (centred titles, justified paragraphs, bold, tables,
