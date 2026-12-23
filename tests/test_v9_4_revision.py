@@ -909,3 +909,17 @@ def test_card_render_refuses_gaps(tmp_path):
         v94.render_card(template + "{{nope}}", rows, tmp_path, report)
     with pytest.raises(ValueError, match="exactly once"):
         v94.render_card(template.replace("<!-- v9.4:classes -->", ""), rows, tmp_path, report)
+
+
+def test_card_names_every_llm_labeler_from_the_rows():
+    """A calibrated ingest adds Qwen rows under llm_zero_shot; the card names them, not deepseek alone."""
+    rows = [{"expected": "correspondence", "annotation_method": "llm_zero_shot", "annotation_model": "deepseek-chat"},
+            {"expected": "correspondence", "annotation_method": "llm_zero_shot", "annotation_model": v94.LABEL_MODEL},
+            {"expected": "contract", "annotation_method": "llm_zero_shot", "annotation_model": v94.LABEL_MODEL},
+            {"expected": "contract", "annotation_method": "source_native", "annotation_model": ""}]
+    text = v94.llm_labelers(rows)
+    assert "`deepseek-chat` on correspondence intent (1)" in text
+    assert f"`{v94.LABEL_MODEL}` on SEC EDGAR EX-10 CUAD clauses (1)" in text
+    assert f"`{v94.LABEL_MODEL}` on correspondence intent (1)" in text
+    with pytest.raises(ValueError, match="names no annotation_model"):
+        v94.llm_labelers([dict(rows[0], annotation_model="")])

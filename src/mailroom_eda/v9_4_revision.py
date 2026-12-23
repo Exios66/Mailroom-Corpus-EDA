@@ -1418,6 +1418,23 @@ def card_class_table(rows: Sequence[Mapping[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+#: How the card names what an ``llm_zero_shot`` row's model labeled, by class.
+LLM_LABEL_SUBJECTS = {"correspondence": "correspondence intent", "contract": "SEC EDGAR EX-10 CUAD clauses"}
+
+
+def llm_labelers(rows: Sequence[Mapping[str, Any]]) -> str:
+    """The card's description of the ``llm_zero_shot`` rows: each model, what it labeled and how
+    many rows, read from ``annotation_model``, so a calibrated ingest is named, never assumed.
+    Raise ``ValueError`` on an ``llm_zero_shot`` row that names no model."""
+    by = Counter((str(r.get("annotation_model") or ""), r["expected"])
+                 for r in rows if r.get("annotation_method") == "llm_zero_shot")
+    if any(not model for model, _ in by):
+        raise ValueError("an llm_zero_shot row names no annotation_model, so the card cannot name its labeler")
+    parts = [f"`{model}` on {LLM_LABEL_SUBJECTS.get(cls, f'`{cls}`')} ({n:,})"
+             for (model, cls), n in sorted(by.items())]
+    return "zero-shot LLM labels, with confidence and status: " + ("; ".join(parts) or "none")
+
+
 def card_facts(rows: Sequence[Mapping[str, Any]], stage_dir: Path) -> dict[str, str]:
     """Every ``{{token}}`` on the v9.4 card, counted from the staged rows and sidecars.
 
@@ -1455,7 +1472,7 @@ def card_facts(rows: Sequence[Mapping[str, Any]], stage_dir: Path) -> dict[str, 
         "pending_cuad": sum(1 for r in rows if is_pending_cuad(r)),
         "corp_keywords_only": corp_kw,
     }
-    return {k: f"{v:,}" for k, v in facts.items()}
+    return {**{k: f"{v:,}" for k, v in facts.items()}, "llm_zero_shot_labelers": llm_labelers(rows)}
 
 
 def render_card(template: str, rows: Sequence[Mapping[str, Any]], stage_dir: Path,

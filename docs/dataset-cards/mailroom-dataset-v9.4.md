@@ -166,7 +166,7 @@ Labels come from six regimes, recorded per row in `annotation_method`:
 | `synthetic` | {{am_synthetic}} | generated with the document (insurance sources) |
 | `source_native` | {{am_source_native}} | the source corpus's own expert labels (CUAD, MAUD) |
 | `heuristic` | {{am_heuristic}} | deterministic rules over the document or its metadata |
-| `llm_zero_shot` | {{am_llm_zero_shot}} | `deepseek-chat` zero-shot (correspondence intent), with confidence and status |
+| `llm_zero_shot` | {{am_llm_zero_shot}} | {{llm_zero_shot_labelers}} |
 | `verified_join` | {{am_verified_join}} | exact sha256 body match to AESLC/Enron gold |
 | `human_annotated` | {{am_human_annotated}} | a person's label |
 
