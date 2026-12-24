@@ -11,6 +11,6 @@ plotly==7.2.0
 squarify==0.4.5
 tiktoken==0.14.0
 datasets==5.2.0
-huggingface_hub==2.7.0
+huggingface_hub==2.8.0
 httpx==0.29.0
-pyyaml==6.0.4
+pyyaml==6.0.5
