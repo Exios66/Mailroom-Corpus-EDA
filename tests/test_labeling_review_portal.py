@@ -462,6 +462,14 @@ def test_legacy_decision_resent_with_page_defaults_keeps_its_checkpoint(env, mon
     edited["decisions"][0]["reviewer_notes"] = edited["history"][0]["after"]["reviewer_notes"] = "Re-read"
     assert env.app.save(edited)["changed_fields"] == 1
     assert states(env.app.data())["entity_name"] == "human_confirmed"
+    # the comparison uses stored hashes only: neither an edit nor a default-only re-send reads
+    # a prior receipt (that path is kept for events stored before content_sha256)
+    def no_read(*_):
+        raise AssertionError("change detection read a receipt")
+    monkeypatch.setattr(portal.ReviewPortal, "_receipt_decision", no_read)
+    assert env.app.save(returned(env.app.data(), ("entity_name", "REJECT", None)))["changed_fields"] == 1
+    assert page_save("Jurisdiction checked")["changed_fields"] == 1  # entity_name REJECT -> ACCEPT
+    assert page_save("Jurisdiction checked")["changed_fields"] == 0  # resent unchanged
 
 
 def test_source_change_during_checkpoint_never_marks_stale_fields_checkpointed(env, monkeypatch):

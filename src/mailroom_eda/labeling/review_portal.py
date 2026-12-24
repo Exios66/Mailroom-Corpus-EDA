@@ -9,6 +9,7 @@ import argparse
 import copy
 import fcntl
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -129,10 +130,16 @@ _DECISION_DEFAULTS: dict[str, Any] = {"verified_models": [], "verified_outputs":
                                       "manual_source_verification": False}
 
 
-def _decision_content(decision: Mapping[str, Any]) -> dict:
-    """A decision's content for change detection: no ``updated_at``, defaults dropped."""
-    return {k: v for k, v in decision.items()
-            if k != "updated_at" and not (k in _DECISION_DEFAULTS and v == _DECISION_DEFAULTS[k])}
+def _content_hashes(decision: Mapping[str, Any]) -> set[str]:
+    """Content hashes the same decision may have been stored under (no ``updated_at``).
+
+    An older receipt left out some of ``_DECISION_DEFAULTS``; the page re-sends them at their
+    defaults. One hash per subset of the default-valued fields left out, so the comparison
+    needs only the stored ``content_sha256`` and never reads a receipt."""
+    content = {k: v for k, v in decision.items() if k != "updated_at"}
+    optional = [k for k, v in _DECISION_DEFAULTS.items() if k in content and content[k] == v]
+    return {hashlib.sha256(_json({k: v for k, v in content.items() if k not in left_out})).hexdigest()
+            for n in range(len(optional) + 1) for left_out in itertools.combinations(optional, n)}
 
 
 def _confirmed_value(record: Mapping[str, Any], decision: Mapping[str, Any]) -> Any:
@@ -602,8 +609,7 @@ class ReviewPortal:
                 # An older receipt's decision, re-sent with the defaults the page fills in, is the
                 # same decision: a new event would drop its checkpoint for no change.
                 unchanged = bool(prior) and prior["target_sha256"] == target_hash and (
-                    prior_content == content or prior["decision_sha256"] == signature
-                    or _decision_content(self._receipt_decision(prior)) == _decision_content(decision))
+                    prior["decision_sha256"] == signature or prior_content in _content_hashes(decision))
                 if event_id in previous_ids or unchanged:
                     continue
                 reviewed = decision["decision"] in ("ACCEPT", "CORRECT")
