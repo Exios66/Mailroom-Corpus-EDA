@@ -8,6 +8,19 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- Review page and portal fixes (from PR #60, without its model-identity change). Unticking a model
+  row threw `TypeError` (the cell shadowed the run matcher). Opening an undecided target wrote the
+  remembered initials into it, so a saved page looked unsaved; the initials now fill the field and
+  are adopted when a decision is made. Older receipts' history is normalized, so a re-save is not
+  refused for "no matching change log". ACCEPT refuses an empty candidate, and Save names the first
+  target it cannot save. A failed checkpoint no longer moves the state revision (which refused every
+  open page's next save), and the save and state responses carry the live revision queue. The
+  checkpoint result stays on screen after the reload, with any warning the reload raised; a fully
+  decided batch jump says why it stayed put; the run log is a focusable `role="log"`. A
+  schema-blocked target (`review_states[].schema_blocked`) may still ACCEPT an empty candidate, as
+  the portal stores it as reviewed-needs-schema. Save adopts the initials shown for a target decided
+  before they were typed, and a refusal of the target on screen opens the review tab and focuses the
+  control to fix. `tests/browser_review_page.mjs` runs on Linux (`CHROME`, `CHROME_NO_SANDBOX=1`).
 - Staged-overlay candidates (`labeling/staged.py`, `python -m mailroom_eda.labeling.staged`).
   - The sandbox now stages its merged label master in the mailroom-issues `mailroom_cache` as a
     `production-overlay` pre-release, and production scoring applies it. This module turns a

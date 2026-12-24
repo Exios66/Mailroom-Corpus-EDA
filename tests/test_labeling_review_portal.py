@@ -139,6 +139,37 @@ def test_save_logs_model_attribution_and_manual_verification(env):
     assert event["human_confirmed"] is True
 
 
+def test_a_slim_save_returns_the_live_revision_queue(env):
+    """The page's post-save state carries the production queue, so it is not stale."""
+    write_packet(env.source, [record(source_dataset="Lucius-Morningstar/mailroom-dataset",
+                                     source_revision="7fd99b40")])
+    body = returned(env.app.data(), ("entity_name", "ACCEPT", None))
+    body["slim"] = True
+    queue = env.app.save(body)["data"]["revision_queue"]
+    assert [(q["field"], q["source_revision"]) for q in queue] == [("entity_name", "7fd99b40")]
+    assert queue[0]["deployment_status"].startswith("pending v10")
+    assert env.app.state()["revision_queue"] == queue
+
+
+def test_a_failed_checkpoint_does_not_invalidate_the_review_state(env, monkeypatch):
+    """A failed backup is audit history, not review state: open pages may still save."""
+    write_packet(env.source, [record(), record("jurisdiction", "Delaware")])
+    env.app.hf_checkpoint = True
+    env.app.save(returned(env.app.data(), ("entity_name", "ACCEPT", None)))
+    data = env.app.state()
+    before = data["state_revision"]
+
+    def down(*args, **kwargs):
+        raise OSError("synthetic Hub outage")
+
+    monkeypatch.setattr(checkpoint, "checkpoint", down)
+    result = env.app.checkpoint(data["packet_id"], api=object())
+    assert result["verified"] is False
+    assert '"verified":false' in (env.out / "checkpoints.jsonl").read_text()
+    assert env.app.state()["state_revision"] == before
+    assert env.app.save(returned(env.app.data(), ("jurisdiction", "ACCEPT", None)))["receipt_id"]
+
+
 def test_collector_finished_packets_only_cache_and_auto_refresh(env, monkeypatch):
     (env.root / "raw").mkdir()
     (env.root / "raw" / "fields.csv").write_text("torn,raw,not_ready")
@@ -310,6 +341,8 @@ def test_proposal_review_retains_receipt_but_never_confirms_gold_or_schema(env):
     proposal = record("v10_subclass", "governance_record", split="unassigned",
                       eligible_for_gold=False, schema_alignment="proposal_only_not_pinned")
     write_packet(env.source, [proposal])
+    # the page cannot read the registry, so the state says which targets bypass value checks
+    assert [s["schema_blocked"] for s in env.app.data()["review_states"]] == [True]
     result = env.app.save(returned(env.app.data(), ("v10_subclass", "ACCEPT", None)))
     assert states(result["data"])["v10_subclass"] == "reviewed_needs_schema"
     assert result["data"]["tracker"]["reviewed_needs_schema_fields"] == 1
@@ -321,6 +354,7 @@ def test_proposal_review_retains_receipt_but_never_confirms_gold_or_schema(env):
 
 def test_documented_null_absence_allowed_but_never_absent_field_refused(env):
     write_packet(env.source, [record("jurisdiction", None, candidate_presence="schema_documented_absence")])
+    assert [s["schema_blocked"] for s in env.app.data()["review_states"]] == [False]
     assert states(env.app.save(returned(env.app.data(), ("jurisdiction", "ACCEPT", None)))["data"])["jurisdiction"] == "human_confirmed"
     write_packet(env.source, [record("record_type", None, candidate_presence="schema_documented_absence")])
     with pytest.raises(ValueError, match="absence-permitting"):
