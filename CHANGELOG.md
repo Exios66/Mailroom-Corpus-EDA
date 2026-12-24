@@ -8,6 +8,36 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- Staged-overlay candidates (`labeling/staged.py`, `python -m mailroom_eda.labeling.staged`).
+  - The sandbox now stages its merged label master in the mailroom-issues `mailroom_cache` as a
+    `production-overlay` pre-release, and production scoring applies it. This module turns a
+    pinned cut into two candidate files in the gitignored labels root:
+    - `staged-fill-candidates.csv`: staged values for cells that are still `pending_annotation`;
+    - `staged-gold-correction-candidates.csv`: staged values that differ from gold, in
+      `gold-corrections.csv` columns with `decided_by` blank.
+  - Nothing is ingested. A fill goes through a calibrated chunk or a reviewer verdict. A
+    correction reaches v10 only when a person initials it and moves it into
+    `gold-corrections.csv`, which still refuses rows without initials.
+  - The cut's `MANIFEST.json` must match the given sha256 and each overlay file its hash. Records
+    bind to a stage row by full content hash and class. An overlay cut from v9.3 binds the 1,000
+    correspondence rows that v9.3.1 re-hashed only through `--prior-snapshot` (the v9.3
+    `ground_truth_hardened.jsonl`).
+  - Correction candidates use the current `gold-corrections.csv` columns: an absence is `gold_now`
+    empty with `presence_now = schema_documented_absence`, and `gold_was` is the gold exactly as the
+    build compares it, so list-valued gold matches. `subclass`, `cuad_clauses` and
+    `maud_clauses` are dropped (v10 derives or spans them), as is every `source: deterministic`
+    field (`merger_consideration`, `cuad_family`), so a correction cannot split one from the
+    subclass. A documented absence for a `never_absent` field is refused (`absence_not_allowed`).
+  - Review fixes:
+    - overlay files split only on `\n`, so a U+2028 inside a value stays in its record;
+    - a record without a full sha256 content hash is refused, even when the stage row has none;
+    - a staged documented absence is written as `gold_now` empty with
+      `presence_now = schema_documented_absence`, so an initialled absence correction passes
+      `operate.gold_corrections`;
+    - both CSVs go through `export.write_csv`: every cell quoted, formula-leading text escaped,
+      `export.read_csv` reverses it.
+  - Offline, no spend, no publish. Tests: `tests/test_labeling_staged.py`.
+
 - Document renders. New `mailroom_eda.doc_render` and `scripts/build/render_documents.py` print every
   `doc_text` to a US Letter PDF laid out like its kind of document. Email header blocks, fixed-width claim
   notices, hard-wrapped messages and legal documents (centred titles, justified paragraphs, bold, tables,
