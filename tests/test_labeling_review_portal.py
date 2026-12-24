@@ -452,6 +452,11 @@ def test_legacy_decision_resent_with_page_defaults_keeps_its_checkpoint(env, mon
             h["after"] = copy.deepcopy(next(d for d in body["decisions"] if d["field"] == h["field"]))
         return env.app.save(body)
 
+    # change detection uses stored hashes only: no save below may read a prior receipt (that
+    # path is kept for events stored before content_sha256)
+    def no_read(*_):
+        raise AssertionError("change detection read a receipt")
+    monkeypatch.setattr(portal.ReviewPortal, "_receipt_decision", no_read)
     before = len(portal._lines(env.app.journal))
     result = page_save("Jurisdiction checked")
     assert result["changed_fields"] == 1  # only the new target
@@ -462,14 +467,18 @@ def test_legacy_decision_resent_with_page_defaults_keeps_its_checkpoint(env, mon
     edited["decisions"][0]["reviewer_notes"] = edited["history"][0]["after"]["reviewer_notes"] = "Re-read"
     assert env.app.save(edited)["changed_fields"] == 1
     assert states(env.app.data())["entity_name"] == "human_confirmed"
-    # the comparison uses stored hashes only: neither an edit nor a default-only re-send reads
-    # a prior receipt (that path is kept for events stored before content_sha256)
-    def no_read(*_):
-        raise AssertionError("change detection read a receipt")
-    monkeypatch.setattr(portal.ReviewPortal, "_receipt_decision", no_read)
     assert env.app.save(returned(env.app.data(), ("entity_name", "REJECT", None)))["changed_fields"] == 1
     assert page_save("Jurisdiction checked")["changed_fields"] == 1  # entity_name REJECT -> ACCEPT
     assert page_save("Jurisdiction checked")["changed_fields"] == 0  # resent unchanged
+    # the other direction: an API caller leaves out the defaults the stored decision carried
+    bare = returned(env.app.data(), ("entity_name", "ACCEPT", None), ("jurisdiction", "ACCEPT", None),
+                    at="2026-12-25T00:00:00Z")
+    for d in bare["decisions"]:
+        if d["field"] == "jurisdiction":
+            d["reviewer_notes"] = "Jurisdiction checked"
+    for h in bare["history"]:
+        h["after"] = copy.deepcopy(next(d for d in bare["decisions"] if d["field"] == h["field"]))
+    assert env.app.save(bare)["changed_fields"] == 0
 
 
 def test_source_change_during_checkpoint_never_marks_stale_fields_checkpointed(env, monkeypatch):

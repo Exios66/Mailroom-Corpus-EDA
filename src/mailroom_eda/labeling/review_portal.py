@@ -133,13 +133,15 @@ _DECISION_DEFAULTS: dict[str, Any] = {"verified_models": [], "verified_outputs":
 def _content_hashes(decision: Mapping[str, Any]) -> set[str]:
     """Content hashes the same decision may have been stored under (no ``updated_at``).
 
-    An older receipt left out some of ``_DECISION_DEFAULTS``; the page re-sends them at their
-    defaults. One hash per subset of the default-valued fields left out, so the comparison
-    needs only the stored ``content_sha256`` and never reads a receipt."""
-    content = {k: v for k, v in decision.items() if k != "updated_at"}
-    optional = [k for k, v in _DECISION_DEFAULTS.items() if k in content and content[k] == v]
-    return {hashlib.sha256(_json({k: v for k, v in content.items() if k not in left_out})).hexdigest()
-            for n in range(len(optional) + 1) for left_out in itertools.combinations(optional, n)}
+    Each of ``_DECISION_DEFAULTS`` that the decision leaves out or carries at its default may
+    have been stored either way: an older receipt left them out and the page re-sends them, or
+    an API caller leaves out what a stored decision carried. One hash per combination, so the
+    comparison needs only the stored ``content_sha256`` and never reads a receipt."""
+    core = {k: v for k, v in decision.items()
+            if k != "updated_at" and not (k in _DECISION_DEFAULTS and v == _DECISION_DEFAULTS[k])}
+    optional = [k for k in _DECISION_DEFAULTS if k not in core]
+    return {hashlib.sha256(_json({**core, **{k: _DECISION_DEFAULTS[k] for k in present}})).hexdigest()
+            for n in range(len(optional) + 1) for present in itertools.combinations(optional, n)}
 
 
 def _confirmed_value(record: Mapping[str, Any], decision: Mapping[str, Any]) -> Any:
