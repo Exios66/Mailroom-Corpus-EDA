@@ -87,6 +87,54 @@ def test_insurance_claimed_amount_may_be_absent():
     assert spec["absence"] == "absent_ok"
 
 
+PART_D = """MEDICARE PRESCRIPTION DRUG BENEFIT -- PHARMACY STATEMENT (Part D)
+Insurer:                  CMS Medicare Part D
+  Date of service:          2009-07-11
+"""
+
+PROPERTY = """FIRST NOTICE OF LOSS
+
+Claim Reference: 261873769
+
+Product: SynthCountryA01 Property Building Insurance
+
+Intake Channel: Online (www.synth-ic-insurance.vlt)
+"""
+
+
+def test_insurer_is_copied_as_printed():
+    p = gold_fixes.insurer_fix(_ins("p1", "pde", PART_D, insurer="CMS Medicare"))
+    assert (p.field, p.gold_was, p.gold_now, p.presence_now) == (
+        "insurer", "CMS Medicare", "CMS Medicare Part D", "populated")
+    assert gold_fixes.insurer_fix(_ins("c1", "carrier", CARRIER, insurer="CMS Medicare")) is None
+    auto = _ins("a1", "auto", "Insurance company: B\n", insurer="B")
+    assert gold_fixes.insurer_fix(auto) is None
+
+
+def test_a_product_name_is_not_an_insurer():
+    gold = "SynthCountryA01 Property Building Insurance"
+    p = gold_fixes.insurer_fix(_ins("h1", "property", PROPERTY, insurer=gold))
+    assert (p.gold_was, p.gold_now, p.presence_now) == (gold, "", "schema_documented_absence")
+    assert f"'Product: {gold}'" in p.reason
+    # a gold that is not the printed product is not this fault
+    assert gold_fixes.insurer_fix(_ins("h2", "property", PROPERTY, insurer="Synth Mutual")) is None
+
+
+def test_insurance_insurer_may_be_absent():
+    spec = fields_registry()["classes"]["insurance_claim"]["fields"]["insurer"]
+    assert spec["absence"] == "absent_ok"
+
+
+def test_a_ruling_applies_only_while_the_gold_holds_the_ruled_value():
+    doc, field, was, now, _ = gold_fixes.RULINGS[0]
+    row = {"document_id": doc, "filename": "gay-r/all_documents/17.", "expected": "correspondence",
+           "gt_fields": {field: was}}
+    (p,) = gold_fixes.ruling_fix(row)
+    assert (p.field, p.gold_was, p.gold_now, p.presence_now) == (field, was, now, "populated")
+    assert gold_fixes.ruling_fix({**row, "gt_fields": {field: now}}) == []
+    assert gold_fixes.ruling_fix({**row, "document_id": "DOC-other"}) == []
+
+
 # ------------------------------------------------------------------ corporate entity_name
 
 
