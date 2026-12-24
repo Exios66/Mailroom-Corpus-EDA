@@ -16,8 +16,11 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
   target it cannot save. A failed checkpoint no longer moves the state revision (which refused every
   open page's next save), and the save and state responses carry the live revision queue. The
   checkpoint result stays on screen after the reload, with any warning the reload raised; a fully
-  decided batch jump says why it stayed put; the run log is a focusable `role="log"`.
-  `tests/browser_review_page.mjs` runs on Linux (`CHROME`, `CHROME_NO_SANDBOX=1`).
+  decided batch jump says why it stayed put; the run log is a focusable `role="log"`. A
+  schema-blocked target (`review_states[].schema_blocked`) may still ACCEPT an empty candidate, as
+  the portal stores it as reviewed-needs-schema. Save adopts the initials shown for a target decided
+  before they were typed, and a refusal of the target on screen opens the review tab and focuses the
+  control to fix. `tests/browser_review_page.mjs` runs on Linux (`CHROME`, `CHROME_NO_SANDBOX=1`).
 - Staged-overlay candidates (`labeling/staged.py`, `python -m mailroom_eda.labeling.staged`).
   - The sandbox now stages its merged label master in the mailroom-issues `mailroom_cache` as a
     `production-overlay` pre-release, and production scoring applies it. This module turns a

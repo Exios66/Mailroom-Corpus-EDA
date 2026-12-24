@@ -298,6 +298,9 @@ class ReviewPortal:
             states.append({"document_id": key[0], "field": key[1], "status": status,
                            "decision": event["decision"] if valid else "NOT_REVIEWED",
                            "stale_confirmation": bool(event and not valid),
+                           # the page cannot read the registry: tell it which targets save an
+                           # ACCEPT as reviewed-needs-schema without a value check
+                           "schema_blocked": bool(_schema_blocker(record)),
                            "blocker": event.get("schema_blocker", "") if valid else "",
                            "receipt_id": event["receipt_id"] if valid else None})
         return states

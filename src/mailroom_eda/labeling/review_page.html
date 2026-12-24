@@ -377,9 +377,11 @@ function parseMaybe(v){
   if (!/^[\[{"]/.test(t)) return v;
   try { return JSON.parse(t); } catch (exc) { return v; }
 }
-/** ACCEPT confirms the candidate: there must be one, or a documented absence / not-applicable. */
+/** ACCEPT confirms the candidate: there must be one, or a documented absence / not-applicable.
+ * A schema-blocked target is the exception: the portal stores its ACCEPT as reviewed-needs-schema
+ * without confirming a value, and marks it schema_blocked in review_states. */
 function hasCandidate(r){
-  return !isEmpty(r.candidate_labels)||['schema_documented_absence','not_applicable'].includes(String(r.candidate_presence||''));
+  return stateOf(r).schema_blocked===true||!isEmpty(r.candidate_labels)||['schema_documented_absence','not_applicable'].includes(String(r.candidate_presence||''));
 }
 function isEmpty(v){
   v=parseMaybe(v);
@@ -904,22 +906,36 @@ function decisionProblem(d,r){
   if (d.decision==='CORRECT'){ try { JSON.parse(d.corrected_labels_json||''); } catch (exc) { return 'CORRECT needs valid JSON'; } }
   return '';
 }
+/** Save adopts the initials shown for the target on screen. A decision made before initials
+ * were typed kept them blank while the field shows the remembered ones; without this the page
+ * displayed valid initials and still refused to save. */
+function adoptShownInitials(){
+  const d=decision(), shown=$('initials').value;
+  if (!d||d.decision==='NOT_REVIEWED'||d.reviewer_initials||!/^[A-Z]{2,6}$/.test(shown)) return;
+  const before=clone(d); d.reviewer_initials=shown; d.updated_at=now(); logChange(before, d);
+}
+/** Land on the refused target's review tab, focused on the control that needs fixing, not on
+ * Save (which sits in the header and can be clicked from any tab). */
+function landOnProblem(why){
+  showTab('review');
+  const fix=/initials/.test(why)?'initials':/source checks/.test(why)?'manual-verify'
+    :/JSON/.test(why)?'correction':'decision';
+  const el=$(fix); if (el&&!el.disabled&&el.offsetParent!==null) el.focus(); else $('decision').focus();
+}
 function invalidDecisions(){
   return records.map((r)=>[r,decisionProblem(decisions.get(KEY(r))||blank(r),r)]).filter(([,why])=>why);
 }
 async function operation(fn){ if (busy) return; busy=true; controls(); try { await fn(); } finally { busy=false; controls(); } }
 $('save').addEventListener('click', ()=>operation(async()=>{
+  adoptShownInitials();
   if (!dirty){ message('Nothing unsaved.', true); return; }
-  if (!validate()) return;
+  if (!validate()){ landOnProblem(decisionProblem(decision(), records[current])); return; }
   const bad=invalidDecisions();
   if (bad.length){
     const [record,why]=bad[0];
     current=records.indexOf(record); showTab('review'); renderTarget(); controls();
     message('Cannot save: '+why+' ('+record.document_id+' / '+humanize(record.field)+'). Fix that target first.');
-    // land keyboard users on the control that needs fixing, not on Save
-    const fix=/initials/.test(why)?'initials':/source checks/.test(why)?'manual-verify'
-      :/JSON/.test(why)?'correction':'decision';
-    const el=$(fix); if (el&&!el.disabled&&el.offsetParent!==null) el.focus(); else $('decision').focus();
+    landOnProblem(why);
     return;
   }
   const seq=editSeq;

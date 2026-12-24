@@ -333,6 +333,37 @@ try {
   assert.equal(refusedFocus.target,1,'Save moves to the target that cannot be saved');
   assert.match(refusedFocus.message,/Cannot save: reviewer initials/);
   assert.equal(refusedFocus.focus,'initials','focus lands on the control to fix');
+  // Save refused on the target on screen, clicked from another tab: same landing as above.
+  const currentRefusal=await evaluate(`(async()=>{const k='SYNTH-002\\nentity_name';const keep=decisions.get(k);
+    records[1].candidate_labels=null;decisions.set(k,{...keep,decision:'ACCEPT',reviewer_initials:'AB'});
+    $('target').value='1';$('target').dispatchEvent(new Event('change'));showTab('launch');
+    dirty=true;$('save').click();const end=Date.now()+5000;while(busy&&Date.now()<end)await new Promise((r)=>setTimeout(r,10));
+    const out={focus:document.activeElement&&document.activeElement.id,message:$('message').textContent,
+      tab:$('review-view').hidden?'other':'review'};
+    records[1].candidate_labels='Example Corporation';decisions.set(k,keep);persist();renderTarget();showTab('launch');return out;})()`);
+  assert.equal(currentRefusal.tab,'review','a refusal of the current target from another tab shows the review tab');
+  assert.match(currentRefusal.message,/no candidate value to approve/);
+  assert.equal(currentRefusal.focus,'decision','focus lands on the decision to change');
+  // A decision made before initials were typed: the field shows the remembered initials, and
+  // Save adopts them instead of refusing a target whose initials are visibly filled in.
+  const adopted=await evaluate(`(()=>{const k='SYNTH-002\\nentity_name';const keep=decisions.get(k);
+    localStorage.setItem(storageKey+'/initials','AB');decisions.set(k,{...keep,decision:'REJECT',reviewer_initials:''});
+    $('target').value='1';$('target').dispatchEvent(new Event('change'));
+    const shown=$('initials').value, before=decisionProblem(decisions.get(k),records[1]);
+    adoptShownInitials();const out={shown,before,after:decisionProblem(decisions.get(k),records[1]),stored:decisions.get(k).reviewer_initials};
+    decisions.set(k,keep);persist();renderTarget();return out;})()`);
+  assert.equal(adopted.shown,'AB','the field shows the remembered initials');
+  assert.match(adopted.before,/initials/,'before Save the stored initials are blank');
+  assert.equal(adopted.stored,'AB','Save adopts the initials shown for the target');
+  assert.equal(adopted.after,'','the target is then savable');
+  // A schema-blocked target: the portal stores ACCEPT as reviewed-needs-schema without a value,
+  // so an empty candidate is no reason to refuse it.
+  const blockedAccept=await evaluate(`(()=>{const keepStates=packet.review_states;records[1].candidate_labels=null;
+    const plain=hasCandidate(records[1]);
+    packet.review_states=[{document_id:'SYNTH-002',field:'entity_name',status:'awaiting_review',schema_blocked:true}];
+    const blocked=hasCandidate(records[1]);packet.review_states=keepStates;records[1].candidate_labels='Example Corporation';
+    return {plain,blocked};})()`);
+  assert.deepEqual(blockedAccept,{plain:false,blocked:true},'only a schema-blocked target may ACCEPT an empty candidate');
   // A fully decided batch: the jump stays put and says why.
   const decidedJump=await evaluate(`(()=>{const keep=decisions.get('SYNTH-002\\nentity_name');decisions.set('SYNTH-002\\nentity_name',{...keep,decision:'REJECT'});$('batch-jump').value='9a';$('batch-jump').dispatchEvent(new Event('change'));const m=$('message').textContent;decisions.set('SYNTH-002\\nentity_name',keep);return m;})()`);
   assert.match(decidedJump,/Batch "9a" has no pending targets \(1 of 1 decided\)/);

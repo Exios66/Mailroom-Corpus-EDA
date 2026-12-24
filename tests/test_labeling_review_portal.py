@@ -341,6 +341,8 @@ def test_proposal_review_retains_receipt_but_never_confirms_gold_or_schema(env):
     proposal = record("v10_subclass", "governance_record", split="unassigned",
                       eligible_for_gold=False, schema_alignment="proposal_only_not_pinned")
     write_packet(env.source, [proposal])
+    # the page cannot read the registry, so the state says which targets bypass value checks
+    assert [s["schema_blocked"] for s in env.app.data()["review_states"]] == [True]
     result = env.app.save(returned(env.app.data(), ("v10_subclass", "ACCEPT", None)))
     assert states(result["data"])["v10_subclass"] == "reviewed_needs_schema"
     assert result["data"]["tracker"]["reviewed_needs_schema_fields"] == 1
@@ -352,6 +354,7 @@ def test_proposal_review_retains_receipt_but_never_confirms_gold_or_schema(env):
 
 def test_documented_null_absence_allowed_but_never_absent_field_refused(env):
     write_packet(env.source, [record("jurisdiction", None, candidate_presence="schema_documented_absence")])
+    assert [s["schema_blocked"] for s in env.app.data()["review_states"]] == [False]
     assert states(env.app.save(returned(env.app.data(), ("jurisdiction", "ACCEPT", None)))["data"])["jurisdiction"] == "human_confirmed"
     write_packet(env.source, [record("record_type", None, candidate_presence="schema_documented_absence")])
     with pytest.raises(ValueError, match="absence-permitting"):
