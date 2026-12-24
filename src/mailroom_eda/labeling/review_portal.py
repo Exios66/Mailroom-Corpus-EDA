@@ -298,14 +298,24 @@ class ReviewPortal:
             states.append({"document_id": key[0], "field": key[1], "status": status,
                            "decision": event["decision"] if valid else "NOT_REVIEWED",
                            "stale_confirmation": bool(event and not valid),
+                           # the page cannot read the registry: tell it which targets save an
+                           # ACCEPT as reviewed-needs-schema without a value check
+                           "schema_blocked": bool(_schema_blocker(record)),
                            "blocker": event.get("schema_blocker", "") if valid else "",
                            "receipt_id": event["receipt_id"] if valid else None})
         return states
 
     def _state_revision(self) -> str:
-        """Hash the current confirmation and checkpoint journals, treating missing files as empty."""
-        return hashlib.sha256(b"\0".join(p.read_bytes() if p.exists() else b""
-                                        for p in (self.journal, self.checkpoints))).hexdigest()
+        """Hash the confirmation journal and the verified checkpoints; missing files are empty.
+
+        A failed checkpoint is audit history, not review state: it must not move every open
+        page's state revision, or the next save is refused as stale for no reason."""
+        journal = self.journal.read_bytes() if self.journal.exists() else b""
+        verified = b""
+        if self.checkpoints.exists():
+            verified = b"".join(line for line in self.checkpoints.read_bytes().splitlines(keepends=True)
+                                if line.strip() and json.loads(line).get("verified") is True)
+        return hashlib.sha256(journal + b"\0" + verified).hexdigest()
 
     def _campaign_tracker(self, packet: dict, states: list[dict]) -> dict:
         """Return campaign gate, approval, inventory, and loaded review counts.
@@ -395,14 +405,9 @@ class ReviewPortal:
         tracker["approval_file"] = str(approvals_path)
         return tracker
 
-    def _data(self) -> dict:
-        """Assemble packet, current review state, saved receipts, revision queue, and tracker."""
-        packet = self._collect()
-        states = self._states(packet)
-        docs = {}
-        for state in states:
-            docs.setdefault(state["document_id"], []).append(state)
-        saved, history = self._saved_receipts(states)
+    @staticmethod
+    def _revision_queue(packet: dict, states: list[dict], saved: list[dict]) -> list[dict]:
+        """Confirmed public-dataset fields queued for the private v10 staging pass."""
         records = {(r["document_id"], r["field"]): r for r in packet["records"]}
         decisions = {(d["document_id"], d["field"]): d for d in saved}
         revision_queue = []
@@ -421,9 +426,19 @@ class ReviewPortal:
                                    "value": json.loads(decision["corrected_labels_json"]) if decision["decision"] == "CORRECT"
                                    else record.get("candidate_value", record.get("candidate_labels")),
                                    "deployment_status": "pending v10 gates; production unchanged"})
+        return revision_queue
+
+    def _data(self) -> dict:
+        """Assemble packet, current review state, saved receipts, revision queue, and tracker."""
+        packet = self._collect()
+        states = self._states(packet)
+        docs = {}
+        for state in states:
+            docs.setdefault(state["document_id"], []).append(state)
+        saved, history = self._saved_receipts(states)
         return {**copy.deepcopy(packet), "review_states": states, "state_revision": self._state_revision(),
                  "saved_decisions": saved, "saved_history": history,
-                 "revision_queue": revision_queue,
+                 "revision_queue": self._revision_queue(packet, states, saved),
                 "documents": [{"document_id": doc, "loaded_target_fields": len(ss),
                                "loaded_targets_complete": all(s["status"] in ("human_confirmed", "checkpointed") for s in ss),
                                "scope": "all loaded applicable targets only; not whole-corpus completeness"}
@@ -457,6 +472,7 @@ class ReviewPortal:
         saved, history = self._saved_receipts(states)
         return {"packet_id": packet["packet_id"], "state_revision": self._state_revision(),
                 "review_states": states, "saved_decisions": saved, "saved_history": history,
+                "revision_queue": self._revision_queue(packet, states, saved),
                 "tracker": self._campaign_tracker(packet, states)}
 
     def data(self) -> dict:

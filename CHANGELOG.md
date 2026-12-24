@@ -17,6 +17,48 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
   checks `CHANGELOG.md` against `docs/dataset-cards/mailroom-dataset-CHANGELOG.md`, whose v9.4
   entry now lists what was removed, fixed and left unchanged. The plan gains a publish checklist
   (`docs/plans/v9.4-dedup-label-completion.md` §4b).
+- Review page and portal fixes (from PR #60, without its model-identity change). Unticking a model
+  row threw `TypeError` (the cell shadowed the run matcher). Opening an undecided target wrote the
+  remembered initials into it, so a saved page looked unsaved; the initials now fill the field and
+  are adopted when a decision is made. Older receipts' history is normalized, so a re-save is not
+  refused for "no matching change log". ACCEPT refuses an empty candidate, and Save names the first
+  target it cannot save. A failed checkpoint no longer moves the state revision (which refused every
+  open page's next save), and the save and state responses carry the live revision queue. The
+  checkpoint result stays on screen after the reload, with any warning the reload raised; a fully
+  decided batch jump says why it stayed put; the run log is a focusable `role="log"`. A
+  schema-blocked target (`review_states[].schema_blocked`) may still ACCEPT an empty candidate, as
+  the portal stores it as reviewed-needs-schema. Save adopts the initials shown for a target decided
+  before they were typed, and a refusal of the target on screen opens the review tab and focuses the
+  control to fix. `tests/browser_review_page.mjs` runs on Linux (`CHROME`, `CHROME_NO_SANDBOX=1`).
+- Staged-overlay candidates (`labeling/staged.py`, `python -m mailroom_eda.labeling.staged`).
+  - The sandbox now stages its merged label master in the mailroom-issues `mailroom_cache` as a
+    `production-overlay` pre-release, and production scoring applies it. This module turns a
+    pinned cut into two candidate files in the gitignored labels root:
+    - `staged-fill-candidates.csv`: staged values for cells that are still `pending_annotation`;
+    - `staged-gold-correction-candidates.csv`: staged values that differ from gold, in
+      `gold-corrections.csv` columns with `decided_by` blank.
+  - Nothing is ingested. A fill goes through a calibrated chunk or a reviewer verdict. A
+    correction reaches v10 only when a person initials it and moves it into
+    `gold-corrections.csv`, which still refuses rows without initials.
+  - The cut's `MANIFEST.json` must match the given sha256 and each overlay file its hash. Records
+    bind to a stage row by full content hash and class. An overlay cut from v9.3 binds the 1,000
+    correspondence rows that v9.3.1 re-hashed only through `--prior-snapshot` (the v9.3
+    `ground_truth_hardened.jsonl`).
+  - Correction candidates use the current `gold-corrections.csv` columns: an absence is `gold_now`
+    empty with `presence_now = schema_documented_absence`, and `gold_was` is the gold exactly as the
+    build compares it, so list-valued gold matches. `subclass`, `cuad_clauses` and
+    `maud_clauses` are dropped (v10 derives or spans them), as is every `source: deterministic`
+    field (`merger_consideration`, `cuad_family`), so a correction cannot split one from the
+    subclass. A documented absence for a `never_absent` field is refused (`absence_not_allowed`).
+  - Review fixes:
+    - overlay files split only on `\n`, so a U+2028 inside a value stays in its record;
+    - a record without a full sha256 content hash is refused, even when the stage row has none;
+    - a staged documented absence is written as `gold_now` empty with
+      `presence_now = schema_documented_absence`, so an initialled absence correction passes
+      `operate.gold_corrections`;
+    - both CSVs go through `export.write_csv`: every cell quoted, formula-leading text escaped,
+      `export.read_csv` reverses it.
+  - Offline, no spend, no publish. Tests: `tests/test_labeling_staged.py`.
 
 - Document renders. New `mailroom_eda.doc_render` and `scripts/build/render_documents.py` print every
   `doc_text` to a US Letter PDF laid out like its kind of document. Email header blocks, fixed-width claim

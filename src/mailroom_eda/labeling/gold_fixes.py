@@ -1,8 +1,8 @@
 """Proposed corrections of gold labels that the strict review rejected (v10).
 
 The first strict-review calibration (2026-12-17, ``docs/plans/v10-strict-label-review.md``)
-rejected 27 gold labels that were wrong, not just badly quoted. Three fields account
-for them, and each fault is systematic, so this module finds every row it touches:
+rejected 31 gold labels that were wrong, not just badly quoted. Five fields account
+for them; where the fault is systematic, this module finds every row it touches:
 
 ``date_filed`` on the 600 CMS DE-SynPUF claims
     The Medicare notices print no filing, receipt or processing date. The gold copies a
@@ -19,6 +19,15 @@ for them, and each fault is systematic, so this module finds every row it touche
     print ``Total drug cost``, the cost of the fill, which is what the pharmacy claims: they
     stay. ``fields.yaml`` moves insurance ``claimed_amount`` from ``never_absent`` to
     ``absent_ok`` to allow it.
+
+``insurer`` on the Part D and property claims
+    The 150 Part D statements print ``Insurer: CMS Medicare Part D``; the gold says
+    ``CMS Medicare`` and is corrected to the printed name. The 200 property FNOL bundles print
+    no insurer, only ``Product: <insurance product>``, which the gold copied: the correction is
+    ``schema_documented_absence`` (``fields.yaml`` moves insurance ``insurer`` to ``absent_ok``).
+
+``RULINGS``
+    Single rows the strict review rejected and a person ruled on (the intent of one email).
 
 ``entity_name`` on the corporate records
     The field asks for the name copied as printed. Gold that names the right entity in
@@ -147,6 +156,64 @@ def claimed_amount_fix(row: Mapping[str, Any]) -> Proposal | None:
     return Proposal(str(row["document_id"]), str(row["filename"]), "claimed_amount", was, "", ABSENT,
                     f"CMS {sub} notice prints no billed or submitted charge, only what Medicare paid "
                     f"after deductible and coinsurance; {basis}, which is not a claimed amount.")
+
+
+# ---------------------------------------------------------------------------
+# insurance: insurer as printed
+# ---------------------------------------------------------------------------
+
+#: Lines that name the insurer on the insurance documents.
+INSURER_LINES = ("Insurer", "Insurance company")
+
+
+def insurer_fix(row: Mapping[str, Any]) -> Proposal | None:
+    """``insurer`` copied as printed, or absence where only a product is printed.
+
+    The Part D statements print ``Insurer: CMS Medicare Part D``; the gold dropped ``Part D``.
+    The property FNOL bundles print no insurer at all, only ``Product: <insurance product>``,
+    and the gold copied the product name into ``insurer``."""
+    if row.get("expected") != "insurance_claim":
+        return None
+    gt = _gt(row)
+    was = str(gt.get("insurer") or "")
+    if not was:
+        return None
+    text = str(row.get("doc_text") or "")
+    sub = row.get("expected_subclass")
+    printed = next((v for lab in INSURER_LINES if (v := printed_line(text, lab))), None)
+    if printed:
+        if printed == was:
+            return None
+        return Proposal(str(row["document_id"]), str(row["filename"]), "insurer", was, printed, "populated",
+                        f"insurer must be copied as printed; the {sub} document prints 'Insurer: {printed}', "
+                        f"the old gold {was!r} drops part of it.")
+    product = printed_line(text, "Product")
+    if product != was:
+        return None
+    return Proposal(str(row["document_id"]), str(row["filename"]), "insurer", was, "", ABSENT,
+                    f"the {sub} document names no insurer; the old gold {was!r} is the printed "
+                    f"'Product: {product}', the insurance product, not the company that insures it.")
+
+
+# ---------------------------------------------------------------------------
+# single rulings on rows the strict review rejected
+# ---------------------------------------------------------------------------
+
+#: Corrections ruled one row at a time (document_id, field, gold_was, gold_now, reason).
+RULINGS = (
+    ("DOC-b45741bb56a18cd7", "intent", "meeting_invite", "update",
+     ("the top message is a status reply ('He and I talked. You can stop bothering him for now.') "
+      "answering whether Cliff is available; it invites no one to a meeting, only the subject "
+      "'Re: Meetings next week' mentions one.")),
+)
+
+
+def ruling_fix(row: Mapping[str, Any]) -> list[Proposal]:
+    """The ``RULINGS`` that apply to ``row`` while its gold still holds the ruled value."""
+    gt = _gt(row)
+    return [Proposal(str(row["document_id"]), str(row["filename"]), field, was, now, "populated", reason)
+            for doc, field, was, now, reason in RULINGS
+            if doc == row.get("document_id") and str(gt.get(field) or "") == was]
 
 
 # ---------------------------------------------------------------------------
@@ -350,10 +417,11 @@ def propose(rows: Iterable[Mapping[str, Any]]) -> tuple[list[Proposal], list[dic
     fixes: list[Proposal] = []
     review: list[dict[str, str]] = []
     for r in sorted(rows, key=lambda r: str(r["document_id"])):
-        for fn in (date_filed_fix, claimed_amount_fix):
+        for fn in (date_filed_fix, claimed_amount_fix, insurer_fix):
             p = fn(r)
             if p is not None:
                 fixes.append(p)
+        fixes.extend(ruling_fix(r))
         p, item = entity_name_check(r)
         if p is not None:
             fixes.append(p)
@@ -371,6 +439,8 @@ def summary(fixes: Sequence[Proposal], review: Sequence[Mapping[str, str]]) -> d
                 for p in fixes if p.field == "date_filed")),
             "claimed_amount_was_paid_total": sum("is the printed" in p.reason for p in fixes
                                                  if p.field == "claimed_amount"),
+            "insurer_absent": sum(p.presence_now == ABSENT for p in fixes if p.field == "insurer"),
+            "rulings": sum(p.field == "intent" for p in fixes),
             "entity_name_by_kind": dict(Counter(p.reason.rsplit("differs in ", 1)[1].rstrip(".")
                                                 for p in fixes if p.field == "entity_name")),
             "needs_review": len(review),
