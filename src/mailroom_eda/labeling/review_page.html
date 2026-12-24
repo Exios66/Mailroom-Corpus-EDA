@@ -377,11 +377,13 @@ function parseMaybe(v){
   if (!/^[\[{"]/.test(t)) return v;
   try { return JSON.parse(t); } catch (exc) { return v; }
 }
-/** ACCEPT confirms the candidate: there must be one, or a documented absence / not-applicable.
+/** ACCEPT confirms the candidate: there must be one, or a documented absence / not-applicable
+ * on a field that may be absent (the portal refuses an absence on a never_absent field).
  * A schema-blocked target is the exception: the portal stores its ACCEPT as reviewed-needs-schema
  * without confirming a value, and marks it schema_blocked in review_states. */
 function hasCandidate(r){
-  return stateOf(r).schema_blocked===true||!isEmpty(r.candidate_labels)||['schema_documented_absence','not_applicable'].includes(String(r.candidate_presence||''));
+  return stateOf(r).schema_blocked===true||!isEmpty(r.candidate_labels)
+    ||(r.absence_policy!=='never_absent'&&['schema_documented_absence','not_applicable'].includes(String(r.candidate_presence||'')));
 }
 function isEmpty(v){
   v=parseMaybe(v);

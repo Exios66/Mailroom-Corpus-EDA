@@ -8,11 +8,20 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- Review Save follow-ups (from the #86 reviews). The portal no longer records a new event, and
+  drops the field's checkpoint, when the page re-sends a decision from an older receipt with
+  `verified_models`, `verified_outputs` and `manual_source_verification` at their defaults: a
+  decision that differs only by those defaults is unchanged. ACCEPT's empty-candidate rule is
+  stated exactly: it needs a candidate, or a documented absence or not-applicable presence on a
+  field whose `absence_policy` is not `never_absent` (the portal refuses that absence), unless the
+  target is schema-blocked. Tests: `tests/test_labeling_review_portal.py`,
+  `tests/browser_review_page.mjs`.
 - Review page and portal fixes (from PR #60, without its model-identity change). Unticking a model
   row threw `TypeError` (the cell shadowed the run matcher). Opening an undecided target wrote the
   remembered initials into it, so a saved page looked unsaved; the initials now fill the field and
   are adopted when a decision is made. Older receipts' history is normalized, so a re-save is not
-  refused for "no matching change log". ACCEPT refuses an empty candidate, and Save names the first
+  refused for "no matching change log". ACCEPT refuses an empty candidate (a
+  documented absence on a field that may be absent is not empty), and Save names the first
   target it cannot save. A failed checkpoint no longer moves the state revision (which refused every
   open page's next save), and the save and state responses carry the live revision queue. The
   checkpoint result stays on screen after the reload, with any warning the reload raised; a fully

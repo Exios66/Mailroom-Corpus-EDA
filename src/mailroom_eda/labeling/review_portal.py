@@ -123,6 +123,18 @@ def _schema_blocker(record: Mapping[str, Any]) -> str:
     return ""
 
 
+# Decision fields an older receipt may lack. The page fills them at these defaults, so a
+# decision that differs from its stored one only by carrying them is not a change.
+_DECISION_DEFAULTS: dict[str, Any] = {"verified_models": [], "verified_outputs": [],
+                                      "manual_source_verification": False}
+
+
+def _decision_content(decision: Mapping[str, Any]) -> dict:
+    """A decision's content for change detection: no ``updated_at``, defaults dropped."""
+    return {k: v for k, v in decision.items()
+            if k != "updated_at" and not (k in _DECISION_DEFAULTS and v == _DECISION_DEFAULTS[k])}
+
+
 def _confirmed_value(record: Mapping[str, Any], decision: Mapping[str, Any]) -> Any:
     """Return the candidate or correction after type, vocabulary, and grounding checks.
 
@@ -536,6 +548,16 @@ class ReviewPortal:
             path = review_page.render_page(self._data(), self.out / "review.html")
             return path.read_bytes()
 
+    def _receipt_decision(self, event: Mapping[str, Any]) -> dict:
+        """The decision an event was recorded from, read from its hash-checked receipt.
+
+        Raise ValueError when the stored receipt does not match its hash."""
+        raw = (self.returns / f"review-{event['receipt_id']}.json").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != event["receipt_id"]:
+            raise ValueError("stored review receipt hash mismatch")
+        return next(d for d in json.loads(raw)["decisions"]
+                    if (d["document_id"], d["field"]) == (event["document_id"], event["field"]))
+
     def save(self, returned: Mapping[str, Any]) -> dict:
         """Validate returned decisions, persist a receipt and field events, and return state.
 
@@ -575,16 +597,14 @@ class ReviewPortal:
                 event_id = hashlib.sha256(_json([receipt_id, *key])).hexdigest()
                 prior_content = prior.get("content_sha256") if prior else None
                 if prior and not prior_content:
-                    old_raw = (self.returns / f"review-{prior['receipt_id']}.json").read_bytes()
-                    if hashlib.sha256(old_raw).hexdigest() != prior["receipt_id"]:
-                        raise ValueError("stored review receipt hash mismatch")
-                    old_decision = next(d for d in json.loads(old_raw)["decisions"]
-                                        if (d["document_id"], d["field"]) == key)
-                    prior_content = hashlib.sha256(_json({k: v for k, v in old_decision.items()
+                    prior_content = hashlib.sha256(_json({k: v for k, v in self._receipt_decision(prior).items()
                                                           if k != "updated_at"})).hexdigest()
-                if event_id in previous_ids or (prior and (prior_content == content
-                                                         or prior["decision_sha256"] == signature)
-                                                and prior["target_sha256"] == target_hash):
+                # An older receipt's decision, re-sent with the defaults the page fills in, is the
+                # same decision: a new event would drop its checkpoint for no change.
+                unchanged = bool(prior) and prior["target_sha256"] == target_hash and (
+                    prior_content == content or prior["decision_sha256"] == signature
+                    or _decision_content(self._receipt_decision(prior)) == _decision_content(decision))
+                if event_id in previous_ids or unchanged:
                     continue
                 reviewed = decision["decision"] in ("ACCEPT", "CORRECT")
                 schema_blocker = _schema_blocker(source) if reviewed else ""

@@ -426,6 +426,44 @@ def test_verified_checkpoint_and_restore_into_clean_root_replay_per_field_state(
     assert portal._lines(restored.journal)[0]["value"] == "Example LLC"
 
 
+def test_legacy_decision_resent_with_page_defaults_keeps_its_checkpoint(env, monkeypatch):
+    """An older receipt lacks verified_outputs / manual_source_verification. The page re-sends
+    that decision with those fields at their defaults on every Save; that is no change, so the
+    field keeps its event and its checkpoint. A real edit still makes a new event."""
+    env.app.hf_checkpoint = True
+    legacy = env.app.save(returned(env.app.data(), ("entity_name", "ACCEPT", None)))
+    assert "verified_outputs" not in json.loads(
+        (env.app.returns / f"review-{legacy['receipt_id']}.json").read_text())["decisions"][0]
+    staged = env.root.parent / "mock-private-hub"
+    monkeypatch.setattr(checkpoint, "checkpoint", lambda root, approvals, message, **kw: {
+        "repo": checkpoint.STAGING_REPO, "files": len(checkpoint.stage(root, approvals, staged)),
+        "verified": True, "revision": "fake-private-revision"})
+    assert env.app.checkpoint(legacy["data"]["packet_id"], api=object())["verified"]
+    assert states(env.app.data())["entity_name"] == "checkpointed"
+
+    def page_save(notes):
+        body = returned(env.app.data(), ("entity_name", "ACCEPT", None), ("jurisdiction", "ACCEPT", None),
+                        at="2026-12-24T00:00:00Z")
+        for d in body["decisions"]:
+            d.update(verified_models=[], verified_outputs=[], manual_source_verification=False)
+            if d["field"] == "jurisdiction":
+                d["reviewer_notes"] = notes
+        for h in body["history"]:
+            h["after"] = copy.deepcopy(next(d for d in body["decisions"] if d["field"] == h["field"]))
+        return env.app.save(body)
+
+    before = len(portal._lines(env.app.journal))
+    result = page_save("Jurisdiction checked")
+    assert result["changed_fields"] == 1  # only the new target
+    assert len(portal._lines(env.app.journal)) == before + 1
+    assert states(result["data"]) == {"entity_name": "checkpointed", "jurisdiction": "human_confirmed"}
+    # a decision that really changed still gets its event
+    edited = returned(env.app.data(), ("entity_name", "ACCEPT", None))
+    edited["decisions"][0]["reviewer_notes"] = edited["history"][0]["after"]["reviewer_notes"] = "Re-read"
+    assert env.app.save(edited)["changed_fields"] == 1
+    assert states(env.app.data())["entity_name"] == "human_confirmed"
+
+
 def test_source_change_during_checkpoint_never_marks_stale_fields_checkpointed(env, monkeypatch):
     env.app.hf_checkpoint = True
     saved = env.app.save(returned(env.app.data(), ("entity_name", "ACCEPT", None)))
