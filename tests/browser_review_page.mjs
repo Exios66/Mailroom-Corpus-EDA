@@ -364,6 +364,14 @@ try {
     const blocked=hasCandidate(records[1]);packet.review_states=keepStates;records[1].candidate_labels='Example Corporation';
     return {plain,blocked};})()`);
   assert.deepEqual(blockedAccept,{plain:false,blocked:true},'only a schema-blocked target may ACCEPT an empty candidate');
+  // A documented absence is a candidate only where the field may be absent: the portal refuses
+  // an absence on a never_absent field, so the page names that before Save.
+  for (const presence of ['schema_documented_absence','not_applicable']) {
+    const absence=await evaluate(`(()=>{const r=records[1], keep={...r};r.candidate_labels=null;r.candidate_presence='${presence}';
+      r.absence_policy='absent_ok';const allowed=hasCandidate(r);r.absence_policy='never_absent';const refused=hasCandidate(r);
+      Object.keys(r).forEach((k)=>{if(!(k in keep))delete r[k];});Object.assign(r,keep);return {allowed,refused};})()`);
+    assert.deepEqual(absence,{allowed:true,refused:false},presence+' is a candidate only on a field that may be absent');
+  }
   // A fully decided batch: the jump stays put and says why.
   const decidedJump=await evaluate(`(()=>{const keep=decisions.get('SYNTH-002\\nentity_name');decisions.set('SYNTH-002\\nentity_name',{...keep,decision:'REJECT'});$('batch-jump').value='9a';$('batch-jump').dispatchEvent(new Event('change'));const m=$('message').textContent;decisions.set('SYNTH-002\\nentity_name',keep);return m;})()`);
   assert.match(decidedJump,/Batch "9a" has no pending targets \(1 of 1 decided\)/);

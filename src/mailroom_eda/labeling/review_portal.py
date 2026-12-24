@@ -9,6 +9,7 @@ import argparse
 import copy
 import fcntl
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -121,6 +122,26 @@ def _schema_blocker(record: Mapping[str, Any]) -> str:
     except KeyError:
         return "class/subclass outside pinned Dojo schema"
     return ""
+
+
+# Decision fields an older receipt may lack. The page fills them at these defaults, so a
+# decision that differs from its stored one only by carrying them is not a change.
+_DECISION_DEFAULTS: dict[str, Any] = {"verified_models": [], "verified_outputs": [],
+                                      "manual_source_verification": False}
+
+
+def _content_hashes(decision: Mapping[str, Any]) -> set[str]:
+    """Content hashes the same decision may have been stored under (no ``updated_at``).
+
+    Each of ``_DECISION_DEFAULTS`` that the decision leaves out or carries at its default may
+    have been stored either way: an older receipt left them out and the page re-sends them, or
+    an API caller leaves out what a stored decision carried. One hash per combination, so the
+    comparison needs only the stored ``content_sha256`` and never reads a receipt."""
+    core = {k: v for k, v in decision.items()
+            if k != "updated_at" and not (k in _DECISION_DEFAULTS and v == _DECISION_DEFAULTS[k])}
+    optional = [k for k in _DECISION_DEFAULTS if k not in core]
+    return {hashlib.sha256(_json({**core, **{k: _DECISION_DEFAULTS[k] for k in present}})).hexdigest()
+            for n in range(len(optional) + 1) for present in itertools.combinations(optional, n)}
 
 
 def _confirmed_value(record: Mapping[str, Any], decision: Mapping[str, Any]) -> Any:
@@ -536,6 +557,16 @@ class ReviewPortal:
             path = review_page.render_page(self._data(), self.out / "review.html")
             return path.read_bytes()
 
+    def _receipt_decision(self, event: Mapping[str, Any]) -> dict:
+        """The decision an event was recorded from, read from its hash-checked receipt.
+
+        Raise ValueError when the stored receipt does not match its hash."""
+        raw = (self.returns / f"review-{event['receipt_id']}.json").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != event["receipt_id"]:
+            raise ValueError("stored review receipt hash mismatch")
+        return next(d for d in json.loads(raw)["decisions"]
+                    if (d["document_id"], d["field"]) == (event["document_id"], event["field"]))
+
     def save(self, returned: Mapping[str, Any]) -> dict:
         """Validate returned decisions, persist a receipt and field events, and return state.
 
@@ -575,16 +606,13 @@ class ReviewPortal:
                 event_id = hashlib.sha256(_json([receipt_id, *key])).hexdigest()
                 prior_content = prior.get("content_sha256") if prior else None
                 if prior and not prior_content:
-                    old_raw = (self.returns / f"review-{prior['receipt_id']}.json").read_bytes()
-                    if hashlib.sha256(old_raw).hexdigest() != prior["receipt_id"]:
-                        raise ValueError("stored review receipt hash mismatch")
-                    old_decision = next(d for d in json.loads(old_raw)["decisions"]
-                                        if (d["document_id"], d["field"]) == key)
-                    prior_content = hashlib.sha256(_json({k: v for k, v in old_decision.items()
+                    prior_content = hashlib.sha256(_json({k: v for k, v in self._receipt_decision(prior).items()
                                                           if k != "updated_at"})).hexdigest()
-                if event_id in previous_ids or (prior and (prior_content == content
-                                                         or prior["decision_sha256"] == signature)
-                                                and prior["target_sha256"] == target_hash):
+                # An older receipt's decision, re-sent with the defaults the page fills in, is the
+                # same decision: a new event would drop its checkpoint for no change.
+                unchanged = bool(prior) and prior["target_sha256"] == target_hash and (
+                    prior["decision_sha256"] == signature or prior_content in _content_hashes(decision))
+                if event_id in previous_ids or unchanged:
                     continue
                 reviewed = decision["decision"] in ("ACCEPT", "CORRECT")
                 schema_blocker = _schema_blocker(source) if reviewed else ""
