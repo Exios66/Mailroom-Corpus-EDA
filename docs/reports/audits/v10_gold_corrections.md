@@ -1,22 +1,23 @@
-# v10 gold corrections: date_filed, claimed_amount, entity_name
+# v10 gold corrections: date_filed, claimed_amount, insurer, entity_name, intent
 
-Proposed on 2026-12-17 from the v9.4 dedup stage (`data/v9_4/stage`, 3,292 rows, built on
+Proposed on 2026-12-17 (insurer and intent added 2026-12-18) from the v9.4 dedup stage (`data/v9_4/stage`, 3,292 rows, built on
 v9.3.1), which the v10 build reads, by `python -m mailroom_eda.labeling.gold_fixes propose`. **Nothing here changes gold
 yet.** Every row has `decided_by` blank. A correction counts only after the
 person who accepts it signs it with their own initials (see "How to accept").
 
 | File | Rows | What it holds |
 |---|---:|---|
-| `v10_gold_corrections.csv` | 1,181 | proposed corrections, in the `gold-corrections.csv` format |
+| `v10_gold_corrections.csv` | 1,532 | proposed corrections, in the `gold-corrections.csv` format |
 | `v10_gold_corrections_review.csv` | 169 | corporate names that need a person to decide; no value is proposed |
 | `v10_gold_corrections.json` | | the counts below |
 
 ## Why
 
 The first strict-review calibration (`docs/plans/v10-strict-label-review.md`,
-PR #78) rejected 27 gold labels that were wrong, not just badly quoted. Three
-fields account for most of them. Each fault comes from how a source was
-converted, so every row from that source has it, not just the rows sampled.
+PR #78) rejected 31 gold labels that were wrong, not just badly quoted, in five
+fields. Most faults come from how a source was converted, so every row from
+that source has it, not just the rows sampled. One intent label is a single
+ruling.
 
 ## date_filed: 600 corrections to absence
 
@@ -59,6 +60,36 @@ Not changed:
 A separate paid-amount field would keep the Medicare figure as a label. That is
 a schema change owned by `llm-dojo-scoring`, so it is not part of this
 proposal.
+
+## insurer: 350 corrections (150 to the printed name, 200 to absence)
+
+The calibration rejected 3 insurer labels. Both faults run through a whole
+subclass:
+
+| Subclass | Printed | Old gold | Correction | Rows |
+|---|---|---|---|---:|
+| pde | `Insurer: CMS Medicare Part D` | `CMS Medicare` | `CMS Medicare Part D` | 150 |
+| property | no insurer; `Product: SynthCountryA01 Property Household/Building Insurance` | the product name | `schema_documented_absence` | 200 |
+
+The property FNOL bundles name only the insurance product and an intake web
+address, never the company that insures the policy. A product is not an
+insurer, so the field is absent there. `fields.yaml` moves insurance `insurer`
+from `never_absent` to `absent_ok` for this reason.
+
+Not changed: carrier, inpatient and outpatient print `Insurer: CMS Medicare`
+(the gold matches), and every auto claim's gold matches its printed
+`Insurer:` or `Insurance company:` line (`BDR Mutual Insurance Company`, or the
+single-letter company codes such as `B` that the source prints).
+
+## intent: 1 ruling
+
+| Document | Old gold | Now | Why |
+|---|---|---|---|
+| `DOC-b45741bb56a18cd7` | `meeting_invite` | `update` | The top message is a status reply ("He and I talked. You can stop bothering him for now.") to a question about whether Cliff is available. It invites no one to a meeting; only the subject `Re: Meetings next week` mentions one. |
+
+The other 9 rejected intent labels were rejected because the calibration's
+evidence quote was the email header, not because the label is wrong. They are a
+calibration-setup fault and are not corrected.
 
 ## entity_name: 131 corrections, 169 for a person
 
@@ -103,6 +134,16 @@ All five entity_name rejections from the calibration are covered:
 parties and the most-printed candidates. It has blank `decision`, `decided_by`
 and `note` columns. To resolve a row, write the answer as a correction row
 (`gold_now` = the printed name, or `presence_now` = `schema_documented_absence`).
+
+## Accepted
+
+On 2026-12-18 all 1,532 proposals were signed `JJB`, on the user's approval
+(the insurer and intent rulings were made at the user's direction), and
+checkpointed to the private staging repo at commit
+`e1146266b9758afd21b298ac5ac3a236ecc17d1a`. Its `gold-corrections.csv` holds
+1,539 rows: these 1,532 and the 7 intent corrections from 2026-11-06. All 1,539
+apply to the v9.4 stage with their `gold_was` still matching. The 169 names in
+`v10_gold_corrections_review.csv` are not decided.
 
 ## How to accept
 
