@@ -27,8 +27,17 @@ Card and documentation edits are not releases. They are listed under the release
 
 ### Staged as v9.4 (the dedup release)
 - Named v9.4 by maintainer decision. Removing rows is otherwise a major bump under the rule above; this release is the one exception.
-- 10 duplicate documents removed (3,302 → 3,292 rows): 9 exact copies, and one near-duplicate that leaked from train into test.
-- 2,100 `"nan"` placeholder cells on GNOTHEIA and BDR insurance rows set to empty.
+
+#### Removed
+- 10 duplicate documents (3,302 → 3,292 rows; train 2,979 → 2,971, test 323 → 321): 9 exact copies of another row's text, and one test row whose text equals a train row's after whitespace normalization, so it leaked training text into test. `dedup_removed.jsonl` lists each removed copy, its survivor and any label conflict between them.
+- Of MAUD's `contract_148` and `contract_149`, which have the same text, `contract_148` is kept: MAUD v1 packaged `contract_149.txt` as a copy of `contract_148.txt`, so `contract_149`'s labels describe a different agreement.
+
+#### Fixed
+- 2,100 `"nan"` placeholder cells in six `gt_fields` of the 350 GNOTHEIA and BDR insurance rows are now empty strings.
+- `ground_truth`'s `dataset_info.json` no longer declares the `_published` column that v9.2 removed.
+
+#### Unchanged
+- Every other row keeps its v9.3.1 bytes: `document_id`, text (with the restored email headers), split and labels. The 89 SEC EDGAR EX-10 contracts' CUAD clauses stay `pending_annotation`.
 
 ## [v9.3.1] - 2026-12-06
 
