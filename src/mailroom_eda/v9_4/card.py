@@ -21,6 +21,7 @@ import yaml
 
 from ..config import REPO_ID
 from ..release_sections import CONTRACT_FIELDS, IDENTITY_FIELDS, MATTER_LISTS, MATTER_SCALARS
+from .conformance import INTENT_LABELS, check_row
 from .core import (
     ABSENT,
     NOT_APPLICABLE,
@@ -34,6 +35,7 @@ from .core import (
     is_blank,
     presence,
 )
+from .expert_labels import printed_dates
 
 Facts = Mapping[str, Any]
 
@@ -45,7 +47,7 @@ SUBCLASS = "expected_subclass"
 SPLITS = ("train", "test")
 #: A subclass with fewer test rows than this gets no score worth reporting.
 FEW = 10
-#: What the word-count baseline reads of each document.
+#: What the word-count baseline reads of each document, and what the label readers read of a contract.
 OPENING = 1500
 
 #: Every config on the card, in card order: what it holds.
@@ -61,24 +63,26 @@ CONFIGS: dict[str, str] = {
     "gt_correspondence": "email labels, same layout",
     "gt_insurance_claim": "insurance claim labels, same layout",
     "gt_corporate_record": "corporate record labels, same layout",
-    "cuad_clauses": "one row per clause span marked by CUAD's experts",
-    "maud_answers": "one row per answer given by MAUD's experts, with question and excerpt",
-    "bundles": "document families built around real documents (see [Test plumbing](#test-plumbing))",
+    "cuad_clauses": "one row per clause span, exactly as CUAD's experts marked it",
+    "maud_answers": "one row per answer given by MAUD's experts, with MAUD's own question and excerpt",
+    "bundles": "document families built around documents of this corpus (see [Test plumbing](#test-plumbing))",
     "streams": "one interleaved ingress stream over those families, with unrelated documents mixed in",
     "fixtures": "made-up recovery and adversarial cases: calibration, arbiter and failure stages",
 }
+
+_CC_BY = "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)"
 
 #: (class, source_corpus) -> name, license, reference.
 SOURCES: dict[tuple[str, str], tuple[str, str, str]] = {
     ("contract", "theatticusproject/cuad"): (
         "CUAD v1 ([`theatticusproject/cuad`](https://huggingface.co/datasets/theatticusproject/cuad))",
-        "CC BY 4.0", "Hendrycks et al., 2021, [arXiv:2103.06268](https://arxiv.org/abs/2103.06268)"),
+        _CC_BY, "Hendrycks et al., 2021, [arXiv:2103.06268](https://arxiv.org/abs/2103.06268)"),
     ("contract", "sec_edgar"): (
         "SEC EDGAR EX-10 exhibits", "public SEC filings, written by companies",
         "the filing, from [EDGAR](https://www.sec.gov/edgar)"),
     ("merger_agreement", "maud"): (
         "MAUD v1 ([`theatticusproject/maud`](https://huggingface.co/datasets/theatticusproject/maud))",
-        "CC BY 4.0", "Wang et al., 2023, [arXiv:2301.00876](https://arxiv.org/abs/2301.00876)"),
+        _CC_BY, "Wang et al., 2023, [arXiv:2301.00876](https://arxiv.org/abs/2301.00876)"),
     ("corporate_record", "sec_edgar"): (
         "SEC EDGAR S-1 and 8-K exhibits", "public SEC filings, written by companies",
         "the filing, from [EDGAR](https://www.sec.gov/edgar)"),
@@ -90,18 +94,19 @@ SOURCES: dict[tuple[str, str], tuple[str, str, str]] = {
         "CMS DE-SynPUF (synthetic Medicare claims)", "US public domain",
         "[CMS](https://www.cms.gov/data-research/statistics-trends-and-reports/medicare-claims-synthetic-public-use-files)"),
     ("insurance_claim", "gratex/GNOTHEIA-synthetic-insurance-dataset"): (
-        "GNOTHEIA (synthetic property claims)", "Apache-2.0",
+        "GNOTHEIA (synthetic property claims)", "[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)",
         "[Hub](https://huggingface.co/datasets/gratex/GNOTHEIA-synthetic-insurance-dataset)"),
     ("insurance_claim", "bdr-ai-org/insurance-motor-claims-decision-v1"): (
-        "BDR (motor claim decisions)", "MIT",
+        "BDR (motor claim decisions)", "[MIT](https://opensource.org/license/mit)",
         "[Hub](https://huggingface.co/datasets/bdr-ai-org/insurance-motor-claims-decision-v1)"),
     ("insurance_claim", "feihuangfh/INSURBIAS"): (
-        "INSURBIAS (claim narratives)", "CC BY 4.0", "[Hub](https://huggingface.co/datasets/feihuangfh/INSURBIAS)"),
+        "INSURBIAS (claim narratives)", _CC_BY, "[Hub](https://huggingface.co/datasets/feihuangfh/INSURBIAS)"),
 }
 
 METHODS = {
     "synthetic": "the document was generated or rendered by a program, and its labels came with it",
-    "source_native": "the class and clause labels are the source corpus's own expert labels (CUAD, MAUD)",
+    "source_native": "the class and clause labels are the source corpus's own expert labels (CUAD, MAUD), except merger "
+                     "subclasses marked *fallback* in the coverage tables",
     "heuristic": "rules over the document or its metadata",
     "llm_zero_shot": "a language model chose the email's intent, without examples",
     "verified_join": "the email body matched a public Enron copy exactly, **but a language model chose the intent**. "
@@ -113,15 +118,39 @@ METHODS = {
 ORIGINS = {
     "expert": "assigned by the experts of CUAD or MAUD",
     "person": "assigned by a person, as the row's annotation record says",
-    "signed": "proposed by a rule or a language model, accepted by a person who signed that exact value",
+    "signed": "proposed by a rule or a language model and accepted by a person, mostly in one batch approval",
     "model": "assigned by a language model; not reviewed",
     "rule": "computed by code from the document or its metadata",
+    "fallback": "a merger subclass `other`, because the import held no answer. Not a label: leave it out of the score",
     "builder": "copied from the source's structured record, or written by the program that built the document",
     "unsigned": "proposed by a language model and signed by nobody (preview builds only)",
 }
 _BASIS_ORIGIN = {"expert": "expert", "signed": "signed", "rule": "rule", "preview": "unsigned"}
 _INTENT_ORIGIN = {"manual": "person", "llm_zero_shot": "model", "aeslc_join": "model", "heuristic": "rule",
                   "preview_unsigned": "unsigned"}
+
+#: What a field that v9.4 labels for the first time holds, and how ``gt_fields`` writes it.
+NEW_FIELDS = {
+    "document_name": ("the title the document gives itself", "text as printed"),
+    "agreement_date": ("the \"dated as of\" or \"made as of\" date, or the day the parties sign as of", "`YYYY-MM-DD`"),
+    "governing_law": ("the sentence that says which law governs. **A whole sentence, not a state name**", "text as printed"),
+    "renewal_terms": ("the clause that says how the contract renews or is extended", "text as printed"),
+    "acquirer": (("the company the agreement defines as parent, buyer or acquirer or, where it uses other names, the "
+                  "one that takes over the target"), "name as printed"),
+    "target": (("the company the agreement defines as the company or target or, where it uses other names, the one that "
+                "is taken over"), "name as printed"),
+    "merger_sub": ("the merger subsidiaries. There is none where the two companies merge directly", "JSON list of names"),
+    "outside_date": (("the first date on which a party may walk away. A deadline printed only as a period, such as "
+                      "months after signing, is left unlabeled, not absent"), "`YYYY-MM-DD`"),
+    "parent_termination_fee": (("the one termination fee the buyer owes if the deal fails. Unlabeled where the agreement "
+                                "names more than one. A payment for expenses is not a termination fee"), "dollars and cents, without sign or comma"),
+    "merger_consideration": ("what the target's common stock converts into; equal to the subclass", "a subclass name"),
+    "sender": ("who the email's header says sent it", "name as printed; the address where no name is"),
+    "recipient": ("the first name on the `To` line", "name as printed; the address where no name is"),
+    "additional_recipients": ("everyone else on the `To` and `Cc` lines", "JSON list of names"),
+    "communication_date": ("the day in the email's own header", "`YYYY-MM-DD`"),
+    "claim_checklist": ("the printed lines that answer each checklist category", "JSON list of `category: printed line`"),
+}
 
 _PHONE = re.compile(r"(?<!\d)\(?\d{3}\)?[-. /]{1,2}\d{3}[-. ]\d{4}(?!\d)")
 _ADDRESS = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
@@ -184,11 +213,18 @@ def _refuse_false_claims(rows: Sequence[Row], stage: Path) -> None:
 
 def _origin(row: Row, field: str, edits: Edits) -> str:
     """Who or what the current value of ``field`` comes from."""
-    if how := edits.provenance.get((str(row["document_id"]), field)):
-        return _BASIS_ORIGIN[how.split(":", 1)[0]]
+    how = edits.provenance.get((str(row["document_id"]), field), "").split(":", 1)[0]
+    if how == "kept" and row["source_corpus"] == "maud" and field == SUBCLASS:
+        return "signed"  # a person confirmed it against the agreement
+    if how not in ("", "kept"):
+        return _BASIS_ORIGIN[how]
     if row["source_corpus"] == "maud" and field == SUBCLASS:
-        # "other" was the fallback where the imported answers lacked this question.
-        return "expert" if "Type of Consideration" in as_cell(gt(row).get("maud_clause_labels")) else "rule"
+        # ``merger_consideration`` is the same answer: who decided it decided the subclass.
+        same = edits.provenance.get((str(row["document_id"]), "merger_consideration"), "").split(":", 1)[0]
+        if same in ("signed", "preview") and gt(row)["merger_consideration"] == row[SUBCLASS]:
+            return _BASIS_ORIGIN[same]
+        # "other" was what a row got where the imported answers lacked this question.
+        return "expert" if "Type of Consideration" in as_cell(gt(row).get("maud_clause_labels")) else "fallback"
     if row["source_corpus"] in ("theatticusproject/cuad", "maud"):
         return "expert"
     if row["expected"] == "insurance_claim":
@@ -319,13 +355,17 @@ def _limits(rows: Sequence[Row], near_dups: Mapping[str, str]) -> dict[str, int]
         "emails_password": sum(bool(_PASSWORD.search(t)) for t in mail),
         "emails_other_day": sum(coded(r, "communication_date")
                                 and str(r["metadata"]["date"])[:10] != gt(r)["communication_date"] for r in emails),
-        "entity_not_printed": sum(coded(r, "entity_name") and fold(gt(r)["entity_name"]) not in fold(r["doc_text"])
-                                  for r in corp),
+        "entity_not_printed": sum((p.field, p.rule) == ("entity_name", "not_printed")
+                                  for r in corp for p in check_row(r)),
         "claims_described": sum(coded(r, "damages_description")
                                 and fold(gt(r)["damages_description"]) not in fold(r["doc_text"]) for r in claims),
-        "corporate_short_keywords": sum(coded(r, "keywords") and len(json.loads(gt(r)["keywords"])) < 3 for r in corp),
+        "corporate": len(corp),
+        "corporate_prose": sum(coded(r, "subject_matter") for r in corp),
         "claims": len(claims),
         "claims_builder_lines": sum(bool(_BUILDER_LINES.search(str(r["doc_text"]))) for r in claims),
+        "claims_one_intent": sum(coded(r, "intent") and gt(r).get("intent_source") == "manual" for r in claims),
+        "claims_vague_day": sum(_vague_loss_day(r) for r in claims),
+        "intents_flagged": sum(gt(r).get("intent_status") == "flagged_review" for r in emails),
         "claims_one_outcome": sum(len(outcomes[r["source_corpus"]]) == 1 for r in claims),
         "near_dup_rows": sum(r["document_id"] in near_dups for r in rows),
         "near_dup_test": sum(r["split"] == "test" and near_dups.get(r["document_id"]) in in_train for r in rows),
@@ -335,6 +375,37 @@ def _limits(rows: Sequence[Row], near_dups: Mapping[str, str]) -> dict[str, int]
         "review_rows": sum("true" in (r["review_expected"], r["retry_expected"]) for r in rows),
         "prompts": sum(bool(r["prompt"]) for r in rows),
     }
+
+
+def _vague_loss_day(row: Row) -> bool:
+    """Whether the claim form's own "Date of Loss" line does not print the day the label gives."""
+    line = re.search(r"(?m)^\s*(?:\W*)Date of Loss\W*:(.*)$", str(row["doc_text"]))
+    day = as_cell(gt(row).get("date_of_loss"))
+    return (row[SUBCLASS] == "property" and bool(line and day) and day not in line[1]
+            and day not in {d for d, _ in printed_dates(line[1])})
+
+
+def _marks(stage: Path) -> dict[str, int]:
+    """How many of CUAD's spans overlap an earlier one of the same document and category."""
+    seen: dict[tuple[str, str], int] = {}
+    n = overlap = 0
+    for f in sorted((stage / "parquet" / "cuad_clauses").glob("*/*.parquet")):
+        if "category" not in pq.read_schema(f).names:
+            continue
+        spans = pq.read_table(f, columns=["document_id", "category", "start", "end"]).to_pylist()
+        for r in sorted(spans, key=lambda r: (r["document_id"], r["category"], r["start"], r["end"])):
+            key = (r["document_id"], r["category"])
+            overlap += r["start"] < seen.get(key, 0)
+            seen[key] = max(r["end"], seen.get(key, 0))
+            n += 1
+    return {"spans": n, "overlap": overlap}
+
+
+def _constant_columns(stage: Path) -> list[str]:
+    """The ``ground_truth`` columns that hold one value on every row."""
+    tables = [pq.read_table(f) for f in sorted((stage / "parquet" / "ground_truth").glob("*/*.parquet"))]
+    return sorted(c for c in tables[0].column_names
+                  if len({str(v) for t in tables for v in t[c].to_pylist()}) == 1)
 
 
 def _excerpts(stage: Path) -> dict[str, int]:
@@ -366,13 +437,16 @@ def _plumbing(stage: Path) -> dict[str, dict[str, int]]:
     return out
 
 
-def _proposal_facts(proposals: Sequence[Mapping[str, str]]) -> dict[str, Any]:
-    """An undecided proposal lacks a decision or the name of who decided."""
+def _proposal_facts(proposals: Sequence[Mapping[str, str]], rows: Iterable[Row]) -> dict[str, Any]:
+    """An undecided proposal lacks a decision or the name of who decided. ``open_labeled``: its cell has a value."""
+    codes = {r["document_id"]: presence(r) for r in rows}
     waiting = [p for p in proposals if not (p["decision"].strip() and p["decided_by"].strip())]
     done = Counter(p["decision"].strip().lower() for p in proposals if p not in waiting)
     by = Counter((p["doc_class"], p["field"]) for p in waiting)
     return {"open": len(waiting), "open_test": sum(p["split"] == "test" for p in waiting),
-            "accepted": done["accept"], "rejected": done["reject"],
+            "open_labeled": sum(p["field"] == SUBCLASS or codes.get(p["document_id"], {}).get(p["field"]) == POPULATED
+                                for p in waiting),
+            "accepted": done["accept"], "amended": done["amend"], "rejected": done["reject"],
             "open_fields": [{"cls": c, "field": f, "n": n} for (c, f), n in sorted(by.items())]}
 
 
@@ -417,6 +491,7 @@ def card_facts(edits: Edits, stage: Path, *, preview: bool | None = None,
     intents_test = {as_cell(gt(r).get("intent")) for r in mail
                     if r["split"] == "test" and presence(r).get("intent") == POPULATED}
     classes_of = Counter(corpus for _, corpus in sources)
+    fallback = [r for r in rows if r["expected"] == "merger_agreement" and _origin(r, SUBCLASS, edits) == "fallback"]
     return {
         "preview": preview, "unsigned": unsigned, "release_date": release_date,
         "rows": {"all": len(rows), **{s: split[s] for s in SPLITS}},
@@ -445,10 +520,17 @@ def card_facts(edits: Edits, stage: Path, *, preview: bool | None = None,
                           - {k for r in rows for k in presence(r)} - {"gt_presence"}),
         "intents": sorted(set(intents)), "intents_untested": sorted(set(intents) - intents_test),
         "changes": _change_facts(changes), "evidence": len(edits.evidence),
-        "proposals": _proposal_facts(proposals),
+        "proposals": _proposal_facts(proposals, rows),
         "baselines": {**_baselines(rows), "opening": OPENING},
         "limits": _limits(rows, near_dups), "near_dup_groups": len(set(near_dups.values())),
-        "excerpts": _excerpts(stage), "plumbing": _plumbing(stage),
+        "excerpts": _excerpts(stage), "plumbing": _plumbing(stage), "marks": _marks(stage),
+        "constant_columns": _constant_columns(stage),
+        "fallback": {"all": len(fallback), "test": sum(r["split"] == "test" for r in fallback)},
+        "intents_unused": sorted(set(INTENT_LABELS["correspondence"]) - set(intents)),
+        "contracts_scored": {
+            "clauses": sum(presence(r).get("cuad_clause_labels") == POPULATED for r in rows),
+            "fields_only": sum(r["expected"] == "contract" and presence(r).get("cuad_clause_labels") != POPULATED
+                               and POPULATED in presence(r).values() for r in rows)},
     }
 
 
@@ -520,29 +602,37 @@ def _comparability(facts: Facts) -> str:
                    f"starts scoring them: {new}." + (
                        " A scorer that already read some contract and merger fields from the clause maps finds a stored "
                        "value now." if "`contract`" in new or "`merger_agreement`" in new else ""))
+    s = facts["contracts_scored"]
+    if s["fields_only"]:
+        out.append(f"Report contracts by scoring method: {s['clauses']:,} have clause labels, and {s['fields_only']:,} SEC "
+                   "EDGAR contracts are now scored on extracted fields alone, so one mean over all contracts mixes both.")
     if fewer := _flips(facts, lambda f: f["now"] < f["before"]):
-        out.append("Fields with fewer labels than before, because a value was wrong, not printed in the document, or "
-                   f"a template that the scorer in `llm-dojo-scoring` already refused: {fewer}.")
+        out.append("Fields with fewer labels than before, because a value was wrong, not printed in the document, a "
+                   f"template that only repeated other labels, or a rule's guess: {fewer}.")
     return "\n\n".join(out)
 
 
 def _proposals(facts: Facts) -> str:
     """What became of the labels that model readers disputed."""
     p = facts["proposals"]
-    text = ("Language models checked the labels against the written definitions. Contracts were read by their opening "
-            "pages only, and most insurance claims by script. A second reader judged each disagreement without being "
-            "told the published value. What was left became a proposal, and a proposal is not a label. ")
+    text = (f"Language models checked the labels against the written definitions. Of each contract they read about the "
+            f"first {facts['baselines']['opening']:,} characters, and most insurance claims were checked by script. Email "
+            "topic and sentiment have no written definition, so only their vocabulary was checked. A second language "
+            "model judged each disagreement without being told the published value. What was left became a proposal, "
+            "and a proposal is not a label. ")
     if facts["preview"]:
         return text + (f"**This preview applies proposals that nobody has signed: {facts['unsigned']:,} label cells, "
                        "counting those that follow from them.** "
                        "In `ground_truth` an unsigned intent has `intent_source = preview_unsigned`; "
                        "`label_changes.jsonl` marks every such cell with `basis = preview`.")
     if not p["open"]:
+        amended = f"{p['amended']:,} given another value by that person, " if p["amended"] else ""
         return text + (f"A person decided every one: {p['accepted']:,} accepted and now in the labels, "
-                       f"{p['rejected']:,} rejected.")
+                       f"{amended}{p['rejected']:,} rejected.")
     fields = ", ".join(f"{x['cls']} `{x['field']}` {x['n']:,}" for x in p["open_fields"])
     return text + (f"**{p['open']:,} proposals ({p['open_test']:,} in test) are signed by nobody, so they are not in "
-                   f"the labels**; the published value stands and may be wrong. By field: {fields}. The list, with "
+                   f"the labels**. {p['open_labeled']:,} of these cells still hold the published value, which may be wrong; the "
+                   f"others have no label yet or say that the document states no value. By field: {fields}. The list, with "
                    f"reasons, is in [`{PROPOSALS}`]({REPO}/blob/main/{PROPOSALS}).")
 
 
@@ -564,8 +654,11 @@ for doc in docs:
     row = gold_by_id[doc["document_id"]]
     labels = json.loads(row["gt_fields"])  # a JSON string; list values inside it are JSON strings too
     presence = json.loads(labels["gt_presence"])  # field -> presence code
-    truth = {{f: labels[f] for f, code in presence.items() if code == "populated"}}
-    # score prediction against row["expected"], row["expected_subclass"] and truth
+    skip = {{"content_topic", "sentiment_label"}}  # no written definition
+    truth = {{f: labels[f] for f, code in presence.items() if code == "populated" and f not in skip}}
+    absent = {{f for f, code in presence.items() if code == "schema_documented_absence" and f not in skip}}
+    # score prediction against row["expected"], row["expected_subclass"] and truth;
+    # for a field in absent the right answer is no value; every other field is not scored
 ```'''
 
 
@@ -594,10 +687,45 @@ def _configs(facts: Facts) -> str:
         "<details><summary><code>ground_truth</code> columns</summary>\n\n"
         + _table(("group", "columns"), rows) + "\n\n</details>",
         f"<details><summary>Columns of the configs added in {TAG}</summary>\n\n{others}\n\n</details>",
+        f"These `ground_truth` columns hold one value on every row: {_code(facts['constant_columns'])}.",
+        _notes(facts),
         ("Files beside the configs: `label_changes.jsonl` lists every changed label and provenance cell with its old "
         "value, new value, rule and signer. `dedup_removed.jsonl` lists each removed duplicate and the row that was kept. "
         "`header_restoration.jsonl` lists the email header lines restored in v9.3.1. `ground_truth_hardened.jsonl` "
-        "repeats `ground_truth` as JSON Lines; it is deprecated and goes in v10.")))
+        "holds the text, metadata **and labels** of every document in one file, so never give it to a model; it is "
+        "deprecated and goes in v10.")))
+
+
+def _new_fields(facts: Facts) -> list[str]:
+    """The meaning and format of each field that has labels for the first time."""
+    new = {f for fields in facts["coverage"].values() for f, n in fields.items() if n["now"] and not n["before"]}
+    rows = [(f"`{f}`", what, how) for f, (what, how) in NEW_FIELDS.items() if f in new]
+    return ["### What the newly labeled fields hold", _table(("field", "meaning", "format in `gt_fields`"), rows)] if rows else []
+
+
+def _notes(facts: Facts) -> str:
+    """What the new columns mean where their name does not say it."""
+    m = facts["marks"]
+    return ("Notes on the new columns:\n\n"
+            "- `gt_contract.cuad_clauses` and `gt_merger_agreement.maud_clauses` are `gt_fields` keys `cuad_clause_labels` "
+            "and `maud_clause_labels` as lists. In `maud_clauses`, `question` is one of MAUD's clause types.\n"
+            "- `maud_answers` holds MAUD's own questions (`maud_question`, `subquestion`) under each clause type "
+            "(`text_type`), and is the one to score. The clause map keeps a single answer per clause type and cannot be "
+            "rebuilt from this table.\n"
+            f"- `cuad_clauses` has the spans exactly as marked, errors included: {m['overlap']:,} of {m['spans']:,} overlap an "
+            "earlier span of the same category, and a few are fragments, so merge spans before you count or score. "
+            "`cut_word` says that a span starts or ends inside a word. All of CUAD's categories were marked on every "
+            "contract listed there.\n"
+            "- `documents.document_form` says how the document titles itself, where that is distinctive, and is blank "
+            "elsewhere. `body_chars` counts an email without its header. `near_dup_group` joins documents whose word "
+            "sequences nearly coincide.\n"
+            "- `provenance` in the `gt_` configs says where each value comes from. `expert:`, `rule:`"
+            + (", `preview:`" if facts["preview"] else "") + " and `signed:` name the "
+            f"{TAG} step or the person behind it. `source:` marks a value that {TAG} did not change, with the method that made it: "
+            "`source:aeslc_join` and `source:llm_zero_shot` are a **language model**, `source:manual` and "
+            "`source:human_annotated` a person, `source:heuristic` and `source:keyword_rule` a rule, `source:synthetic` "
+            "the program that built the document, and `source:source_native` CUAD or MAUD. For `expected_subclass` plain "
+            "`source` means that it is as published; the coverage tables give its origin.")
 
 
 def _coverage_text(facts: Facts) -> str:
@@ -609,11 +737,12 @@ def _coverage_text(facts: Facts) -> str:
         (f"`{NOT_APPLICABLE}`", "the document's class or subclass has no such field",
          facts["presence"][NOT_APPLICABLE])], right=(2,)),
         ("A field with no code is unlabeled too. Leave unlabeled fields out of the score on both sides, so neither a "
-        "filled nor an empty prediction counts."),
+        f"filled nor an empty prediction counts. Do score a field that is `{ABSENT}`: the right answer is no value."),
+        *_new_fields(facts),
         "### Coverage and origin of every field",
         (f"`{BASE_TAG}` counts the labeled cells of that release on the rows both releases hold. *Unlabeled* counts "
         f"`{PENDING}` and cells with no code. A field of the schema that is not listed is unlabeled on every document. The last column says where the {TAG} values come from:"),
-        "\n".join(f"- **{o}**: {what}" for o, what in ORIGINS.items() if o != "unsigned" or facts["preview"])]
+        "\n".join(f"- **{o}**: {what}" for o, what in ORIGINS.items() if (o != "unsigned" or facts["preview"]) and (o != "fallback" or facts["fallback"]["all"]))]
     for cls, fields in facts["coverage"].items():
         rows = [(f"`{name}`", f["before"], f["now"], f["test"], f["absent"], f["unlabeled"],
                  ", ".join(f"{o} {n:,}" for o, n in f["origins"].items()) or "none") for name, f in fields.items()]
@@ -632,7 +761,9 @@ def _sources(facts: Facts) -> str:
         rows.append((f"`{s['cls']}`", name, s["rows"], terms, cite))
     return _table(("class", "source", "rows", "license or terms", "cite"), rows, right=(2,)) + """
 
-The licensing is mixed, so the Hub metadata says `mixed-per-source`. CC BY 4.0 covers this compilation and its labels; each document keeps its source's terms. SEC EDGAR filings are free to access under the SEC's [public-access terms](https://www.sec.gov/about/webmaster-frequently-asked-questions), but companies wrote them, so this card does not claim they are in the public domain. The `metadata.license` values in `default` were copied from the sources and are not consistent; where they differ, this table holds. CC BY-NC sources were excluded."""
+The licensing is mixed, so the Hub metadata says `mixed-per-source`. CC BY 4.0 covers this compilation and its labels; each document keeps its source's terms. SEC EDGAR filings are free to access under the SEC's [public-access terms](https://www.sec.gov/about/webmaster-frequently-asked-questions), but companies wrote them, so this card does not claim they are in the public domain. The `metadata.license` values in `default` were copied from the sources and are not consistent; where they differ, this table holds.
+
+What this project changed: claims from CMS, GNOTHEIA, BDR and INSURBIAS were rendered as documents, with lines added, and the labels of CUAD and MAUD were reformatted. No document or label text comes from a CC BY-NC source. AESLC ([CC BY-NC-SA](https://github.com/ryanzhumich/AESLC)) was used only to match email bodies by hash and, where one matched, to show its subject line to the model that chose the intent."""
 
 
 def _annotation(facts: Facts) -> str:
@@ -641,6 +772,13 @@ def _annotation(facts: Facts) -> str:
     signed = (f" ({who['person']:,} assigned directly, {who['signed']:,} proposed and then signed)"
               if who["signed"] else "")
     unsigned = f" {who['unsigned']:,} are unsigned proposals." if who["unsigned"] else ""
+    unused = (f" No email has the intent {_code(facts['intents_unused'])}." if facts["intents_unused"] else "")
+    flagged = facts["limits"]["intents_flagged"]
+    doubt = (f" {flagged:,} are `flagged_review` in `intent_status`: the model's confidence was below its threshold."
+             if flagged else "")
+    disputed = next((x["n"] for x in facts["proposals"]["open_fields"]
+                     if (x["cls"], x["field"]) == ("correspondence", SUBCLASS)), 0)
+    differ = f"; {disputed:,} disputed ones are among the open proposals" if disputed and not facts["preview"] else ""
     missing = (f" {_code(facts['intents_untested'])} do not occur in test." if facts["intents_untested"]
                else " Each of them occurs in test.")
     return "\n\n".join((
@@ -652,13 +790,17 @@ def _annotation(facts: Facts) -> str:
         f"{who['person'] + who['signed']:,} come from a person{signed} and {who['model']:,} from a language model "
         f"({_code(facts['models']) or 'model not recorded'}).{unsigned} Earlier cards counted the "
         f"`verified_join` rows ({facts['base_joined']:,} in {BASE_TAG}) as gold. They are not. `intent_source` names "
-        f"the origin per row. The intents are {_code(facts['intents'])}.{missing}"),
+        f"the origin per row. The intents are {_code(facts['intents'])}.{missing}{unused}{doubt}"),
+        ("On insurance claims `intent_source = manual` marks the program that built the claim, not a person: the intent "
+        f"is the same on every claim of a source ({facts['limits']['claims_one_intent']:,} claims)."),
         _proposals(facts),
         ("The definitions are those of [`llm-dojo-scoring`](https://github.com/Exios66/llm-dojo-scoring). They differ "
         "from everyday use in places: a certificate of designation counts as `officer_certificate`, a restated charter "
         "as `articles_of_incorporation`, an employment agreement as `Consulting Agreements`, and an SEC joint filing "
-        "agreement as a joint venture. An email's subclass is the first form in a fixed order whose marker appears "
-        "anywhere in the text, quoted mail included.")))
+        "agreement as a joint venture. `Joint Venture` and `Joint Venture _ Filing` are CUAD's spellings of one family, "
+        "so score them as equal. By definition an email's subclass is the first form in a fixed order whose marker "
+        "appears anywhere in the text, quoted mail included. The published values come from an older program that read "
+        f"only the subject and the start of the sender's own text, in another order, so they can differ{differ}.")))
 
 
 def _baseline_text(facts: Facts) -> str:
@@ -682,8 +824,8 @@ def _baseline_text(facts: Facts) -> str:
 
 def _strata_text(facts: Facts) -> str:
     n = facts["strata_counts"]
-    return (f"**Many subclasses are too small to score.** Of {n['all']:,} subclasses, {n['none']:,} have no test row "
-            f"and {n['few']:,} have fewer than {n['threshold']:,}. Pool them, or report counts instead of rates.\n\n"
+    return (f"**Many subclasses are too small to score.** {n['none'] + n['few']:,} of {n['all']:,} subclasses have fewer "
+            f"than {n['threshold']:,} test rows, and {n['none']:,} of those have none. Pool them, or report counts instead of rates.\n\n"
             "<details><summary>Rows per subclass</summary>\n\n"
             + _table(("class", "subclass", "train", "test"),
                      [(f"`{s['cls']}`", f"`{s['subclass']}`", s["train"], s["test"]) for s in facts["strata"]],
@@ -717,13 +859,15 @@ def _limit_list(facts: Facts) -> str:
         (f"**Insurance claims are easier than real ones.** Most are synthetic or written by a program. In "
         f"{x['claims_builder_lines']:,} of {x['claims']:,} the text holds a line that the corpus builder wrote and "
         f"that states a label. On {x['claims_one_outcome']:,} the coverage decision is the same for every claim of "
-        "that source, so it can be guessed from the layout."),
+        "that source, so it can be guessed from the layout. So can the intent."),
         (f"**{x['unclaused_contracts']:,} SEC EDGAR EX-10 contracts have no clause labels.** They stay `{PENDING}`: "
         "no labeling model has passed calibration."),
         ("An empty CUAD category means that the experts marked nothing. It does not prove that the contract lacks the "
         "clause, so the fields read from it stay unlabeled, not absent."),
-        ("**Some labels are weaker than they look.** `content_topic` and `sentiment_label` come from keyword lists that "
-        "nobody validated, and they are often wrong. The corporate `record_type` follows from the subclass, so do not "
+        ("**Do not score `content_topic` or `sentiment_label`.** They come from keyword lists that nobody validated, no "
+        "written definition of their values exists, and many are wrong: most emails labeled `hr_personnel` are not "
+        "about staff."),
+        ("**Some labels are weaker than they look.** The corporate `record_type` follows from the subclass, so do not "
         f"count it as separate evidence. On {x['claims_described']:,} claims `damages_description` is a summary that "
         "the document does not print, so exact match is the wrong metric for it."),
         "Contracts, mergers and corporate records are filings of US public companies. Other jurisdictions are rare.",
@@ -731,8 +875,18 @@ def _limit_list(facts: Facts) -> str:
     if n := x["entity_not_printed"]:
         items.append(f"On {n:,} corporate records, `entity_name` is not printed in the document. It is the EDGAR filer "
                      "name, which the document spells differently, leaves out, or replaces with another company's.")
-    if n := x["corporate_short_keywords"]:
-        items.append(f"On {n:,} corporate records, `keywords` holds only the record type and the entity name.")
+    if x["corporate"] > x["corporate_prose"]:
+        items.append(f"`subject_matter` and `keywords` are labeled on {x['corporate_prose']:,} of {x['corporate']:,} corporate "
+                     "records. The other values only repeated the record type and the entity name, so they were cleared.")
+    if n := facts["fallback"]["all"]:
+        items.append(f"**{n:,} merger agreements ({facts['fallback']['test']:,} in test) are `other` only because an import "
+                     "lost the answer.** Leave merger `other` out of the subclass score, as `llm-dojo-scoring` does. "
+                     "`maud_answers` holds the experts' answers for them, as a cross-check.")
+    items.append("On property claims, `supporting_documents` lists the parts of the bundle, not every report the text "
+                 "mentions, and `coverage_determination` is `pending` because a first notice holds no decision.")
+    if n := x["claims_vague_day"]:
+        items.append(f"On {n:,} property claims the form's own `Date of Loss` line is vague or differs; there `date_of_loss` "
+                     "follows the line `Date of loss (recorded)` or the first day the form gives.")
     if n := x["emails_other_day"]:
         items.append(f"`communication_date` is the day the email's own header prints. `metadata.date` is in UTC and "
                      f"falls on another day for {n:,} emails.")
@@ -746,11 +900,13 @@ def _limit_list(facts: Facts) -> str:
 def _personal(facts: Facts) -> str:
     x = facts["limits"]
     return (f"The {x['emails']:,} emails are real Enron mail, with the names of real people, who are now also in the "
-            f"`sender` and `recipient` labels. {x['emails_address']:,} print an email address and "
+            "`sender`, `recipient` and `additional_recipients` labels. In `default`, `filename`, `metadata.sender_addr` and "
+            f"`metadata.custodian` identify people too. {x['emails_address']:,} print an email address and "
             f"{x['emails_phone']:,} a phone number. {x['emails_password']:,} match a search for a printed password or "
             "PIN. Nothing is redacted. Use these documents for evaluation and research only: do not profile, contact "
-            "or identify anyone, and do not try any credential. The other classes are public filings, or synthetic "
-            "or anonymized claims.")
+            "or identify anyone, and do not try any credential. The filings are public, but they name real officers, "
+            "employees and signers, and some print pay, a phone number or a home address. The claims are synthetic or "
+            f"anonymized. To ask for a removal, open an [issue]({REPO}/issues).")
 
 
 def _history(facts: Facts) -> str:
@@ -829,13 +985,14 @@ def render_card(facts: Facts, dataset_info: Mapping[str, Mapping[str, Any]] | No
         ("Bias and limitations", _limit_list(facts)),
         ("Versions", _history(facts) + "\n\nRelease notes: [`CHANGELOG.md`](CHANGELOG.md). The sha256 of every file is "
          "in [`manifest.txt`](manifest.txt)."),
-        ("Citation", _CITATION + f"\n\nIssues and pull requests: [Exios66/Mailroom-Corpus-EDA]({REPO})."),
+        ("Citation", (_CITATION.replace(f"{{{TAG}}}", f"{{{TAG} preview, not a release}}") if facts["preview"] else _CITATION)
+         + f"\n\nIssues and pull requests: [Exios66/Mailroom-Corpus-EDA]({REPO})."),
     )
     return (_header(facts, dataset_info) + "\n" + warning + "# Mailroom Dataset\n\n"
             f"{r['all']:,} business documents in {facts['source_counts']['classes']:,} classes, for **evaluating** "
             "document triage: classification, routing and field extraction. Some are real (contracts, merger "
-            "agreements, corporate records, emails) and some mostly synthetic (insurance claims). Labels are kept apart from "
-            "the text, so a model under test need never see one.\n\n" + release + "\n\n"
+            "agreements, corporate records, emails) and some mostly synthetic (insurance claims). Give a model under "
+            "test only the `blind` config: it holds the text and no label.\n\n" + release + "\n\n"
             + _table(("class", "train", "test", "total", "subclasses", f"with fewer than {facts['strata_counts']['threshold']:,} test rows"), classes,
                      right=range(1, 6))
             + "\n\n" + "\n\n".join(f"## {title}\n\n{body}" for title, body in sections) + "\n")
@@ -871,22 +1028,25 @@ A repair release: duplicates removed, labels checked against their written defin
 {table}
 
 - {c['other']:,} other cells: provenance, evidence notes and thread columns.
-- Labels that the scorer in `llm-dojo-scoring` already refused (template subjects and keywords, intents set by a rule) are `{PENDING}`, not `{POPULATED}`. A refused intent keeps its value for reference; the templates are cleared.
+- Labels that say nothing about their own document are `{PENDING}`, not `{POPULATED}`: intents set by a rule, and template subjects and keywords, on emails as on corporate records. Such an intent keeps its value for reference; the templates are cleared. The old values are in `label_changes.jsonl`.
+- `damages_description` on INSURBIAS claims is the whole narrative. It was only the first sentence, which mostly said where the claimant was driving. A prompt that asks for the first sentence must change with it.
+- `damages_description` on inpatient and outpatient claims lists every printed code instead of the first few.
 - Intent, subject and keyword values on SEC EDGAR contracts are cleared. The contract class has no such fields.
 - `bundles` and `streams` name related documents by `document_id` instead of filename, and `fixtures` have a `document_id` and say `synthetic`.
-- Parquet files are smaller (zstd, with a page index). Values and shard names are unchanged.
+- Parquet files are smaller (zstd, with a page index). This changes no value, and shard names are unchanged.
 
 ### Fixed
 - The card counted {facts['base_joined']:,} email intents as gold joins. A language model assigned them; `annotation_model` now names it.
-- `annotation_reviewer` no longer says `human` on insurance rows whose labels a program wrote.
+- `annotation_reviewer` no longer says `human` on insurance rows whose labels a program wrote. Their `intent_source` still says `manual`, an old value that means the builder set it; the typed config says `source:synthetic`.
 - The `"nan"` placeholder in the topic, sentiment and evidence keys of insurance claims is now an empty string. None of these cells held a label, so `label_changes.jsonl` does not list them.
 - The quick start reads `blind`. It used to pass the model the `prompt` column, which is empty.
 
 ### Deprecated
-- `ground_truth_hardened.jsonl`, which repeats `ground_truth`. It goes in v10.
+- `ground_truth_hardened.jsonl`, which holds text, metadata and labels in one file. It goes in v10.
 
 ### Known issues
 - {x['unclaused_contracts']:,} SEC EDGAR EX-10 contracts have no clause labels.
+- `DOC-de4b2c50ee34d69c` and `DOC-16075386cdd1bfd0` are filed as contracts but are a press release and an agents' certificate. Their class changes in v10.
 - {x['near_dup_test']:,} test documents still have a near-copy in train. The `documents` config marks them.
 - Some emails appear to print a password or PIN. The text is not redacted.
 """

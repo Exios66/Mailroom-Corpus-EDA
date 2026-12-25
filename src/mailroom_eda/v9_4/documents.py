@@ -182,6 +182,9 @@ _FORMS: dict[str, tuple[tuple[str, str], ...]] = {
         ("transaction_agreement", r"transaction agreement"),
     ),
 }
+#: An amendment that carries the whole restated charter as its exhibit: a heading right below
+#: "Exhibit A". The charter an amendment merely amends stands in the amendment's own title.
+_ATTACHED_CHARTER = re.compile(rf"(?im)^\s*exhibit [a-z0-9]+\s*\n\s*(?:\w+ ){{0,3}}restated {_CHARTER}\s*$")
 _FORM_RE = {cls: tuple((form, re.compile(p)) for form, p in rules) for cls, rules in _FORMS.items()}
 
 
@@ -207,8 +210,9 @@ def _is_title(words: str) -> bool:
 def document_form(row: Row) -> str:
     """What the document's own title calls it, or ``""`` when no rule matches.
 
-    The class picks the rules; within it only the text counts, never the subclass. Emails and claims have no form: their layout
-    already is their subclass.
+    The class picks the rules; within it only the text counts, never the subclass. Emails and claims
+    have no form: their layout already is their subclass. Articles of Amendment that attach the
+    restated charter are a ``restated_charter``.
     """
     rules = _FORM_RE.get(str(row["expected"]))
     if rules is None:
@@ -220,7 +224,10 @@ def document_form(row: Row) -> str:
         m = next((m for m in pattern.finditer(low) if _is_title(title[m.start():m.end()])), None)
         if m and (best is None or (m.start(), rank) < best[:2]):
             best = (m.start(), rank, form)
-    return best[2] if best else ""
+    form = best[2] if best else ""
+    if form == "charter_amendment" and _ATTACHED_CHARTER.search(re.sub(r"[*_#]+", "", str(row["doc_text"]))):
+        return "restated_charter"
+    return form
 
 
 # --- the config ---------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """Label repairs that code can decide from the document alone, with no reader's judgement.
 
 Each rule fixes one systematic fault found by the v9.4 conformance check. A cell that a person
-signed, or that a preview proposal set, is never overwritten here.
+decided, or that a preview proposal set, is never overwritten here (``core.decided``).
 """
 from __future__ import annotations
 
@@ -21,7 +21,21 @@ from ..corporate_presence import (
     SUBCLASS_INTENTS,
     SUBCLASS_RECORD_TYPES,
 )
-from .core import ABSENT, NOT_APPLICABLE, PENDING, POPULATED, Edits, Row, as_cell, gt, is_blank, presence
+from ..labeling.gold_fixes import CMS_SUBCLASSES
+from .conformance import _letters_printed
+from .core import (
+    ABSENT,
+    NOT_APPLICABLE,
+    PENDING,
+    POPULATED,
+    Edits,
+    Row,
+    as_cell,
+    decided,
+    gt,
+    is_blank,
+    presence,
+)
 
 #: v8 stored at most this many characters of a generated ``subject_matter``, then added a period.
 SUBJECT_CAP = 240
@@ -95,12 +109,50 @@ def rederive_corporate(edits: Edits, row: Row, *, basis: str, signer: str, reaso
         edits.set(row, "keywords", [phrase, entity] if entity else [phrase], codes.get("keywords"), **how)
 
 
-# --- insurance claims -------------------------------------------------------------------------
+def clear_corporate_templates(edits: Edits) -> Counter[str]:
+    """Clear every generated ``subject_matter`` and ``keywords`` to ``pending_annotation``. Run after the proposals.
+
+    The template breaks the two definitions the scorer gives the class:
+
+    - ``subject_matter``: "one tight grounded sentence about what this record is about". "Charter
+      amendment of X." only repeats the subclass and ``entity_name``.
+    - ``keywords``: "copied from the text. Do not invent topics". The subclass phrase is a class
+      name, which most of these records never print; a subsidiary list asks for subsidiary names.
+    """
+    done: Counter[str] = Counter()
+    for row in edits.rows:
+        if row["expected"] != "corporate_record" or not _is_corporate_template(row):
+            continue
+        for field, blank in (("subject_matter", ""), ("keywords", "[]")):
+            key = (str(row["document_id"]), field)
+            # Text rebuilt around a proposed name is still the template: nobody proposed that text.
+            if edits.provenance.get(key) == "preview:rederive_corporate" or not decided(edits, *key):
+                done[field] += edits.set(row, field, blank, PENDING, rule="corporate_template",
+                                         reason="made from the subclass and the entity name, not from the document")
+    return +done
+
+
+# --- printed lines ----------------------------------------------------------------------------
+
+def _find_line(text: str, label: str) -> re.Match[str] | None:
+    return re.search(rf"(?m)^[ \t]*{re.escape(label)}[ \t]*:[ \t]*(.*?)[ \t]*$", text)
+
 
 def _line(text: str, label: str) -> str:
     """The value printed after ``label:`` on its own line, or ``""``."""
-    m = re.search(rf"(?m)^[ \t]*{re.escape(label)}[ \t]*:[ \t]*(.*?)[ \t]*$", text)
+    m = _find_line(text, label)
     return m.group(1) if m else ""
+
+
+def _lines(text: str, *labels: str) -> tuple[list[str], list[tuple[int, int]]]:
+    """The values of several lines and their spans. A form without one of them raises."""
+    found = [(label, _find_line(text, label)) for label in labels]
+    if missing := [label for label, m in found if m is None or not m.group(1)]:
+        raise ValueError(f"no {', '.join(missing)} line")
+    return [m.group(1) for _, m in found if m], [m.span(1) for _, m in found if m]
+
+
+# --- insurance claims -------------------------------------------------------------------------
 
 
 def _printed_amount(text: str, amount: float) -> tuple[str, tuple[int, int]] | None:
@@ -120,18 +172,19 @@ def _is_printed(phrase: str, text: str) -> bool:
 
 
 class _Repair:
-    """One row under repair: writes unless the cell was signed or proposed, and counts by rule."""
+    """One row under repair: writes unless the cell was signed, proposed or kept, and counts by rule."""
 
     def __init__(self, edits: Edits, row: Row, done: Counter[str]) -> None:
         self.edits, self.row, self.done = edits, row, done
         self.text, self.g = str(row["doc_text"]), gt(row)
 
     def set(self, field: str, value: Any, rule: str, reason: str, code: str | None = None,
-            spans: Sequence[tuple[int, int]] = ()) -> None:
-        origin = self.edits.provenance.get((str(self.row["document_id"]), field), "")
-        if not origin.startswith(("signed:", "preview:")) and self.edits.set(
+            spans: Sequence[tuple[int, int]] = ()) -> bool:
+        if decided(self.edits, str(self.row["document_id"]), field) or not self.edits.set(
                 self.row, field, value, code, rule=rule, reason=reason, spans=spans):
-            self.done[rule] += 1
+            return False
+        self.done[rule] += 1
+        return True
 
     def subject(self) -> str:
         return str(self.g.get("subject_matter") or "")
@@ -147,6 +200,51 @@ def _repair_insurbias(r: _Repair) -> None:
         r.set("supporting_documents", list(found), "insurbias_documents",
               "the narrative mentions no such document", POPULATED if found else ABSENT,
               [m.span() for m in found.values()])
+    told = r.text[start:]
+    span = (start + len(told) - len(told.lstrip()), len(r.text.rstrip()))
+    r.set("damages_description", " ".join(told.split()), "insurbias_narrative",
+          "the label stopped after the first sentence of the narrative", spans=[span])
+    (insured, policy, insurer, loss, amount), spans = _lines(
+        r.text, "Insured party", "Policy number", "Insurance company", "Date of loss (recorded)", "Claim amount")
+    r.set("subject_matter", f"Auto insurance claim narrative by {insured} under policy {policy} with insurer "
+          f"{insurer}, for a loss on {loss}, with a claim amount of {amount}.", "insurbias_subject",
+          "the label named the insurer as if it were the claimant", spans=spans)
+
+
+#: The printed first and last day of the service each Medicare notice reports.
+_SERVICE_DAYS = {"carrier": ("Service start date", "Service end date"),
+                 "outpatient": ("Service start date", "Service end date"),
+                 "inpatient": ("Claim period start", "Claim period end")}
+
+
+def _repair_service_days(r: _Repair) -> None:
+    """A subject that dates the service gives both days when the notice prints two."""
+    first, last = (_line(r.text, label) for label in _SERVICE_DAYS[str(r.row["expected_subclass"])])
+    new = r.subject().replace(f" for service on {first} ", f" for service from {first} to {last} ")
+    if first != last and new != r.subject():
+        r.set("subject_matter", new, "service_days", "the notice prints a later last day of service")
+
+
+def _repair_condition_role(r: _Repair) -> None:
+    """A condition from the flag line is a flagged condition, not a diagnosis of this claim."""
+    m = re.search(r"\bdiagnoses including (.+?)(?=,| and |\.)", r.subject())
+    if m and m.group(1).casefold() in _line(r.text, "Flagged chronic cond.").casefold():
+        r.set("subject_matter", r.subject().replace("diagnoses including", "flagged chronic conditions including"),
+              "flagged_conditions", "the notice flags the conditions; its diagnoses are ICD-9 codes")
+
+
+def _repair_printed_words(r: _Repair) -> None:
+    """The insured's name in the right order, and the determination in the words of the form."""
+    last, _, first = _line(r.text, "Insured party").title().partition(", ")
+    turned, name = f"{last} {first}", f"{first} {last}"
+    if first and turned in r.subject():
+        r.set("subject_matter", r.subject().replace(turned, name), "insured_name_order", "the form prints LAST, FIRST")
+        r.set("keywords", [name if k == turned else k for k in _keywords(r.row)], "insured_name_order",
+              "the form prints LAST, FIRST")
+    kws = _keywords(r.row)
+    if "covered determination approved" in kws:
+        r.set("keywords", ["coverage determination approved" if k == "covered determination approved" else k
+                           for k in kws], "determination_keyword", "the form prints COVERAGE DETERMINATION: APPROVED")
 
 
 def _repair_carrier(r: _Repair) -> None:
@@ -194,20 +292,43 @@ def _repair_property(r: _Repair) -> None:
                   "the bundle prints no damage estimate; the amount is the invoice total")
     kws = _keywords(r.row)
     printed = [k for k in kws if _is_printed(k, r.text)]
-    r.done["property_keywords_removed"] += len(kws) - len(printed)
-    if printed != kws:
-        r.set("keywords", printed, "property_keywords", "a keyword must be printed in the document")
+    if printed != kws and r.set("keywords", printed, "property_keywords", "a keyword must be printed in the document"):
+        r.done["property_keywords_removed"] += len(kws) - len(printed)
+
+
+def _repair_providers(r: _Repair, npi_label: str) -> None:
+    """Every provider the notice prints, and on an outpatient notice how many service codes it lists."""
+    (facility, npis), spans = _lines(r.text, "Facility provider number", npi_label)
+    items = [f"facility provider {facility}", *(f"provider NPI {n}" for n in re.findall(r"\d+", npis))]
+    services = _line(r.text, "Services (HCPCS)")
+    if services and services != "none reported":
+        items.append(f"HCPCS detail ({len(services.split(','))} codes)")
+        spans += _lines(r.text, "Services (HCPCS)")[1]
+    r.set("supporting_documents", items, "provider_lines", "the label listed at most two provider NPIs", spans=spans)
+
+
+def _repair_inpatient(r: _Repair) -> None:
+    (admitted, discharged, start, end, days, drg, codes), spans = _lines(
+        r.text, "Admission date", "Discharge date", "Claim period start", "Claim period end", "Covered days",
+        "MS-DRG", "Principal & secondary")
+    period = "" if (start, end) == (admitted, discharged) else f", claim period from {start} to {end}"
+    r.set("damages_description", f"Inpatient hospital stay from {admitted} to {discharged}{period} ({days} covered "
+          f"{'day' if days == '1' else 'days'}), MS-DRG {drg}. Principal and secondary diagnoses (ICD-9): {codes}.",
+          "inpatient_damages", "the label stopped at five codes and called them all principal diagnoses", spans=spans)
+    _repair_providers(r, "Attending/treating NPIs")
 
 
 def _repair_outpatient(r: _Repair) -> None:
-    if r.g.get("date_of_loss") == "N/A" and _line(r.text, "Service start date") == "N/A":
+    (start, end, diagnoses, services), spans = _lines(
+        r.text, "Service start date", "Service end date", "Diagnoses (ICD-9)", "Services (HCPCS)")
+    if start == "N/A" and r.g.get("date_of_loss") == "N/A":
         r.set("date_of_loss", "", "outpatient_date_of_loss", "the notice prints 'Service start date: N/A'", ABSENT)
-    m = re.fullmatch(r"Outpatient facility services on None; diagnoses \(ICD-9\): unspecified; "
-                     r"services \(HCPCS\): (.+)\.", str(r.g.get("damages_description") or ""))
-    if m:
-        r.set("damages_description", f"Outpatient facility services (HCPCS): {m.group(1)}; "
-              "service date and diagnoses not reported.", "outpatient_damages",
-              "'None' is a program null, not text from the document")
+    days = (", service dates not reported" if start == "N/A" else f" on {start}" if start == end
+            else f" from {start} to {end}")
+    r.set("damages_description", f"Outpatient facility services{days}; diagnoses (ICD-9): {diagnoses}; "
+          f"services (HCPCS): {services}.", "outpatient_damages",
+          "the label did not give every code, day and blank as the notice prints them", spans=spans)
+    _repair_providers(r, "Treating NPIs")
 
 
 def _repair_amount(r: _Repair) -> None:
@@ -232,24 +353,42 @@ def _trim_cut_subject(r: _Repair) -> None:
                   f"the stored sentence was cut at {SUBJECT_CAP} characters")
 
 
-def repair_insurance(edits: Edits) -> Counter[str]:
-    """Repair the insurance labels, and the cut-off ``subject_matter`` sentences of any class.
+def _repair_corporate_keywords(r: _Repair) -> None:
+    """Drop the topic words the record does not print. Generated lists are cleared as a whole later."""
+    kws = _keywords(r.row)
+    printed = [k for k in kws if _letters_printed(k, r.text)]
+    if printed and printed != kws and not _is_corporate_template(r.row) and r.set(
+            "keywords", printed, "corporate_keywords", "a keyword must be copied from the text"):
+        r.done["corporate_keywords_removed"] += len(kws) - len(printed)
 
-    Counts are changed cells per rule, plus ``property_keywords_removed`` (single keywords) and
-    ``claimed_amount_not_printed`` (kept amounts the text does not print: left as they are).
+
+def repair_insurance(edits: Edits) -> Counter[str]:
+    """Repair the insurance labels, the corporate keywords read from the text, and cut sentences of any class.
+
+    Counts are changed cells per rule, plus ``property_keywords_removed`` and
+    ``corporate_keywords_removed`` (single keywords) and ``claimed_amount_not_printed`` (kept
+    amounts the text does not print: left as they are).
     """
     done: Counter[str] = Counter()
     by_subclass = {"carrier": _repair_carrier, "pde": _repair_pde, "property": _repair_property,
-                   "outpatient": _repair_outpatient}
+                   "inpatient": _repair_inpatient, "outpatient": _repair_outpatient}
     for row in edits.rows:
         r = _Repair(edits, row, done)
         _trim_cut_subject(r)
+        if row["expected"] == "corporate_record":
+            _repair_corporate_keywords(r)
         if row["expected"] != "insurance_claim":
             continue
+        sub = str(row["expected_subclass"])
         if row["source_corpus"] == INSURBIAS:
             _repair_insurbias(r)
-        elif fix := by_subclass.get(str(row["expected_subclass"])):
+        elif fix := by_subclass.get(sub):
             fix(r)
+        if sub in _SERVICE_DAYS:
+            _repair_service_days(r)
+        if sub in CMS_SUBCLASSES:
+            _repair_condition_role(r)
+            _repair_printed_words(r)
         _repair_amount(r)
     return +done
 
@@ -332,9 +471,10 @@ def refused_fields(row: Mapping[str, Any]) -> list[str]:
 def recode_refused(edits: Edits) -> Counter[str]:
     """Publish no refused label as gold: each becomes ``pending_annotation``.
 
-    A heuristic intent keeps its value, for reference. Template text says nothing, so it is
-    cleared. A contract has no intent, subject or keywords: what stands there is cleared and
-    ``not_applicable``. Run this last: it reads whatever state the earlier steps left.
+    A heuristic intent keeps its value, for reference, even where a person rejected a proposal for
+    it: confirming it takes an amendment. Template text says nothing, so it is cleared. A contract
+    has no intent, subject or keywords: what stands there is cleared and ``not_applicable``. Run
+    this last: it reads whatever state the earlier steps left.
     """
     done: Counter[str] = Counter()
     for row in edits.rows:
@@ -351,9 +491,32 @@ def recode_refused(edits: Edits) -> Counter[str]:
                                    reason="provenance of a cleared intent")
         for field in refused_fields(row):
             keep, blank = field == "intent", "[]" if field == "keywords" else ""
+            if not keep and decided(edits, str(row["document_id"]), field):
+                continue
             done[f"{cls}:{field}"] += edits.set(
                 row, field, g[field] if keep else blank, PENDING, rule="refused_by_scorer",
                 reason="heuristic intent" if keep else "template or provenance text, not a label")
+    return +done
+
+
+#: Evidence for ``hr_personnel`` that is one word of a contract, a trade or a service being ended.
+_WEAK_TOPIC_EVIDENCE = "1 marker hit(s): termination"
+
+
+def recode_topics(edits: Edits) -> Counter[str]:
+    """A ``content_topic`` whose only evidence is the word "termination" becomes ``pending_annotation``.
+
+    The word list reads it as a staff matter; the emails are nearly all about a contract, a trade or
+    a service. The value stays, for reference, and no new topic is guessed.
+    """
+    done: Counter[str] = Counter()
+    for row in edits.rows:
+        g = gt(row)
+        if (g.get("topic_evidence") == _WEAK_TOPIC_EVIDENCE and not is_blank(g.get("content_topic"))
+                and not decided(edits, str(row["document_id"]), "content_topic")):
+            done["content_topic"] += edits.set(
+                row, "content_topic", g["content_topic"], PENDING, rule="topic_single_marker",
+                reason="the only marker is the word 'termination', which says nothing about staff")
     return +done
 
 

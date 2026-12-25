@@ -5,7 +5,9 @@ import copy
 import json
 import random
 import re
+import sys
 from collections import Counter
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -140,6 +142,16 @@ def test_document_form_reads_the_title(cls, text, form):
     assert documents.document_form(doc(1, text, cls)) == form
 
 
+def test_an_amendment_that_attaches_the_restated_charter_is_a_restated_charter():
+    title = "**Exhibit 3.1**\n\n**ARTICLES OF AMENDMENT**\n\n**OF**\n\n**A INC.**\n\n"
+    attached = title + "The Articles are restated.\n\n**Exhibit A**\n\n**RESTATED ARTICLES OF INCORPORATION**\n\n**OF**"
+    assert documents.document_form(doc(1, attached)) == "restated_charter"
+    for text in (title + "Article IV is amended and restated.",
+                 title.replace("**A INC.**", "**RESTATED CERTIFICATE OF INCORPORATION**\n\nOF A INC."),
+                 title + "[Signature page of the amendment]\n\nRESTATED ARTICLES OF INCORPORATION"):
+        assert documents.document_form(doc(1, text)) == "charter_amendment"
+
+
 def test_form_ignores_the_description_before_the_exhibit_stamp():
     row = doc(1, "CERTIFICATE OF INCORPORATION AMENDED Exhibit 3.2 AMENDED AND RESTATED BYLAWS OF A INC.")
     assert documents.document_form(row) == "bylaws"
@@ -157,7 +169,7 @@ def test_document_forms_of_the_stage(stage_rows):
     assert {k: corporate[k] for k in ("charter_amendment", "subsidiary_list", "restated_charter", "bylaws",
                                       "certificate_of_designation", "certificate_of_designation_amendment",
                                       "supplemental_indenture", "power_of_attorney", "indenture", "charter")} == {
-        "charter_amendment": 83, "subsidiary_list": 49, "restated_charter": 43, "bylaws": 35,
+        "charter_amendment": 82, "subsidiary_list": 49, "restated_charter": 44, "bylaws": 35,
         "certificate_of_designation": 43, "certificate_of_designation_amendment": 11,
         "supplemental_indenture": 32, "power_of_attorney": 26, "indenture": 24, "charter": 23}
     contract = forms["contract"]
@@ -227,11 +239,48 @@ def test_clause_labels_become_span_and_answer_lists():
     row = doc(1, "Delaware law", "contract")
     row["gt_fields"] = {"cuad_clause_labels": json.dumps({"Governing Law": [{"start": 0, "text": "Delaware"}], "Parties": []}),
                         "gt_presence": json.dumps({"cuad_clause_labels": POPULATED})}
-    assert one(row)[0]["cuad_clause_labels"] == [{"category": "Governing Law", "start": 0, "end": 8, "text": "Delaware"}]
+    contract, schema = one(row)
+    assert contract["cuad_clauses"] == [{"category": "Governing Law", "start": 0, "end": 8, "text": "Delaware"}]
     row = doc(1, "", "merger_agreement")
     row["gt_fields"] = {"maud_clause_labels": json.dumps({"Q?": {"answer": "Yes", "category": "Deal", "label_idx": 1}}),
                         "gt_presence": json.dumps({"maud_clause_labels": POPULATED})}
-    assert one(row)[0]["maud_clause_labels"] == [{"question": "Q?", "category": "Deal", "answer": "Yes"}]
+    merger = one(row)[0]
+    assert merger["maud_clauses"] == [{"question": "Q?", "category": "Deal", "answer": "Yes"}]
+    for rec, column in ((contract, "cuad_clauses"), (merger, "maud_clauses")):
+        for part in ("presence", "provenance", "evidence"):
+            assert next(iter(rec[part])) == column, "the structs use the column's name"
+    assert "cuad_clause_labels" not in schema.names
+
+
+def _adapter():
+    """``gt_from_v10_row`` of the llm-dojo-scoring checkout beside this one."""
+    root = Path(__file__).resolve().parents[2]
+    dojo = next((p for p in (root / "llm-dojo-scoring", root / "exios66" / "llm-dojo-scoring") if p.is_dir()), None)
+    if dojo is None:
+        pytest.skip("llm-dojo-scoring checkout not present")
+    sys.path.insert(0, str(dojo))
+    try:
+        from llm_dojo_scoring.schemas.v10_rows import gt_from_v10_row
+    except ImportError as exc:
+        pytest.skip(f"llm-dojo-scoring not importable: {exc}")
+    finally:
+        sys.path.remove(str(dojo))
+    return gt_from_v10_row
+
+
+def test_the_scorer_reads_the_clause_maps_back_from_a_typed_row():
+    clauses = {"Parties": [{"start": 9, "text": "law"}, {"start": 0, "text": "Dela"}]}
+    maps = {"contract": ("cuad_clause_labels", clauses),
+            "merger_agreement": ("maud_clause_labels", {"Q?": {"category": "Deal", "answer": "Yes"}})}
+    for cls, (key, labels) in maps.items():
+        row = doc(1, "Delaware law", cls)
+        row["gt_fields"] = {key: json.dumps(labels), "gt_presence": json.dumps({key: POPULATED})}
+        back = _adapter()(one(row)[0])
+        assert back[key] == labels and back["gt_presence"] == {key: POPULATED}
+
+
+def test_a_raw_maud_question_is_not_called_question():
+    assert "question" not in tables.MAUD_ANSWERS_SCHEMA.names and "maud_question" in tables.MAUD_ANSWERS_SCHEMA.names
 
 
 @pytest.mark.parametrize("cells", [
@@ -267,9 +316,21 @@ def test_provenance_names_the_edit_or_the_source():
     assert rec["evidence"] == {"insurer": [], "intent": [],
                                "claimed_amount": [{"start": 17, "end": 25, "text": "1,250.50"}]}
     row["gt_fields"]["intent_source"] = "manual"
-    assert one(copy.deepcopy(row))[0]["provenance"]["intent"] == "source:manual"
+    template = {**copy.deepcopy(row), "annotation_method": "synthetic"}
+    assert one(template)[0]["provenance"]["intent"] == "source:synthetic", "a program set it, not a person"
+    email = {**copy.deepcopy(row), "expected": "correspondence"}
+    assert one(email)[0]["provenance"]["intent"] == "source:manual"
     edits.set_top(row, "expected_subclass", "auto", rule="sub", reason="r")
     assert tables.typed_records(edits, "insurance_claim")[0][0]["provenance"]["expected_subclass"] == "rule:sub"
+
+
+def test_a_label_kept_by_a_person_keeps_its_source():
+    edits = Edits([claim(insurer="Acme", intent="other")])
+    doc_id = edits.rows[0]["document_id"]
+    for field in ("insurer", "intent", "expected_subclass"):
+        edits.provenance[doc_id, field] = "kept:AB"
+    assert tables.typed_records(edits, "insurance_claim")[0][0]["provenance"] == {
+        "insurer": "source:synthetic", "intent": "source:synthetic", "expected_subclass": "source"}
 
 
 @needs_stage
@@ -286,15 +347,16 @@ def test_typed_values_equal_gt_fields_on_the_stage(stage_rows):
         records, schema = tables.typed_records(edits, cls)
         rows = [r for r in edits.rows if r["expected"] == cls]
         fields = list(records[0]["presence"])
+        key = {column: k for k, column in tables.COLUMN_OF.items()}
         assert len(records) == n and schema.names == [*tables.ID_COLUMNS, *fields, "presence", "provenance", "evidence"]
         for r, rec in zip(rows, records, strict=True):
             cells, codes = gt(r), presence(r)
-            assert {f for f, c in codes.items() if c in (POPULATED, ABSENT)} <= set(fields)
-            for f in fields:
-                v = rec[f]
+            assert {f for f, c in codes.items() if c in (POPULATED, ABSENT)} <= {key.get(f, f) for f in fields}
+            for column in fields:
+                v, f = rec[column], key.get(column, column)
                 code = codes.get(f, PENDING)  # 38 corporate rows have no entity_name cell and no code for it
-                assert rec["presence"][f] == code and (v is not None) == (code == POPULATED)
-                assert bool(rec["provenance"][f]) == (code in (POPULATED, ABSENT))
+                assert rec["presence"][column] == code and (v is not None) == (code == POPULATED)
+                assert bool(rec["provenance"][column]) == (code in (POPULATED, ABSENT))
                 if v is None:
                     continue
                 if f == "cuad_clause_labels":

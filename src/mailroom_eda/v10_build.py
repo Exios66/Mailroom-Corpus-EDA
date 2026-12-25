@@ -1,7 +1,8 @@
 """v10: structure, cleanup and layout (STAGING; chunk 0 of the v10 campaign).
 
 Plan: ``docs/plans/v10-structure-and-label-completion.md`` (Part C). Input: the v9.4
-stage (``data/v9_4/stage``, rebuilt from the public v9.2 tag by ``labeling stage``).
+stage. For the release that is ``data/v9_4/release`` (``scripts/build/build_v9_4_release.py``): the default,
+the dedup stage ``data/v9_4/stage``, holds none of the labels v9.4 repaired.
 Output: ``data/v10/stage``. Nothing here uploads; ``--publish`` raises.
 
 What the build does, in order:
@@ -757,7 +758,7 @@ def build(stage: Path, out: Path, *, labels_root: Path | None = None, campaign_n
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """``python -m mailroom_eda.v10_build --stage data/v9_4/stage --out data/v10/stage [--labels]``."""
+    """``python -m mailroom_eda.v10_build --stage data/v9_4/release --out data/v10/stage [--labels]``."""
     import argparse
 
     from .labeling import operate, runner

@@ -8,12 +8,26 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
-- Docs only: proposal for the next release (`docs/plans/v9.4-repair-revision-proposal.md`) with its
-  evidence (`docs/reports/audits/v9_4_revision_audit.json`), its build plan
-  (`docs/superpowers/plans/2026-12-25-v9.4-repair-revision.md`) and one unsigned sheet of 723 label
-  fixes (`docs/reports/audits/v9_4_label_proposals.csv`), from checking all 3,292 rows against the
-  written class, subclass and intent definitions. `v9_4_signed_corrections.csv` is the 1,539 gold
-  corrections signed in November and December. No published file changes.
+- v9.4 release candidate, built locally and not published (`mailroom_eda.v9_4`,
+  `scripts/build/build_v9_4_release.py`, `scripts/audit/verify_v9_4_release.py`; spec and signing guide
+  `docs/plans/v9.4-repair-revision-proposal.md`, section 11). It reads the dedup stage and writes
+  `data/v9_4/release`; the stage, which the v10 campaign pins, does not change. New behaviour:
+  - applies the 1,539 signed gold corrections (`v9_4_signed_corrections.csv`) and the decided rows of one
+    sheet of 966 proposed label fixes (`v9_4_label_proposals.csv`), with `accept`, `reject` or `amend`. No row
+    is decided yet, and a release with an open row cannot pass `--require-publish-ready`;
+  - repairs insurance, corporate and email labels by rule; clears template subjects and keywords; codes
+    labels the scorer refuses as `pending_annotation`;
+  - labels contracts and merger agreements from CUAD's and MAUD's own answers, and emails from their
+    headers, each with evidence offsets;
+  - adds the configs `blind`, `documents`, five typed `gt_*`, `cuad_clauses` and `maud_answers`, and
+    `label_changes.jsonl`, which lists every changed cell;
+  - writes zstd Parquet with a page index, and renders the card and changelog from the rows.
+- `release_verify` checks declared extra configs (`EXTRA_CONFIGS`) and `label_changes.jsonl`. Older releases
+  verify as before.
+- `gt_presence` knows the fields v9.4 adds (`V9_4_FIELDS_BY_CLASS`).
+- Docs: `render_documents.py` for v9.5 and the v10 build start from `data/v9_4/release`, not from the dedup
+  stage, which has none of the v9.4 labels. The 56 mergers labeled `other` do have an expert answer in
+  MAUD, and 8 property claims do name their insurer; the v10 documents said otherwise.
 - Review page and portal fixes (from PR #60, without its model-identity change). Unticking a model
   row threw `TypeError` (the cell shadowed the run matcher). Opening an undecided target wrote the
   remembered initials into it, so a saved page looked unsaved; the initials now fill the field and

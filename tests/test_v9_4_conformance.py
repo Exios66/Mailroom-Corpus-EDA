@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import csv
 import json
 import os
 import subprocess
@@ -40,7 +41,22 @@ Estimated Damage: $900.00
 Total incl. VAT: $984.00
 Loss: burst pipe
 """
-CHARTER = "**CERTIFICATE OF AMENDMENT**\nof\n**MAXLINEAR, INC.**\nThe board adopted this amendment.\n"
+STAY = """MEDICARE SUMMARY NOTICE
+  Insured party:            SYNTH, ANN
+  Flagged chronic cond.:    Alzheimer's/dementia, diabetes
+  Attending/treating NPIs:  1111111111, 2222222222, 3333333333
+  MS-DRG:                   412
+  Principal & secondary:    4019, 25000, V5861, 412
+  Services (HCPCS):         97110, G0283, 97110
+  Claim total paid by Medicare: $3,000.00
+"""
+STAY_CODES = "4019, 25000, V5861, 412"
+NARRATIVE = """  Claim amount: $1,456.00
+CLAIM NARRATIVE (source text)
+A car swerved into my lane. The impact damaged my front
+bumper.
+"""
+CHARTER = "**CERTIFICATE OF AMENDMENT**\nof\n**MAXLINEAR, INC.**\nThe board adopted this amendment to add shares.\n"
 
 #: kind -> class, subclass, text and labels of one right row. ``other`` codes the blank fields.
 GOOD = {
@@ -56,13 +72,21 @@ GOOD = {
         "subject_matter": "Ann asks to move a desk.", "keywords": '["desk"]'}),
     "charter": ("corporate_record", "charter_amendment", CHARTER, {
         "intent": "entity_formation", "record_type": SUBCLASS_RECORD_TYPES["charter_amendment"],
-        "entity_name": "MAXLINEAR INC",
-        "subject_matter": "Charter amendment of MAXLINEAR INC.",
-        "keywords": '["Charter amendment", "MAXLINEAR INC"]'}),
+        "entity_name": "MAXLINEAR, INC.", "subject_matter": "Amends the charter to add shares.",
+        "keywords": '["shares", "Certificate of  Amendment"]'}),
     "carrier": ("insurance_claim", "carrier", CARRIER, {
         "claim_type": "health", "intent": "claim_data_record", "coverage_determination": "approved",
         "claim_number": "887213", "insured_party": "synthb", "keywords": '["HCPCS 99232", "$130.00 paid"]',
         "subject_matter": "Medicare Summary Notice with payment of $130.00; line paid $130.00."}),
+    "stay": ("insurance_claim", "inpatient", STAY, {
+        "claim_type": "health", "intent": "claim_data_record", "keywords": '["MS-DRG 412"]',
+        "supporting_documents": '["provider NPI 1111111111", "provider NPI 2222222222", "provider NPI 3333333333"]',
+        "damages_description": f"Stay from 2008-09-18, MS-DRG 412. Diagnoses (ICD-9): {STAY_CODES}; "
+                               "services (HCPCS): 97110, G0283, 97110.",
+        "subject_matter": "Medicare Summary Notice with diagnosis 4019; flagged for diabetes."}),
+    "narrative": ("insurance_claim", "auto", NARRATIVE, {
+        "claim_type": "auto", "intent": "claim_filing", "claimed_amount": "1456.00",
+        "damages_description": "A car swerved into my lane. The impact damaged my front bumper."}),
     "pde": ("insurance_claim", "pde", PDE, {
         "claim_type": "health", "intent": "claim_data_record", "claimed_amount": "10.00",
         "keywords": '["NDC 00085061304", "$10 drug cost"]', "subject_matter": "Part D event, drug cost $10.00."}),
@@ -98,6 +122,12 @@ def found(row) -> set[tuple[str, str]]:
 @pytest.mark.parametrize("kind", GOOD)
 def test_a_right_row_has_no_problem(kind):
     assert C.check_row(make(kind)) == []
+
+
+def test_an_insurer_named_only_in_running_text_is_printed():
+    text = "Product: Synth Household Insurance\nBurst Pipe, estimated damage $900.00\nI authorize Acme Insurance to inspect."
+    assert ("insurer", "not_printed") not in found(make("property", text=text, insurer="Acme Insurance"))
+    assert ("insurer", "not_printed") in found(make("property", text=text, insurer="Synth Household Insurance"))
 
 
 PENDING, NA, ABSENT = "pending_annotation", "not_applicable", "schema_documented_absence"
@@ -151,8 +181,9 @@ PENDING, NA, ABSENT = "pending_annotation", "not_applicable", "schema_documented
      {("subject_matter", "template_frame"), ("subject_matter", "scorer_refuses")}),
     (make("auto", damages_description="Services on None; broken glass"), {("damages_description", "empty_slot")}),
     # printed in the text
-    (make("charter", entity_name="Acme Corp", subject_matter="Charter amendment of Acme Corp.",
-          keywords='["Charter amendment", "Acme Corp"]'), {("entity_name", "not_printed")}),
+    (make("charter", entity_name="Acme Corp"), {("entity_name", "not_printed")}),
+    (make("charter", entity_name="MAXLINEAR INC"), {("entity_name", "not_printed")}),
+    (make("charter", keywords='["shares", "corporate governance"]'), {("keywords", "not_printed")}),
     (make("auto", claim_number="CL-78"), {("claim_number", "not_printed")}),
     (make("auto", claim_number="CL-7"), {("claim_number", "not_printed")}),  # only part of CL-77
     (make("auto", policy_number="P-2"), {("policy_number", "not_printed")}),
@@ -163,6 +194,8 @@ PENDING, NA, ABSENT = "pending_annotation", "not_applicable", "schema_documented
     (make("auto", claimed_amount="5640.00"), {("claimed_amount", "not_printed")}),
     (make("carrier", claimed_amount="130.00"), {("claimed_amount", "not_printed")}),
     (make("carrier", date_filed="2009-01-02"), {("date_filed", "not_printed")}),
+    (make("charter", text="MAXLINEAR, INC.\nShares held by stockholders.\nMEETINGS of directors.",
+          keywords='["stockholders meetings"]'), {("keywords", "not_printed")}),  # two sentences, not one term
     (make("carrier", keywords='["sepsis"]'), {("keywords", "not_printed")}),
     (make("property", keywords='["pipe burst"]'), {("keywords", "not_printed")}),
     (make("property", keywords='["House"]'), {("keywords", "not_printed")}),  # the text says "Household"
@@ -177,9 +210,26 @@ PENDING, NA, ABSENT = "pending_annotation", "not_applicable", "schema_documented
     (make("property", subject_matter="Burst pipe with estimated damage of $984.00."),
      {("subject_matter", "wrong_amount")}),
     (make("pde", subject_matter="Medicare Summary Notice for a drug."), {("subject_matter", "wrong_notice")}),
-    # made by rule, then left behind by a correction
-    (make("charter", keywords='["Bylaws", "MAXLINEAR INC"]'), {("keywords", "stale_after_change")}),
-    (make("charter", subject_matter="Bylaws of MAXLINEAR INC."), {("subject_matter", "stale_after_change")}),
+    (make("stay", subject_matter="A Medicare Summary Notice with diagnoses including Alzheimer's, 4019."),
+     {("subject_matter", "condition_as_diagnosis")}),
+    (make("stay", subject_matter="A Medicare Summary Notice for diabetes; diagnosed with diabetes."),
+     {("subject_matter", "condition_as_diagnosis")}),
+    # a list or a story that stops early
+    (make("stay", supporting_documents='["provider NPI 1111111111", "provider NPI 2222222222"]'),
+     {("supporting_documents", "incomplete")}),
+    (make("stay", supporting_documents="[]"), {("supporting_documents", "incomplete")}),
+    (make("stay", damages_description="MS-DRG 412. Diagnoses: 4019, 25000, V5861; services: 97110, G0283, 97110."),
+     {("damages_description", "incomplete")}),  # 412 is only named as the DRG
+    (make("stay", damages_description=f"Diagnoses: {STAY_CODES}; services: 97110, G0283."),
+     {("damages_description", "incomplete")}),  # the notice prints 97110 twice
+    (make("narrative", damages_description="A car swerved into my lane."), {("damages_description", "incomplete")}),
+    # made from the subclass and the entity
+    (make("charter", keywords='["Charter amendment", "MAXLINEAR, INC."]'), {("keywords", "template_label")}),
+    (make("charter", keywords='["Charter amendment"]'), {("keywords", "template_label")}),
+    (make("charter", subject_matter="Charter amendment of MAXLINEAR, INC."), {("subject_matter", "template_label")}),
+    (make("charter", subject_matter="Bylaws."), {("subject_matter", "template_label")}),
+    (make("charter", subject_matter="Board resolution of Old Name Inc.", keywords='["Bylaws", "Old Name Inc"]'),
+     {("subject_matter", "template_label"), ("keywords", "template_label")}),
     # what the official scorer throws away
     (make("email", intent_source="heuristic"), {("intent", "scorer_refuses")}),
 ])
@@ -192,11 +242,14 @@ def test_each_rule_fires_alone(row, want):
     make("merger", subclass="other", merger_consideration="other"),
     make("email", codes={"keywords": PENDING}),  # a pending cell may keep its old value
     make("email", codes={"intent": PENDING}, intent_source="heuristic"),
-    make("charter", entity_name="", subject_matter="Charter amendment.", keywords='["Charter amendment"]'),
+    make("charter", subject_matter="", keywords="[]", codes={"subject_matter": PENDING, "keywords": PENDING}),
     make("email", keywords='["relocation"]'),  # email keywords need not be printed terms
-    # subjects a model wrote are not held to the rule-made sentence
-    make("charter", subject_matter="Amends the charter to add shares.", keywords='["shares", "charter", "board"]'),
-    make("charter", subject_matter="Adds shares.", keywords='["Charter amendment", "shares", "board"]'),
+    make("charter", subject_matter="Charter amendment of MAXLINEAR, INC. that adds shares."),
+    # a condition may be named as what it is, and a pending list may be short
+    make("stay", subject_matter="Medicare Summary Notice, diagnosis 4019, flagged conditions including diabetes."),
+    make("stay", subject_matter="A Medicare Summary Notice with diagnoses 4019, 25000. The patient has diabetes."),
+    make("stay", supporting_documents="[]", codes={"supporting_documents": PENDING}),
+    make("narrative", damages_description="Front bumper damaged by a car that swerved."),
     make("carrier", text=TWO_LINES, keywords='["payment for HCPCS 99232"]',
          subject_matter="Medicare Summary Notice with payment of $170.00; line 1 paid $130.00."),
     make("property", subject_matter="Burst pipe, invoiced at $984.00."),
@@ -211,15 +264,37 @@ def test_an_unknown_class_is_one_problem():
 
 
 @pytest.mark.parametrize("name, text, printed", [
-    ("MAXLINEAR INC", "**MaxLinear, Inc.** a Delaware corporation", True),
-    ("Walker & Dunlop, Inc.", "WALKER& DUNLOP,INC.", True),
-    ("Ruths Chris Steak House, Inc.", "officer of Ruth’s Chris\nSteak House, Inc.)", True),
-    ("NanoString Technologies Inc", "**S UBSIDIARIES OF N ANO S TRING T ECHNOLOGIES, I NC.**", True),
-    ("GREEN DOT CORP", "Green Dot Corporation, a Delaware corporation", False),
-    ("ACCURAY INC", "Accuray International Sarl", False),
+    # spacing, quote style and markdown marks are the extraction's
+    ("Walker & Dunlop, Inc.", "Walker& Dunlop,Inc.", True),
+    ("Ruth's Chris Steak House, Inc.", "officer of **Ruth’s Chris**\nSteak House, Inc.)", True),
+    ("NANOSTRING TECHNOLOGIES, INC.", "**S UBSIDIARIES OF N ANO S TRING T ECHNOLOGIES, I NC.**", True),
+    ("REMY INTERNATIONAL, INC.", "REMY INTERNATIONAL, INC.ORE HILL HUB FUND LTD.", True),
+    # punctuation and case are the document's
+    ("MAXLINEAR INC", "**MAXLINEAR, INC.**", False),
+    ("Ruths Chris Steak House, Inc.", "Ruth’s Chris Steak House, Inc.", False),
+    ("RYDER VEHICLE LEASE TRUST 2001 A", "RYDER VEHICLE LEASE TRUST 2001-A", False),
+    ("ACCENTURE LTD", "Accenture Ltd", False),
+    ("Invea Therapeutics, Inc", "Invea Therapeutics, Inc., a Delaware corporation", False),
+    ("Invea Therapeutics, Inc", "Invea Therapeutics, Inc, a Delaware corporation", True),
+    ("Accenture", "a list of the subsidiaries of Accenture.", True),
+    ("Green Dot Corp", "Green Dot Corporation, a Delaware corporation", False),
+    ("ACCURAY INC", "ACCURAY INCORPORATED", False),
+    ("*", "* * *", False),
 ])
-def test_a_name_is_compared_letter_for_letter(name, text, printed):
+def test_a_name_is_compared_as_printed(name, text, printed):
     assert C._name_printed(name, text) is printed
+
+
+def test_every_signed_name_is_one_the_check_accepts():
+    """They settle what counts: 61 of the 131 change punctuation and 16 change only the case."""
+    with (ROOT / "docs/reports/audits/v9_4_signed_corrections.csv").open(encoding="utf-8", newline="") as fh:
+        names = [(r["gold_was"], r["gold_now"]) for r in csv.DictReader(fh)
+                 if r["field"] == "entity_name" and r["gold_now"]]
+    assert sum(was.casefold() == now.casefold() for was, now in names) == 16
+    for was, now in names:
+        assert C._name_printed(now, f"by {now} and others")
+        if was != now and was.casefold() == now.casefold():
+            assert not C._name_printed(was, f"by {now} and others")
 
 
 def test_a_printed_term_ignores_case_marks_quotes_and_line_breaks():
@@ -313,8 +388,11 @@ STAGE_COUNTS = {
     ("contract", "keywords", "code_disagrees"): 89,
     ("contract", "subject_matter", "code_disagrees"): 89,
     ("contract", "subject_matter", "template_frame"): 89,
-    ("corporate_record", "entity_name", "not_printed"): 153,
+    ("corporate_record", "entity_name", "not_printed"): 260,
     ("corporate_record", "intent", "scorer_refuses"): 444,
+    ("corporate_record", "keywords", "not_printed"): 30,
+    ("corporate_record", "keywords", "template_label"): 405,
+    ("corporate_record", "subject_matter", "template_label"): 406,
     ("corporate_record", "subject_matter", "unfinished"): 1,
     ("correspondence", "intent", "scorer_refuses"): 105,
     ("correspondence", "keywords", "scorer_refuses"): 904,
@@ -325,6 +403,7 @@ STAGE_COUNTS = {
     ("insurance_claim", "claimed_amount", "not_a_string"): 150,
     ("insurance_claim", "claimed_amount", "not_printed"): 450,
     ("insurance_claim", "damages_description", "empty_slot"): 3,
+    ("insurance_claim", "damages_description", "incomplete"): 312,
     ("insurance_claim", "date_filed", "date_format"): 3,
     ("insurance_claim", "date_filed", "not_printed"): 600,
     ("insurance_claim", "date_of_loss", "date_format"): 3,
@@ -332,10 +411,12 @@ STAGE_COUNTS = {
     ("insurance_claim", "intent", "scorer_refuses"): 150,
     ("insurance_claim", "keywords", "not_printed"): 143,
     ("insurance_claim", "keywords", "wrong_amount"): 111,
+    ("insurance_claim", "subject_matter", "condition_as_diagnosis"): 11,
     ("insurance_claim", "subject_matter", "empty_slot"): 2,
     ("insurance_claim", "subject_matter", "unfinished"): 7,
     ("insurance_claim", "subject_matter", "wrong_amount"): 119,
     ("insurance_claim", "subject_matter", "wrong_notice"): 58,
+    ("insurance_claim", "supporting_documents", "incomplete"): 13,
 }
 
 

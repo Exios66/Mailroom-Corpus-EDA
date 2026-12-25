@@ -2,15 +2,15 @@
 
 **Status:** the renderer and the staging CLI are in this repository (`mailroom_eda.doc_render`,
 `scripts/build/render_documents.py`). Nothing is published. The renders ship in **v9.5**: the
-v9.4 dedup release plus one new `renders` config, so that every document can be read by a
-model that takes page images or PDFs as well as by a text-only one. v9.4 is kept for the dedup
-release and is not changed by this plan.
+v9.4 repair release plus one new `renders` config, so that every document can be read by a
+model that takes page images or PDFs as well as by a text-only one. v9.4 is kept for the label
+repairs and is not changed by this plan.
 
 ## Release: v9.5
 
 | | |
 |---|---|
-| base | the v9.4 dedup stage (`data/v9_4/stage`), built on **v9.3.1** |
+| base | the published v9.4 release (`data/v9_4/release`), built from the dedup stage on **v9.3.1** |
 | change | adds the `renders` config; every other config is byte-identical to v9.4 |
 | SemVer (Hub CHANGELOG rules) | minor: a new config, no rows added or removed, no label changed |
 | footer release | `v9.5` |
@@ -20,8 +20,8 @@ The v9.4 stage must be built on v9.3.1, not on v9.3. v9.3.1 restored the Enron m
 render prints exactly the text it is given. On v9.3 text those documents lose their headers and
 most of them print in the `plain` or `legal` layout; on v9.3.1 text all 1,000 print as emails.
 PR #77 builds v9.4 on v9.3.1 (`build_v9_4_dedup_labels.py --fetch-base`, output
-`data/v9_4/stage`). The v10 labeling campaign reads the same stage and follows the newest
-release.
+`data/v9_4/stage`), and `build_v9_4_release.py` turns that into `data/v9_4/release`. The texts are
+the same in both; only the release has the repaired and added labels, so v9.5 must copy the release.
 
 ## What it is
 
@@ -88,7 +88,7 @@ per `<out>` at a time: two overlapping runs can replace each other's shards. The
 config is rewritten and the new one is written last, so a manifest only ever sits next to the
 complete config it hashes: after an interrupted run, no manifest means rerun.
 
-The input may be the snapshot (`data/parquet`) or a release stage such as `data/v9_4/stage`.
+The input may be the snapshot (`data/parquet`) or a release stage such as `data/v9_4/release`.
 In both, `default` has no `document_id`; ids are joined from `ground_truth` by `filename`,
 which is then dropped. A v10 stage's `default` carries `document_id` and is read directly.
 Each `document_id` names a file, so ids other than letters, digits, `_` and `-` are refused.
@@ -111,13 +111,14 @@ PDF byte for byte. v9.4 removes 10 duplicate rows, so the v9.5 numbers will be s
 1. Build the v9.4 stage on v9.3.1 (PR #77):
    `.venv/bin/python scripts/build/build_v9_4_dedup_labels.py --fetch-base`, then
    `.venv/bin/python scripts/audit/verify_v9_4_conformance.py`. Gate (b2) checks that the restored headers are
-   kept. Publish v9.4 first.
-2. `.venv/bin/python scripts/build/render_documents.py --input data/v9_4/stage --out data/v9_5/renders --release v9.5`.
-3. Build the v9.5 stage: a copy of the v9.4 stage plus `data/v9_5/renders/parquet/renders/` as
+   kept. Then build and verify the release (`scripts/build/build_v9_4_release.py`,
+   `scripts/audit/verify_v9_4_release.py`), and publish v9.4 first.
+2. `.venv/bin/python scripts/build/render_documents.py --input data/v9_4/release --out data/v9_5/renders --release v9.5`.
+3. Build the v9.5 stage: a copy of `data/v9_4/release` plus `data/v9_5/renders/parquet/renders/` as
    the `renders` config. Add `renders` to the card's `configs:` list (after `default`) and to
    `manifest.txt`'s sha table, and note it in the Hub CHANGELOG under `v9.5`.
-4. Teach `release_verify` the new config before freezing: today `CONFIGS` names five configs and
-   skips any other, so a `renders` invariant is needed. Every `default` row has exactly one
+4. Teach `release_verify` the new config before freezing: declare `renders` in `EXTRA_CONFIGS`, because
+   an undeclared config fails, and add its invariant. Every `default` row has exactly one
    `renders` row with the same `document_id` and split; its `text_sha256` is the sha256 of that
    row's `doc_text`; its `pdf_sha256` is the sha256 of its `pdf.bytes`; `renders` carries only
    the five columns above.

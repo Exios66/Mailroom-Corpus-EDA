@@ -56,11 +56,21 @@ uv member (no build).
     verified LLM CUAD/intent label ingest (approved labeler `LABEL_MODEL` =
     `Qwen/Qwen3-32B-FP8` only, held until it passes expert calibration)
     (`scripts/build/build_v9_4_dedup_labels.py`, `scripts/audit/verify_v9_4_conformance.py`).
-    The release build reads the published v9.3.1 tag (`--fetch-base` → `data/v9_3_1/base`) so the
-    restored email headers survive, and writes `data/v9_4/stage`. That stage is also the v10
+    The dedup build reads the published v9.3.1 tag (`--fetch-base` → `data/v9_3_1/base`) so the
+    restored email headers survive, and writes `data/v9_4/stage`, the input of the release build below. That stage is also the v10
     labeling campaign's input (`campaign.yaml` `stage_sha256`). The campaign follows the newest
     release: when `v9_4_revision.BASE_TAG` moves, rebuild the stage and re-pin it in the same change
     (`test_stage_matches_the_campaign_pin` enforces it)
+  - `v9_4/` — the v9.4 RELEASE CANDIDATE, built from that stage, which it only reads
+    (spec `docs/plans/v9.4-repair-revision-proposal.md`). `build.py` writes `data/v9_4/release`: signed
+    corrections and proposals, rule repairs, labels from CUAD, MAUD and the email headers, nine added
+    configs, the card and `label_changes.jsonl`. `--preview` also applies unsigned proposals and writes
+    `data/v9_4/preview`, which can never be published. Every label change goes through `core.Edits`, so
+    it is logged with rule, basis and signer. `verify.py` re-derives every gate from the files.
+    `conformance.py` holds the written definitions as checks. A person decides
+    `docs/reports/audits/v9_4_label_proposals.csv` (`accept`, `reject` or `amend`): never fill in a
+    decision or a signer for them. Nothing here publishes
+    (`scripts/build/build_v9_4_release.py`, `scripts/audit/verify_v9_4_release.py`)
   - `labeling/` — v10 label-completion playbook (OpenRouter or Modal): field registry,
     prompts, pinned provider routing, spend gate, campaign chunks and gates; start at
     `labeling/campaigns/v10/runbook.md`. `labeling/integrations/` is the cross-repo runbook for
@@ -175,7 +185,9 @@ uv member (no build).
 .venv/bin/python scripts/build/build_v9.py --help
 .venv/bin/python scripts/audit/coverage_matrix.py --check
 PYTHONPATH=src .venv/bin/python -m mailroom_eda.labeling doctor   # labeling readiness, no paid call
-.venv/bin/python scripts/build/render_documents.py --release v9.5 --workers 4    # PDFs + renders config -> data/renders
+.venv/bin/python scripts/build/render_documents.py --input data/v9_4/release --out data/v9_5/renders --release v9.5 --workers 4    # PDFs + renders config
+.venv/bin/python scripts/build/build_v9_4_release.py --fetch-sources   # v9.4 candidate -> data/v9_4/release (--preview: unsigned proposals too)
+.venv/bin/python scripts/audit/verify_v9_4_release.py --require-publish-ready   # its gates; fails while a proposal is undecided
 ```
 
 **Release verification** (after every Hub publish or tag move, before re-pinning
@@ -189,7 +201,10 @@ MAILROOM_LIVE_HUB=1 .venv/bin/python -m pytest tests/test_release_verify.py   # 
 
 Invariants (code) cover every release:
 - the manifest sha table matches the served bytes and lists every served file;
-- the card maps each of the five configs to exactly its own `parquet/<config>/{train,test}/*`;
+- the card maps each of the five configs, and each declared extra one, to exactly its own `parquet/<config>/{train,test}/*`;
+- a declared extra config (`release_verify.EXTRA_CONFIGS`: v9.4's `blind`, `documents`, `gt_*`, `cuad_clauses`,
+  `maud_answers`) has the right rows and agrees with `ground_truth`; `blind` holds no other column than id and text;
+- `label_changes.jsonl`, where a release ships it, names only documents and fields the release has;
 - every config has rows in both splits, and all of a config's shards share one schema;
 - blind `default` has only its four columns, its `metadata` is a struct, and no key in it is a label or shaped like one, in both splits;
 - the md5 split rule holds;

@@ -71,9 +71,11 @@ subclass:
 | pde | `Insurer: CMS Medicare Part D` | `CMS Medicare` | `CMS Medicare Part D` | 150 |
 | property | no insurer; `Product: SynthCountryA01 Property Household/Building Insurance` | the product name | `schema_documented_absence` | 200 |
 
-The property FNOL bundles name only the insurance product and an intake web
-address, never the company that insures the policy. A product is not an
-insurer, so the field is absent there. `fields.yaml` moves insurance `insurer`
+The labelled lines of the property FNOL bundles name only the insurance product
+and an intake web address, not the company that insures the policy. A product is
+not an insurer, so the field is absent there. (Correction, 2026-12-25: 8 bundles do
+name the company, in the claimant's declaration, and
+[`v9_4_label_proposals.csv`](v9_4_label_proposals.csv) proposes that name for each.) `fields.yaml` moves insurance `insurer`
 from `never_absent` to `absent_ok` for this reason.
 
 Not changed: carrier, inpatient and outpatient print `Insurer: CMS Medicare`

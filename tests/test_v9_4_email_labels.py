@@ -49,6 +49,7 @@ def to_names(x_to, to=""):
     ("<Ariel.Sandin@bus.utexas.edu>@ENRON", "Ariel.Sandin@bus.utexas.edu"),
     ("webmaster@cera.com", "webmaster@cera.com"),
     ("Kelly Kimberly@Enron Communications", "Kelly Kimberly"),
+    ("jpelti@lsumc.edu (Peltier, Jacques C)@ENRON", "Peltier, Jacques C"),
     ("John Ale/HOU/AZURIX@ENRON", "John Ale"),
     ("Schuler, Lance (Legal) " + X500, "Schuler, Lance (Legal)"),
     ("Gary Roush (E-mail) <groush@dttus.com>", "Gary Roush"),
@@ -80,7 +81,7 @@ def test_a_comma_inside_a_name_does_not_divide_the_list():
     assert to_names("Kay Mann, jo@x.com <jo@x.com>", "a@b.c, jo@x.com") == ["Kay Mann", "jo@x.com"]
     # Quoted with single quotes, and a comma inside a comment.
     assert to_names("'Davis, Phil' <p@k.com>, 'Eng,Larry' <e@n.com>, x@l.edu (Peltier, Jacques)@ENRON") == [
-        "Davis, Phil", "Eng,Larry", "x@l.edu (Peltier, Jacques)"]
+        "Davis, Phil", "Eng,Larry", "Peltier, Jacques"]
     # A one-part Exchange name leaves its first name empty.
     assert to_names(f"Global CounterParty, {X500}, Moran, Tom {X500}") == ["Global CounterParty", "Moran, Tom"]
 
@@ -120,6 +121,15 @@ def test_labels_carry_value_code_and_span():
     assert [s["text"] for s in e.evidence["DOC-1", "additional_recipients"]] == ["Bo Ray", "Cy Fox"]
     assert e.evidence["DOC-1", "communication_date"][0]["text"] == "Tue, 20 Mar 2001 22:33:00 -0800 (PST)"
     assert {(c.basis, c.rule) for c in e.changes} == {("rule", "email_header")}
+
+
+def test_a_name_in_another_case_is_the_same_person():
+    text = text_of(x_to="Ann Lee, Bo@X.com", to="a@b.c, bo@x.com", x_cc="bo@x.com, ANN LEE, Cy Fox",
+                   cc="bo@x.com, a@b.c, g@h.i")
+    e = Edits([make_row(text=text)])
+    label_headers(e)
+    assert gt(e.rows[0])["additional_recipients"] == '["Bo@X.com", "Cy Fox"]'
+    assert [s["text"] for s in e.evidence["DOC-1", "additional_recipients"]] == ["Bo@X.com", "Cy Fox"]
 
 
 def test_an_empty_line_is_absent_and_an_unread_line_is_pending():

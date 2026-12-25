@@ -77,8 +77,10 @@ LABEL_CHANGES = "label_changes.jsonl"
 #: Served files the manifest does not (and cannot) hash.
 UNHASHED = {"manifest.txt", ".gitattributes"}
 #: Label-bearing names that must never appear as a blind column or a blind
-#: ``metadata`` key: every published ``gt_fields`` key plus the label columns.
+#: ``metadata`` key: every published ``gt_fields`` key, the typed columns that have another name,
+#: and the label columns.
 LABEL_KEYS = frozenset(GT_SCALAR_KEYS) | frozenset(V9_4_LABEL_KEYS) | {
+    "cuad_clauses", "maud_clauses",
     "expected", "expected_subclass", "expected_specialist", "expected_stage",
     "gt_fields", "record_type", "relationships",
     "related_document_ids", "review_expected", "review_reason",

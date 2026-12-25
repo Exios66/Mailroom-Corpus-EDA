@@ -38,6 +38,8 @@ _TAILS = (
     re.compile(r"\s*\\?\(E-mail(?: \d)?\\?\)$"),
     re.compile(r",$|\s+\*$"),
 )
+#: ``ann@x.com (Lee, Ann)``: the name stands in a comment behind the address.
+_COMMENT_NAME = re.compile(r"[^\s<>()]+@[^\s<>()]+\s+\(([^()]+)\)")
 #: Marks some address books print before a name (``-         *CFinch@PepcoEnergy.com``, ``:Rhonda``).
 _LEAD = re.compile(r"(?:-\s+\*|:)(?=\w)")
 #: The second half of ``Last, First <address>``; Exchange prints it empty for a one-part name.
@@ -138,6 +140,8 @@ def _display(entry: Name) -> Name:
             start, text = _stripped(start + 1, text[1:-1])
         if lead := _LEAD.match(text):
             start, text = start + lead.end(), text[lead.end():]
+        if comment := _COMMENT_NAME.fullmatch(text):
+            start, text = _stripped(start + comment.start(1), comment[1])
         if text == before:
             return Name(start, text)
 
@@ -193,9 +197,10 @@ def parse_header(text: str) -> Header:
 
 
 def _unique(names: Iterable[Name]) -> list[Name]:
+    """Each name once, as first printed. Two that differ only in case are one."""
     seen: dict[str, Name] = {}
     for n in names:
-        seen.setdefault(n.text, n)
+        seen.setdefault(n.text.casefold(), n)
     return list(seen.values())
 
 

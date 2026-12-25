@@ -46,7 +46,8 @@ LABELS_VERSION = "v9.4"
 LABEL_CHANGES = "label_changes.jsonl"
 CARRIED = ("dedup_removed.jsonl", "header_restoration.jsonl", "header_restoration_refused.jsonl")
 #: The one typed table per class.
-TYPED = {f"gt_{c}": c for c in ("contract", "merger_agreement", "correspondence", "insurance_claim", "corporate_record")}
+TYPED = {f"gt_{c}": c for c in (
+    "contract", "merger_agreement", "correspondence", "insurance_claim", "corporate_record")}
 
 
 def read_jsonl(path: Path) -> list[Row]:
@@ -78,11 +79,14 @@ def code_every_entity(edits: Edits) -> int:
 def label(edits: Edits, proposals: Sequence[Mapping[str, str]], *, preview: bool) -> dict[str, Any]:
     """Every label step, in the one order that works, and what each did.
 
-    People first, so no rule overwrites a signed cell. The refusal recode and the provenance step
-    come after every step that can still change an intent or a subject.
+    People first, so that every rule after them can see which cells are decided and leave them
+    alone. A signed subclass must also stand before ``label_mergers``, which copies it. The steps that
+    clear or recode text come after every step that writes an intent, a subject or keywords, and the
+    row provenance after those. Raise when a rejected proposal leaves a label that breaks its
+    definition.
     """
     maud = [r for part in ("train", "dev", "test") for r in sources.read_csv(f"maud_{part}.csv")]
-    return {
+    steps = {
         "corrections": signed.apply_corrections(edits),
         "proposals": signed.apply_proposals(edits, proposals, preview=preview),
         "repairs": repairs.repair_insurance(edits),
@@ -90,13 +94,18 @@ def label(edits: Edits, proposals: Sequence[Mapping[str, str]], *, preview: bool
         "headers": email_labels.label_headers(edits),
         "contracts": expert_labels.label_contracts(edits, sources.read_csv("cuad_master_clauses.csv")),
         "ex10": expert_labels.label_ex10(edits),
-        "mergers": expert_labels.label_mergers(edits, maud),
+        "mergers": expert_labels.label_mergers(edits, maud, proposals),
         "checklists": checklist.label_checklists(edits),
         "recoded": repairs.recode_refused(edits),
+        "corporate_templates": repairs.clear_corporate_templates(edits),
+        "topics": repairs.recode_topics(edits),
         "provenance": repairs.fix_provenance(edits),
         "threads": email_labels.apply_threads(edits),
-        "maud_answers": expert_labels.maud_answer_rows(edits.rows, maud),
     }
+    if broken := signed.broken_decisions(proposals, edits.rows):
+        raise signed.SheetError(f"{len(broken)} decisions leave a label that breaks its definition:\n  "
+                                + "\n  ".join(broken))
+    return steps | {"maud_answers": expert_labels.maud_answer_rows(edits.rows, maud)}
 
 
 def config_record(row: Mapping[str, Any], schema: pa.Schema) -> dict[str, Any]:
@@ -141,7 +150,8 @@ def _manifest(stage: Path, out: Path, rows: Sequence[Row], *, preview: bool) -> 
         "built_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "revision": "v9.4 repair revision over v9.3.1: duplicates removed, labels repaired and added, typed "
                     f"configs added; every changed label cell is in {LABEL_CHANGES}",
-        "labels_version": LABELS_VERSION + (" PREVIEW: holds unsigned label proposals, never publish" if preview else ""),
+        "labels_version": LABELS_VERSION + (
+            " PREVIEW: holds unsigned label proposals, never publish" if preview else ""),
     }
     lines = []
     for line in head:
@@ -191,13 +201,15 @@ def build(stage: Path = STAGE_DIR, out: Path | None = None, *, preview: bool = F
     report = {
         "preview": preview, "content_digest": digest, "rows": len(edits.rows),
         "changed_cells": facts["changes"], "open_proposals": signed.open_proposals(proposals),
+        "decisions_digest": signed.decisions_digest(proposals),
         "near_dup_groups": len(set(near_dups.values())), "steps": steps,
-        "conformance": [p._asdict() if hasattr(p, "_asdict") else asdict(p) for p in conformance.check_rows(edits.rows)],
+        "conformance": [asdict(p) for p in conformance.check_rows(edits.rows)],
     }
     if out.exists():
         shutil.rmtree(out)
     part.rename(out)
-    report_path(out).write_text(json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    report_path(out).write_text(
+        json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     return report
 
 

@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from mailroom_eda.v9_4 import repairs, signed
-from mailroom_eda.v9_4.core import ABSENT, NOT_APPLICABLE, PENDING, POPULATED, Edits, gt, presence
+from mailroom_eda.v9_4 import conformance, repairs, signed
+from mailroom_eda.v9_4.core import ABSENT, NOT_APPLICABLE, PENDING, POPULATED, Edits, as_cell, gt, presence
 from mailroom_eda.v9_4_revision import STAGE_DIR_DEFAULT, load_jsonl
 
 STAGE = STAGE_DIR_DEFAULT / "ground_truth_hardened.jsonl"
@@ -60,7 +60,16 @@ def test_a_correct_carrier_payment_is_untouched():
     assert not done and not e.changes
 
 
-NARRATIVE = "CLAIM RECORD EXTRACT (system)\n  police report image\n\nCLAIM NARRATIVE (source text)\n"
+NARRATIVE = """CLAIM RECORD EXTRACT (system)
+  Policy number:        POL-7
+  Insurance company:    BQ
+  Insured party:        PEREZ, PATRICIA
+  Claim amount:         $3,418.00
+  Date of loss (recorded):      2024-12-06
+  Attached:             police report image
+
+CLAIM NARRATIVE (source text)
+"""
 
 
 @pytest.mark.parametrize(("told", "listed", "kept", "code"), [
@@ -78,6 +87,25 @@ def test_insurbias_lists_only_documents_the_narrative_mentions(told, listed, kep
     assert presence(row)["supporting_documents"] == code
     if kept == ["damage photos"]:
         assert e.evidence[("DOC-1", "supporting_documents")][0]["text"] == "the image"
+
+
+def test_insurbias_describes_the_whole_loss_and_names_the_insured_as_claimant():
+    told = "I was driving when the accident occurred.\nA deer appeared, and my car hit a tree."
+    row = make_row(subclass="auto", text=NARRATIVE + told + "\n\n", source=repairs.INSURBIAS,
+                   damages_description="I was driving when the accident occurred.",
+                   subject_matter="Insurance claim narrative (auto) for BQ in the amount of $3,418.00.")
+    e, _ = repaired(row)
+    assert gt(row)["damages_description"] == told.replace("\n", " ")
+    assert e.evidence[("DOC-1", "damages_description")][0]["text"] == told
+    assert gt(row)["subject_matter"] == ("Auto insurance claim narrative by PEREZ, PATRICIA under policy POL-7 with "
+                                         "insurer BQ, for a loss on 2024-12-06, with a claim amount of $3,418.00.")
+    assert not repairs.repair_insurance(e), "a second run changes nothing"
+
+
+def test_a_form_without_an_expected_line_is_an_error_not_a_hole():
+    text = NARRATIVE.replace("POL-7", "") + "A tree fell."
+    with pytest.raises(ValueError, match="no Policy number line"):
+        repaired(make_row(subclass="auto", text=text, source=repairs.INSURBIAS))
 
 
 PDE = """MEDICARE PRESCRIPTION DRUG BENEFIT -- PHARMACY STATEMENT (Part D)
@@ -131,14 +159,106 @@ def test_property_keeps_a_printed_estimate_and_drops_unprinted_keywords():
     assert done["property_keywords_removed"] == 2 and done["property_keywords"] == 1
 
 
+OUTPATIENT = """  Insured party:            SMITH, MICHAEL
+  Flagged chronic cond.:    Alzheimer's/dementia, congestive heart failure, diabetes
+  Service start date:       {start}
+  Service end date:         {end}
+  Facility provider number: 3600RB
+  Treating NPIs:            {npis}
+  Diagnoses (ICD-9):        {codes}
+  Services (HCPCS):         {services}
+COVERAGE DETERMINATION: APPROVED - paid.
+"""
+
+
+def outpatient(start="2008-10-21", end="2008-11-10", npis="1, 2, 3", codes="V5867", services="80061, 80061", **g):
+    text = OUTPATIENT.format(start=start, end=end, npis=npis, codes=codes, services=services)
+    return make_row(subclass="outpatient", text=text, **g)
+
+
 def test_outpatient_without_a_service_date_has_an_absent_date():
-    row = make_row(subclass="outpatient", text="  Service start date:       N/A\n  Service end date:  N/A\n",
-                   date_of_loss="N/A", damages_description=(
+    row = outpatient("N/A", "N/A", codes="not reported", services="A4657", date_of_loss="N/A", damages_description=(
         "Outpatient facility services on None; diagnoses (ICD-9): unspecified; services (HCPCS): A4657."))
     repaired(row)
     assert (gt(row)["date_of_loss"], presence(row)["date_of_loss"]) == ("", ABSENT)
-    assert gt(row)["damages_description"] == (
-        "Outpatient facility services (HCPCS): A4657; service date and diagnoses not reported.")
+    assert gt(row)["damages_description"] == ("Outpatient facility services, service dates not reported; "
+                                              "diagnoses (ICD-9): not reported; services (HCPCS): A4657.")
+
+
+def test_outpatient_lists_every_printed_day_code_and_provider():
+    row = outpatient(codes="1, 2, 3, 4, 5, 6", damages_description="Outpatient facility services on 2008-10-21; ...",
+                     subject_matter="Notice showing approved claim for service on 2008-10-21 with payment of $0.00.")
+    e, done = repaired(row)
+    assert gt(row)["damages_description"] == ("Outpatient facility services from 2008-10-21 to 2008-11-10; diagnoses "
+                                              "(ICD-9): 1, 2, 3, 4, 5, 6; services (HCPCS): 80061, 80061.")
+    assert json.loads(gt(row)["supporting_documents"]) == [
+        "facility provider 3600RB", "provider NPI 1", "provider NPI 2", "provider NPI 3", "HCPCS detail (2 codes)"]
+    assert "for service from 2008-10-21 to 2008-11-10 with payment" in gt(row)["subject_matter"]
+    assert done["service_days"] == 1
+    assert not repairs.repair_insurance(e), "a second run changes nothing"
+
+
+def test_one_day_and_missing_values_read_as_printed():
+    row = outpatient(end="2008-10-21", npis="not reported", services="none reported",
+                     subject_matter="Notice showing approved claim for service on 2008-10-21 with payment of $0.00.")
+    _, done = repaired(row)
+    assert gt(row)["damages_description"] == ("Outpatient facility services on 2008-10-21; diagnoses (ICD-9): V5867; "
+                                              "services (HCPCS): none reported.")
+    assert json.loads(gt(row)["supporting_documents"]) == ["facility provider 3600RB"]
+    assert not done["service_days"]
+
+
+INPATIENT = """  Claim period start:       {start}
+  Claim period end:         2009-11-24
+  Admission date:           2009-10-27
+  Discharge date:           2009-11-24
+  Covered days:             {days}
+  Facility provider number: 3100PS
+  Attending/treating NPIs:  7402142447
+  MS-DRG:                   OTH
+  Principal & secondary:    53190, 33829, 2767, 29689, 25000, 58881
+"""
+
+
+@pytest.mark.parametrize(("start", "days", "stay"), [
+    ("2009-10-27", "28", " (28 covered days)"),
+    ("2009-10-27", "1", " (1 covered day)"),
+    ("2009-11-14", "10", ", claim period from 2009-11-14 to 2009-11-24 (10 covered days)"),
+])
+def test_inpatient_lists_every_code_under_the_printed_heading(start, days, stay):
+    codes = "53190, 33829, 2767, 29689, 25000, 58881"
+    row = make_row(subclass="inpatient", text=INPATIENT.format(start=start, days=days), damages_description=(
+        "Inpatient hospital stay ... Principal diagnoses (ICD-9): 53190, 33829, 2767, 29689, 25000."))
+    e, _ = repaired(row)
+    assert gt(row)["damages_description"] == (f"Inpatient hospital stay from 2009-10-27 to 2009-11-24{stay}, MS-DRG "
+                                              f"OTH. Principal and secondary diagnoses (ICD-9): {codes}.")
+    assert e.evidence[("DOC-1", "damages_description")][-1]["text"] == codes
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    ("Notice, with diagnoses including Alzheimer's and diabetes.",
+     "Notice, with flagged chronic conditions including Alzheimer's and diabetes."),
+    ("Notice, diagnoses including congestive heart failure, diabetes, and paid $1.",
+     "Notice, flagged chronic conditions including congestive heart failure, diabetes, and paid $1."),
+    # Not a flagged condition: a reader has to judge where the name came from.
+    ("Notice, with diagnoses including sleep apnea.", "Notice, with diagnoses including sleep apnea."),
+    ("Notice with diagnoses V5867.", "Notice with diagnoses V5867."),
+])
+def test_a_flagged_condition_is_not_a_diagnosis_of_the_claim(old, new):
+    row = outpatient(subject_matter=old)
+    repaired(row)
+    assert gt(row)["subject_matter"] == new
+
+
+def test_name_order_and_determination_follow_the_form():
+    row = outpatient(subject_matter="Notice for beneficiary Smith Michael.",
+                     keywords='["Smith Michael", "covered determination approved"]')
+    repaired(row)
+    assert gt(row)["subject_matter"] == "Notice for beneficiary Michael Smith."
+    assert json.loads(gt(row)["keywords"]) == ["Michael Smith", "coverage determination approved"]
+    printed_order = outpatient(subject_matter="Notice for Michael Smith.", keywords='["Smith Michael"]')
+    repaired(printed_order)
+    assert gt(printed_order)["keywords"] == '["Smith Michael"]', "the printed order without its comma is no error"
 
 
 @pytest.mark.parametrize("stored", ["10431.96677572476", 10431.97, "10431.97"])
@@ -167,13 +287,14 @@ def test_a_subject_cut_at_the_cap_ends_at_its_last_whole_clause():
     assert not repaired(short)[1]
 
 
-def test_a_signed_or_proposed_cell_is_never_repaired():
-    for basis in ("signed", "preview"):
-        row = make_row(text=CARRIER.format(paid="$30.00"), subject_matter="x")
-        e = Edits([row])
-        e.set(row, "subject_matter", "Notice with payment of $60.00.", rule="r", reason="", basis=basis, signer="JJB")
-        assert not repairs.repair_insurance(e)
-        assert gt(row)["subject_matter"] == "Notice with payment of $60.00."
+@pytest.mark.parametrize("origin", ["signed:JJB", "preview:label_proposal", "kept:JJB"])
+def test_a_decided_cell_is_never_repaired(origin):
+    old = "Notice with payment of $60.00."
+    row = make_row(text=CARRIER.format(paid="$30.00"), subject_matter=old)
+    e = Edits([row])
+    e.provenance[("DOC-1", "subject_matter")] = origin
+    assert not repairs.repair_insurance(e)
+    assert gt(row)["subject_matter"] == old
 
 
 # --- corporate --------------------------------------------------------------------------------
@@ -226,6 +347,38 @@ def test_a_signed_intent_and_prose_are_kept():
     assert gt(row)["record_type"] == "bylaws"
     with pytest.raises(ValueError, match="unknown corporate subclass"):
         rederive(corporate("minutes"))
+
+
+def test_prose_rows_keep_only_printed_keywords():
+    prose = "Bylaws of Acme Corp governing meetings."
+    row = corporate("bylaws", subject_matter=prose,
+                    keywords='["Acme Corp", "annual  meeting", "Corporate Governance"]')
+    row["doc_text"] = "ACME CORP.\nAnnual\nMeeting of holders"
+    _, done = repaired(row)
+    assert json.loads(gt(row)["keywords"]) == ["Acme Corp", "annual  meeting"]
+    assert done == {"corporate_keywords": 1, "corporate_keywords_removed": 1}
+    unprinted = corporate("bylaws", subject_matter=prose, keywords='["Corporate Governance"]')
+    assert not repaired(unprinted)[1], "the last keyword stays, for the checker to report"
+    assert not repaired(corporate("bylaws"))[1], "a generated list is cleared as a whole, not trimmed"
+
+
+def test_corporate_templates_become_pending():
+    row = corporate("charter_amendment")
+    e = rederive(row, "preview")  # rebuilt around a proposed name: still a template
+    assert repairs.clear_corporate_templates(e) == {"subject_matter": 1, "keywords": 1}
+    assert (gt(row)["subject_matter"], gt(row)["keywords"]) == ("", "[]")
+    assert {presence(row)[f] for f in ("subject_matter", "keywords")} == {PENDING}
+    assert not repairs.clear_corporate_templates(e), "a second run changes nothing"
+
+
+def test_prose_and_decided_corporate_cells_are_not_cleared():
+    prose = corporate("bylaws", subject_matter="Bylaws of Acme Corp governing meetings.")
+    assert not repairs.clear_corporate_templates(Edits([prose]))
+    row = corporate()
+    e = Edits([row])
+    e.provenance[("DOC-1", "subject_matter")] = "kept:JJB"
+    assert repairs.clear_corporate_templates(e) == {"keywords": 1}
+    assert gt(row)["subject_matter"] == "Board resolution of Acme Corp."
 
 
 # --- refused labels and provenance ------------------------------------------------------------
@@ -291,6 +444,24 @@ def test_refused_cells_become_pending_and_templates_are_cleared():
     assert not repairs.recode_refused(Edits([row])), "a second run changes nothing"
 
 
+def test_a_kept_heuristic_intent_is_still_pending_but_a_kept_template_stands():
+    row = email(intent_source="heuristic", subject_matter="Correspondence concerning scheduling.")
+    e = Edits([row])
+    e.provenance.update({("DOC-1", "intent"): "kept:JJB", ("DOC-1", "subject_matter"): "kept:JJB"})
+    assert repairs.recode_refused(e) == {"correspondence:intent": 1}
+
+
+def test_a_topic_from_the_word_termination_alone_is_pending():
+    weak = email(content_topic="hr_personnel", topic_evidence="1 marker hit(s): termination")
+    strong = {**email(content_topic="hr_personnel", topic_evidence="2 marker hit(s): termination, payroll"),
+              "document_id": "DOC-2"}
+    e = Edits([weak, strong])
+    assert repairs.recode_topics(e) == {"content_topic": 1}
+    assert (gt(weak)["content_topic"], presence(weak)["content_topic"]) == ("hr_personnel", PENDING)
+    assert presence(strong)["content_topic"] == POPULATED
+    assert not repairs.recode_topics(e), "a second run changes nothing"
+
+
 def test_contract_fields_that_do_not_exist_are_cleared():
     fields = {"intent": "material_agreement", "subject_matter": "ip agreement", "keywords": '["EX-10.1"]'}
     row = make_row("contract", "IP", codes=dict.fromkeys(fields, NOT_APPLICABLE), intent_source="heuristic",
@@ -334,10 +505,14 @@ def test_counts_on_the_real_stage(stage):
     e = Edits(copy.deepcopy(stage))
     signed.apply_corrections(e)
     assert repairs.repair_insurance(e) == {
-        "insurbias_documents": 144, "carrier_paid_subject": 53, "carrier_paid_keyword": 53,
+        "insurbias_documents": 144, "insurbias_narrative": 150, "insurbias_subject": 150,
+        "carrier_paid_subject": 53, "carrier_paid_keyword": 53,
         "pde_form": 58, "pde_form_keywords": 58, "pde_condition_link": 6,
         "property_invoice_total": 8, "property_keywords": 25, "property_keywords_removed": 26,  # 4 "House", printed only in "Household"
-        "outpatient_date_of_loss": 3, "outpatient_damages": 3,
+        "inpatient_damages": 150, "outpatient_damages": 49, "outpatient_date_of_loss": 3, "provider_lines": 13,
+        "service_days": 71,  # 61 inpatient, 7 outpatient, 3 carrier
+        "flagged_conditions": 9, "insured_name_order": 3, "determination_keyword": 1,
+        "corporate_keywords": 16, "corporate_keywords_removed": 27,
         "subject_cut": 10,  # 8 claims and 2 corporate records
         "claimed_amount_format": 650,  # every kept amount; 0 are missing from the text
     }
@@ -345,6 +520,8 @@ def test_counts_on_the_real_stage(stage):
         "corporate_record:intent": 444, "insurance_claim:intent": 150, "correspondence:intent": 104,
         "correspondence:subject_matter": 904, "correspondence:keywords": 904,
         "contract:intent": 89, "contract:subject_matter": 89, "contract:keywords": 89}
+    assert repairs.recode_topics(e) == {"content_topic": 23}
+    assert repairs.clear_corporate_templates(e) == {"subject_matter": 406, "keywords": 406}
     assert repairs.fix_provenance(e) == {"reviewer_cleared": 950, "aeslc_model_named": 162}
     for row in e.rows:
         g, codes = gt(row), presence(row)
@@ -352,4 +529,27 @@ def test_counts_on_the_real_stage(stage):
         if row["expected"] == "insurance_claim" and g["claimed_amount"]:
             printed = e.evidence[(row["document_id"], "claimed_amount")][0]["text"]
             assert g["claimed_amount"] == printed.replace(",", ""), row["document_id"]
-    assert not repairs.repair_insurance(e) and not repairs.recode_refused(e), "a second run changes nothing"
+    for rule in (repairs.repair_insurance, repairs.recode_refused, repairs.recode_topics,
+                 repairs.clear_corporate_templates):
+        assert not rule(e), "a second run changes nothing"
+
+
+@pytest.mark.parametrize("preview", [False, True])
+def test_every_rebuilt_cell_fits_its_definition(stage, preview):
+    """With and without the proposals: a rule never writes over one, and never leaves a broken label
+    outside the cells the sheet asks a person about."""
+    e, proposals = Edits(copy.deepcopy(stage)), signed.load_proposals()
+    signed.apply_corrections(e)
+    signed.apply_proposals(e, proposals, preview=preview)
+    asked = {(p["document_id"], p["field"]): as_cell(gt(e.by_id[p["document_id"]]).get(p["field"]))
+             for p in proposals if p["field"] != "expected_subclass"}
+    repairs.repair_insurance(e)
+    repairs.recode_refused(e)
+    repairs.clear_corporate_templates(e)
+    assert not any(repairs._is_corporate_template(r) for r in e.rows if r["expected"] == "corporate_record")
+    for (doc, field), value in asked.items():
+        assert not preview or as_cell(gt(e.by_id[doc]).get(field)) == value, f"{doc}/{field}"
+    fields = ("subject_matter", "keywords", "damages_description", "supporting_documents")
+    broken = {(p.document_id, p.field) for r in e.rows if r["expected"] in ("insurance_claim", "corporate_record")
+              for p in conformance.check_row(r) if p.field in fields}
+    assert broken <= set(asked)

@@ -6,28 +6,24 @@ read from the agreement by fixed patterns, basis ``rule``. A pattern that finds 
 two different values, leaves the field ``pending_annotation``. So does an empty CUAD category:
 CUAD's silence means "not annotated", never "absent".
 
-Every value is its evidence span with the whitespace runs folded (several spans are joined by one
-space), or the ISO date the span prints.
+Every value is its evidence span with the whitespace runs folded and invisible characters dropped
+(several spans are joined by one space), or the ISO date the span prints. No step here writes a cell
+that a person decided.
 """
 from __future__ import annotations
 
-import csv
 import json
 import re
 from bisect import bisect_right
 from calendar import monthrange
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from itertools import pairwise
-from pathlib import Path
 from typing import Any, NamedTuple
 
-from ..config import ROOT
-from .core import PENDING, Edits, Row, gt, is_blank
-
-PROPOSALS_CSV = ROOT / "docs" / "reports" / "audits" / "v9_4_label_proposals.csv"
+from .core import PENDING, Edits, Row, decided, gt, is_blank
 
 CONTRACT_FIELDS = ("document_name", "agreement_date", "governing_law", "renewal_terms")
 MERGER_FIELDS = ("document_name", "agreement_date", "governing_law", "acquirer", "target", "merger_sub",
@@ -43,12 +39,20 @@ class Found(NamedTuple):
     spans: Sequence[Span]
 
 
+#: What a reader returns: the value, or why the field stays pending (``None``: it found no answer).
+Read = Found | str | None
+
+
 # ---------------------------------------------------------------------------
 # Text with whitespace folded, and the way back to the original offsets
 # ---------------------------------------------------------------------------
 
+_ZERO_WIDTH = re.compile(r"[\u200b-\u200d\u2060\ufeff]")
+
+
 def squash(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip()
+    """``text`` with whitespace runs folded and zero-width characters dropped."""
+    return re.sub(r"\s+", " ", _ZERO_WIDTH.sub("", text)).strip()
 
 
 class Folded:
@@ -159,8 +163,8 @@ _SELF = re.compile(
     r"|\bthe agreement\b", re.IGNORECASE)
 _NOT_THE_CLAUSE = re.compile(
     r"^WHEREAS\b|\bcontinue to be governed\b|\b(?:debt|financing|lenders?|commitment letter|origination)\b", re.IGNORECASE)
-#: A page number and rule printed in the middle of a sentence by the filing's page break.
-_PAGE_BREAK = re.compile(r"\s(?:\d{1,3}\s)?_{5,}\s(?:\d{1,2}/\d{1,2}/\d\d,.{0,20}?\shttps?://\S+\s\d+/\d+\s)?")
+#: A page number ("74" or "-74-") and rule printed in the middle of a sentence by the filing's page break.
+_PAGE_BREAK = re.compile(r"\s(?:-?\d{1,3}-?\s)?_{5,}\s(?:\d{1,2}/\d{1,2}/\d\d,.{0,20}?\shttps?://\S+\s\d+/\d+\s)?")
 
 
 def _law_sentences(text: str) -> Iterator[tuple[str, int, int]]:
@@ -262,13 +266,12 @@ def _parties(folded: Folded, at: Span) -> list[tuple[str, Found | None]]:
     return out
 
 
-def merger_parties(folded: Folded, at: Span) -> dict[str, Found]:
+def merger_parties(named: Sequence[tuple[str, Found | None]]) -> dict[str, Found]:
     """``acquirer``, ``target`` and ``merger_sub`` by the role the agreement itself defines.
 
     Agreements that define parties by short names only ("Webster") give no role and stay pending.
     In a tender offer the "Purchaser" beside a "Parent" is the merger subsidiary.
     """
-    named = _parties(folded, at)
     roles = {
         "acquirer": [f for a, f in named if _ACQUIRER.match(a)],
         "target": [f for a, f in named if re.fullmatch(r"(?:the )?(?:Company|Target)", a, re.IGNORECASE)],
@@ -301,6 +304,36 @@ _SCALE = {None: 1, "million": 10**6, "billion": 10**9}
 _NOT_ONE_AMOUNT = re.compile(r"\b(?:lesser|greater|plus|minus|less|if|in the event of such)\b", re.IGNORECASE)
 
 
+#: The opening of an amendment that the filing prints after the agreement it amends.
+_AMENDMENT = re.compile(
+    r"\bamendment(?: no\. ?\d+)? to (?:the )?(?:agreement and plan of [a-z]+|merger agreement|transaction agreement)\b"
+    r".{0,400}?\(this [“\"]amendment[”\"]\)", re.IGNORECASE)
+_DATE_AMENDED = re.compile(
+    r"\b(?:Outside|End|Termination|Expiration) Date (?:is|shall be) (?:hereby )?(?:amended|extended|changed) to\b")
+AMENDED = "an amendment printed after the agreement replaces it"
+#: Another payment the acquirer can owe when the deal fails: "Regulatory Termination Fee",
+#: "Parent China Regulatory Termination Fee", "Parent No Vote Payment".
+_OTHER_FEE = re.compile(
+    r"[“\"]\s?(?:the )?(?P<name>[A-Z][\w-]*(?: [A-Z][\w-]*)*?) (?:Termination|Break-?up|No Vote) (?:Fee|Payment|Amount)"
+    r"\s?,?[”\"]")
+_ACQUIRER_PAYS = re.compile(r"^(?:Reverse|Parent|Buyer|Acquir[oe]r)\b|\b(?:Regulatory|Antitrust)\b")
+_FEE_CHANGES = re.compile(
+    r"\b(?:Reverse|Parent|Buyer|Acquir[oe]r) (?:Termination|Break-?up) (?:Fee|Payment|Amount)"
+    r" (?:will|shall) be deemed to be\b[^.;]{0,60}\$")
+NOT_ONE_FEE = "the fee is a formula, a condition or more than one amount"
+SECOND_FEE = "the acquirer can owe a second amount"
+
+
+def _amendments(text: str, after: int) -> Iterator[str]:
+    """What the document prints from each merger-agreement amendment that starts behind ``after``."""
+    return (text[m.start():] for m in _AMENDMENT.finditer(text, after))
+
+
+def _replaced(amendment: str, printed_value: str) -> bool:
+    """Whether the amendment replaces these words: ``by replacing "$24,000,000" with "$40,245,000"``."""
+    return bool(re.search(rf"\b(?:replac|delet)\w*[^.;]{{0,80}}?[“\"]{re.escape(printed_value)}", amendment))
+
+
 def _dates(folded: Folded, a: int, b: int) -> list[tuple[str, int, int]]:
     return [(iso, a + i, a + j) for iso, (i, j) in printed_dates(folded.text[a:b])]
 
@@ -320,12 +353,27 @@ def merger_agreement_date(folded: Folded, at: Span | None) -> Found | None:
     return Found(iso, [folded.span(a, b)])
 
 
-def outside_date(folded: Folded, signed: str) -> Found | None:
+def outside_date(folded: Folded, signed: str) -> Read:
     """The first deadline the agreement names "Outside Date", "End Date" or the like, as a calendar date.
 
     That is the initial date; a later extended one has the same name. "Nine months after the date
-    hereof" prints no date and stays pending.
+    hereof" prints no date and stays pending. So does a date that a later amendment in the document
+    replaces.
     """
+    text = folded.text
+    first = _named_deadline(folded, signed)
+    if first is None:
+        return None
+    iso, a, b = first
+    for amendment in _amendments(text, b):
+        restated = _named_deadline(Folded(amendment), signed) if _OUTSIDE_DATE.search(amendment) else first
+        if _replaced(amendment, text[a:b]) or _DATE_AMENDED.search(amendment) or not restated or restated[0] != iso:
+            return AMENDED
+    return Found(iso, [folded.span(a, b)])
+
+
+def _named_deadline(folded: Folded, signed: str) -> tuple[str, int, int] | None:
+    """``(ISO date, start, end)`` of the first named deadline after the signing date."""
     text = folded.text
     for m in _OUTSIDE_DATE.finditer(text):
         lo = max(0, m.start() - 330)
@@ -335,15 +383,27 @@ def outside_date(folded: Folded, signed: str) -> Found | None:
         if not dates and (means := _MEANS.match(text, m.end(), m.end() + 30)):
             dates = _dates(folded, means.end(), means.end() + 60)[:1]
         if dates and dates[-1][0] > signed:
-            iso, a, b = dates[-1]
-            return Found(iso, [folded.span(a, b)])
+            return dates[-1]
     return None
 
 
-def parent_termination_fee(folded: Folded) -> Found | None:
+def _second_fee(text: str, parties: Iterable[str]) -> bool:
+    """Whether the agreement names another amount the acquirer owes, or a day on which its fee changes.
+
+    ``parties`` are the names the opening paragraph defines. A party other than the company that has
+    a fee of its own ("Marvell Termination Fee") is the acquirer.
+    """
+    own = {p.lower() for p in parties} - {"company", "the company", "target"}
+    names = [m["name"] for m in _OTHER_FEE.finditer(text) if not _PARENT_FEE.match(m[0])]
+    return bool(_FEE_CHANGES.search(text)) or any(
+        "Company" not in n and (_ACQUIRER_PAYS.search(n) or n.lower() in own) for n in names)
+
+
+def parent_termination_fee(folded: Folded, parties: Iterable[str] = ()) -> Read:
     """The one amount the acquirer owes when the deal fails, in dollars and cents.
 
-    Two amounts, a formula ("the lesser of") or a condition leave it pending.
+    Two amounts, a formula ("the lesser of") or a condition leave it pending. So does an amount that
+    a later amendment in the document replaces.
     """
     text, found = folded.text, []
     for m in _PARENT_FEE.finditer(text):
@@ -360,11 +420,17 @@ def parent_termination_fee(folded: Folded) -> Found | None:
             continue
         near = text[a:b] if means else text[max(a, amounts[0].start() - 60):amounts[-1].end()]
         if len(amounts) > 1 or _NOT_ONE_AMOUNT.search(near):
-            return None
+            return NOT_ONE_FEE
         found.append(amounts[0])
-    amounts = {Decimal(x[1].replace(",", "")) * _SCALE[x[2]] for x in found}
-    if len(amounts) != 1:
+    if not found:
         return None
+    amounts = {Decimal(x[1].replace(",", "")) * _SCALE[x[2]] for x in found}
+    if any(_replaced(amendment, found[0][0]) for amendment in _amendments(text, found[0].end())):
+        return AMENDED
+    if len(amounts) > 1:
+        return NOT_ONE_FEE
+    if _second_fee(text, parties):
+        return SECOND_FEE
     return Found(f"{amounts.pop():.2f}", [folded.span(*found[0].span())])
 
 
@@ -395,19 +461,37 @@ REFUSED: dict[tuple[str, str], str] = {
     ("DOC-149b7222595e711b", "document_name"): "the title of an exhibit; the document is the endorsement agreement",
     ("DOC-e26b1d09695fbc94", "document_name"): "an exhibit letter, not a title",
     ("DOC-e69313c4bb90489c", "document_name"): "the heading of the second part, General Conditions",
+    ("DOC-de4b2c50ee34d69c", "document_name"): "the headline of a press release about the agreement",
+    ("DOC-e3f6015e5645a811", "document_name"): "a defined term; the title is Amendment 1 to Development Agreement",
+    ("DOC-6d218964d407becd", "document_name"): "a name used in the body; the title says Reseller Agreement",
     ("DOC-f4652c0522ecdfb9", "document_name"): "starts inside the party's name, Watchit Media",
     ("DOC-36e20574734f5f6d", "agreement_date"): "the date of a signatory's power of attorney",
     ("DOC-b1f4f7eaa602b6a9", "agreement_date"): "the day the term commences",
-    ("DOC-a41ac47e80ec56c9", "agreement_date"): "the day the agreement comes into force",
-    ("DOC-34904aee099a62c7", "agreement_date"): "the day the licence commences",
+    ("DOC-95e6370b97f1ab3e", "agreement_date"): "the effective date; the dated-as-of date is left blank",
+    ("DOC-7037a114701d153a", "agreement_date"): "the effective date; the signatures are dated 1998-12-16",
+    ("DOC-1f6e86d837280146", "agreement_date"): "the effective date; the parties executed it as of 1999-06-30",
+    ("DOC-d230628e4ad99af0", "agreement_date"): "an endorsement's effective date; it is not dated or signed",
+    ("DOC-de4b2c50ee34d69c", "agreement_date"): "the dateline of a press release about the agreement",
     ("DOC-9aea430e69313e2b", "agreement_date"): "the day the form was last updated",
     ("DOC-6b67382dcf833c5b", "agreement_date"): "signed on two dates, 2018-12-11 and 2020-01-10",
     ("DOC-0cd76becd72bd8ec", "governing_law"): "different clauses name Delaware and Illinois",
     ("DOC-79c78825d5767dc4", "governing_law"): "the law of the arbitration only",
+    ("DOC-d752cdcdcbe803e8", "governing_law"): "the law the joint venture is formed under",
     ("DOC-29f09728179ec9b8", "renewal_terms"): "how the agreement ends, not how it renews",
     ("DOC-34904aee099a62c7", "renewal_terms"): "the length of the licence, not its renewal",
     ("DOC-b90a72cd70752da5", "renewal_terms"): "the term, not its renewal",
     ("DOC-4fb6419e37bff201", "renewal_terms"): "runs until terminated; nothing renews",
+}
+
+#: Expert marks that were read against the document and stand in the wrong place or stop too early:
+#: the first and the last words of the passage that answers the field.
+REMARKED: dict[tuple[str, str], tuple[str, str]] = {
+    # CUAD marked the day the licence commences, and the day the agreement comes into force.
+    ("DOC-34904aee099a62c7", "agreement_date"): ("is entered into as of November 15, 2012", "2012"),
+    ("DOC-a41ac47e80ec56c9", "agreement_date"): ("Date: January 1, 2013", "2013"),
+    # The mark stops at "if:", before the conditions of the right to renew.
+    ("DOC-ec43cb18797f07d0", "renewal_terms"): ("Upon the expiration of the initial term",
+                                                "then current qualification and training requirements."),
 }
 
 
@@ -422,6 +506,27 @@ def _whole_words(raw: str, start: int, end: int) -> Span:
     while end < len(raw) and raw[end - 1].isalnum() and raw[end].isalnum():
         end += 1
     return start, end
+
+
+def _passage(raw: str, first: str, last: str) -> list[Span]:
+    """The span from the words ``first`` through the next words ``last``, whatever the spacing."""
+    start, end = (re.compile(r"\s+".join(map(re.escape, words.split()))) for words in (first, last))
+    a = start.search(raw)
+    b = end.search(raw, a.start()) if a else None
+    return [(a.start(), b.end())] if a and b else []
+
+
+#: The footer "Page 55 of 80" on a line of its own.
+_PAGE_FOOTER = re.compile(r"\s*\n\s*Page \d{1,3} of \d{1,3}\s*\n\s*")
+
+
+def _without_footers(raw: str, span: Span) -> list[Span]:
+    """The span in pieces that leave out the page footers inside it."""
+    spans, at = [], span[0]
+    for m in _PAGE_FOOTER.finditer(raw, *span):
+        spans.append((at, m.start()))
+        at = m.end()
+    return [*spans, (at, span[1])]
 
 
 def _marked(row: Row, category: str) -> list[Span]:
@@ -466,7 +571,7 @@ def _letters(text: str) -> str:
 _TITLE_TAIL = re.compile(r"(?:[\s,;:.]*\([^()]{0,14}|[\s,;:]+(?:is|dated|d|by)?|[\s“\"]+)$")
 
 
-def _cuad_agreement_date(raw: str, spans: Sequence[Span], answer: str) -> Found | None:
+def _cuad_agreement_date(raw: str, spans: Sequence[Span], answer: str) -> Read:
     """The expert's date, where the marked text prints the same date.
 
     CUAD took the later of two signature dates when the agreement states no date of its own. Which
@@ -474,14 +579,14 @@ def _cuad_agreement_date(raw: str, spans: Sequence[Span], answer: str) -> Found 
     """
     iso = iso_answer(answer)
     hits = [(a + i, a + j) for a, b in spans for d, (i, j) in printed_dates(raw[a:b]) if d == iso]
-    if not iso or not hits:
-        return None
+    if not hits:
+        return "the marked text does not print the date the expert answered" if iso and spans else None
     a, b = hits[0]
     around, day = _FILED.sub("", raw[max(0, a - 250):b + 250]), date.fromisoformat(iso)
     near = (date.fromisoformat(d) for d, _ in printed_dates(around))
     if (_SIGNATURE.search(around) and not _INTRODUCES_DATE.search(squash(raw[max(0, a - 250):a]) + " ")
             and any(0 < abs((d - day).days) <= 45 for d in near)):
-        return None
+        return "signed on different dates, and no date of its own"
     return Found(iso, [(a, b)])
 
 
@@ -496,7 +601,7 @@ def _joined_at_page_breaks(raw: str, spans: Sequence[Span]) -> list[list[Span]]:
     return clauses
 
 
-def _cuad_governing_law(raw: str, spans: Sequence[Span], answer: str) -> Found | None:
+def _cuad_governing_law(raw: str, spans: Sequence[Span], answer: str) -> Read:
     """The first marked sentence that says which law governs, without the forum sentences beside it.
 
     A few words ("Governing Law; Venue.") are a heading. The sentence must name the place the expert
@@ -517,9 +622,10 @@ def _cuad_governing_law(raw: str, spans: Sequence[Span], answer: str) -> Found |
         for trim in (_ENUMERATOR, _HEADING, _ENUMERATOR):
             if not head and (lead := trim.match(raw[a:b])):
                 a += lead.end()
-        value, place = printed(raw, [*head, (a, b)]), _letters(re.split(r"[,;\n]", answer)[0])
+        spans = [s for part in (*head, (a, b)) for s in _without_footers(raw, part)]
+        value, place = printed(raw, spans), _letters(re.split(r"[,;\n]", answer)[0])
         named = place and any(p in _letters(value) for p in (place, *_SAME_PLACE.get(place, ())))
-        return Found(value, [*head, (a, b)]) if named else None
+        return Found(value, spans) if named else "the marked sentence does not name the place the expert answered"
     return None
 
 
@@ -528,7 +634,7 @@ def _cuad_renewal(raw: str, spans: Sequence[Span], answer: str) -> Found | None:
     if not (spans and answer.strip()):
         return None
     *head, (a, b) = spans
-    spans = [*head, (a, _full_stop(raw, b))]
+    spans = [s for part in (*head, (a, _full_stop(raw, b))) for s in _without_footers(raw, part)]
     return Found(printed(raw, spans), spans)
 
 
@@ -549,15 +655,22 @@ _CUAD_FIELDS = {
 # Writing the labels
 # ---------------------------------------------------------------------------
 
-def _publish(edits: Edits, row: Row, field: str, found: Found | None, done: Counter[str], *, rule: str, reason: str,
+def _publish(edits: Edits, row: Row, field: str, found: Read, done: Counter[str], *, rule: str, reason: str,
              basis: str = "rule", signer: str = "") -> None:
-    """Write ``found``, or ``pending_annotation`` when there is none or it holds a blank or a redaction."""
-    text = " ".join(found.value) if found and isinstance(found.value, list) else found.value if found else ""
-    if found and not _REDACTED.search(text):
-        edits.set(row, field, found.value, rule=rule, reason=reason, basis=basis, signer=signer, spans=found.spans)
-        done[field] += 1
-    elif is_blank(gt(row).get(field)):
-        edits.set(row, field, "", PENDING, rule=rule, reason="no answer that the document supports")
+    """Write ``found``, or ``pending_annotation`` with the reason why. A cell a person decided stays as it is.
+
+    A value that holds a blank or a redaction is not published.
+    """
+    if decided(edits, str(row["document_id"]), field):
+        return
+    if isinstance(found, Found):
+        if not _REDACTED.search(" ".join(found.value) if isinstance(found.value, list) else found.value):
+            edits.set(row, field, found.value, rule=rule, reason=reason, basis=basis, signer=signer, spans=found.spans)
+            done[field] += 1
+            return
+        found = "the answer holds a blank or a redaction"
+    if is_blank(gt(row).get(field)):
+        edits.set(row, field, "", PENDING, rule=rule, reason=found or "no answer that the document supports")
 
 
 def _is_cuad(row: Row) -> bool:
@@ -577,8 +690,11 @@ def label_contracts(edits: Edits, master: Iterable[Mapping[str, str]]) -> Counte
         if expert is None:
             raise ValueError(f"{row['document_id']}: {row['filename']} is not in the CUAD master clauses")
         for field, (category, column, read) in _CUAD_FIELDS.items():
-            refused = (str(row["document_id"]), field) in REFUSED
-            found = None if refused else read(str(row["doc_text"]), _marked(row, category), expert[column])
+            raw, cell = str(row["doc_text"]), (str(row["document_id"]), field)
+            marks = _passage(raw, *REMARKED[cell]) if cell in REMARKED else _marked(row, category)
+            found = read(raw, marks, expert[column])
+            if cell in REFUSED:
+                found = f"the expert mark was refused: {REFUSED[cell]}"
             _publish(edits, row, field, found, done, rule="cuad_expert_answer", basis="expert",
                      reason=f"CUAD {category}")
     return done
@@ -591,8 +707,9 @@ def label_ex10(edits: Edits) -> Counter[str]:
         if row["expected"] != "contract" or _is_cuad(row):
             continue
         for field in CONTRACT_FIELDS:
-            law = field == "governing_law"
-            found = governing_law_sentence(str(row["doc_text"]), one_place=True) if law else None
+            found: Read = "not attempted: EX-10 exhibits have no expert answers"
+            if field == "governing_law":
+                found = governing_law_sentence(str(row["doc_text"]), one_place=True)
             _publish(edits, row, field, found, done, rule="printed_in_document",
                      reason="the one sentence naming the governing law")
     return done
@@ -716,7 +833,7 @@ def maud_answer_rows(rows: Sequence[Row], maud: Iterable[Mapping[str, str]]) -> 
             out.append({
                 "document_id": doc, "filename": row["filename"], "split": row["split"],
                 "contract_name": m["contract_name"], "category": m["category"], "text_type": m["text_type"],
-                "question": m["question"], "subquestion": "" if m["subquestion"] == "<NONE>" else m["subquestion"],
+                "maud_question": m["question"], "subquestion": "" if m["subquestion"] == "<NONE>" else m["subquestion"],
                 "answer": m["answer"], "excerpt": excerpt,
                 "excerpt_start": spans[0][0] if spans else -1, "excerpt_end": spans[-1][1] if spans else -1,
                 "excerpt_found": whole, "excerpt_spans": [{"start": a, "end": b} for a, b in spans],
@@ -741,14 +858,8 @@ def cuad_clause_rows(rows: Sequence[Row]) -> list[dict[str, Any]]:
     return out
 
 
-def _subclass_proposals(path: Path) -> dict[str, dict[str, str]]:
-    with path.open(encoding="utf-8", newline="") as fh:
-        return {r["document_id"]: r for r in csv.DictReader(fh)
-                if r["field"] == "expected_subclass" and r["doc_class"] == "merger_agreement"}
-
-
 def _consideration(edits: Edits, row: Row, answers: Sequence[Mapping[str, str]], proposal: Mapping[str, str] | None,
-                   ) -> tuple[Found | None, str, str]:
+                   ) -> tuple[Read, str, str]:
     """``(found, basis, signer)`` of ``merger_consideration``.
 
     A subclass that a person signed (or a preview proposes) decides it. Otherwise the MAUD expert must
@@ -760,44 +871,80 @@ def _consideration(edits: Edits, row: Row, answers: Sequence[Mapping[str, str]],
         quote = _letters(proposal["evidence"]) if proposal else ""
         letters = _Letters(raw)
         at = _place(letters.text, quote, 0, len(letters.text)) if quote else None
-        found = Found(subclass, [letters.span(*at)]) if at and subclass in _CONSIDERATION.values() else None
+        found: Read = Found(subclass, [letters.span(*at)]) if at else "the quote is not in the document"
+        if subclass not in _CONSIDERATION.values():
+            found = f"the subclass {subclass!r} is no type of consideration that MAUD has"
         return found, basis, signer if basis == "signed" else ""
-    decided = proposal is None or (proposal["decision"].strip().lower() == "reject" and proposal["decided_by"].strip())
     expert = next((m for m in answers if m["question"] == _CONSIDERATION_QUESTION), None)
-    if not decided or expert is None or _CONSIDERATION.get(expert["answer"]) != subclass:
-        return None, "expert", ""
+    if proposal and not proposal["decided_by"]:
+        return "an undecided proposal disputes the subclass", "expert", ""
+    if expert is None:
+        return "MAUD has no answer on the type of consideration", "expert", ""
+    if _CONSIDERATION.get(expert["answer"]) != subclass:
+        return "the expert answer differs from the subclass", "expert", ""
     spans, _ = _excerpt_spans(_Letters(raw), expert["text"])
-    return (Found(subclass, spans) if spans else None), "expert", ""
+    return Found(subclass, spans) if spans else "the expert's excerpt is not in the document", "expert", ""
 
 
-def label_mergers(edits: Edits, maud: Iterable[Mapping[str, str]], proposals: Path = PROPOSALS_CSV) -> Counter[str]:
+def _correct_clause_map(edits: Edits, row: Row, records: Iterable[Mapping[str, str]]) -> bool:
+    """Set each ``maud_clause_labels`` entry that MAUD's ``main`` record contradicts to the main answer.
+
+    The map holds one answer per clause type and does not say to which question. An entry is wrong
+    only if no main record of that type gives its answer, and a question to which another record gives
+    it has a different main answer. Wording that no record holds is the map's own and stays.
+    """
+    clauses, wrong = json.loads(gt(row).get("maud_clause_labels") or "{}"), []
+    for kind, entry in clauses.items():
+        asked = [m for m in records if m["text_type"] == kind]
+        main = {(m["question"], m["subquestion"]): m for m in asked if m["data_type"] == "main"}
+        if entry["answer"] in {m["answer"] for m in main.values()}:
+            continue
+        right = {q: main[q] for m in asked if m["answer"] == entry["answer"]
+                 and (q := (m["question"], m["subquestion"])) in main}
+        if len(right) == 1:
+            [m] = right.values()
+            entry |= {"answer": m["answer"], "label_idx": m["label"], "excerpt_chars": len(m["text"])}
+            wrong.append(kind)
+    return bool(wrong) and edits.set(
+        row, "maud_clause_labels", clauses, rule="maud_main_record", basis="expert",
+        reason=f"MAUD's main record answers otherwise: {', '.join(wrong)}")
+
+
+def label_mergers(edits: Edits, maud: Iterable[Mapping[str, str]], proposals: Iterable[Mapping[str, str]],
+                  ) -> Counter[str]:
     """Label the merger agreements; return the values written per field.
 
-    Run it after the signed corrections and the proposals: ``merger_consideration`` follows a subclass
-    they set.
+    ``proposals`` is the loaded proposal sheet. Run this after it is applied: ``merger_consideration``
+    follows a subclass it sets.
     """
+    maud = list(maud)
     mergers = [r for r in edits.rows if r["expected"] == "merger_agreement"]
-    records, open_rows = _maud_records(mergers, maud), _subclass_proposals(proposals)
+    answers, every = _maud_records(mergers, maud), defaultdict(list)
+    for m in maud:
+        every[m["contract_name"]].append(m)
+    subclass_rows = {p["document_id"]: p for p in proposals if p["field"] == "expected_subclass"}
     done: Counter[str] = Counter()
     for row in mergers:
         doc, raw = str(row["document_id"]), str(row["doc_text"])
         folded = Folded(raw)
         at = _preamble(folded.text)
+        named = _parties(folded, at) if at else []
         signed = merger_agreement_date(folded, at)
-        found: dict[str, Found | None] = {
+        found: dict[str, Read] = {
             "document_name": merger_title(folded),
             "agreement_date": signed,
             "governing_law": governing_law_sentence(raw, one_place=False),
             "outside_date": outside_date(folded, signed.value) if signed else None,
-            "parent_termination_fee": parent_termination_fee(folded),
-            **(merger_parties(folded, at) if at else {}),
+            "parent_termination_fee": parent_termination_fee(folded, [alias for alias, _ in named]),
+            **merger_parties(named),
         }
         for field in MERGER_FIELDS[:-1]:
             _publish(edits, row, field, found.get(field), done, rule="printed_in_document",
                      reason=f"{field} as the agreement prints it")
-        consideration, basis, signer = _consideration(edits, row, records[doc], open_rows.get(doc))
+        consideration, basis, signer = _consideration(edits, row, answers[doc], subclass_rows.get(doc))
         _publish(edits, row, "merger_consideration", consideration, done, basis=basis, signer=signer,
                  rule="maud_expert_answer" if basis == "expert" else "subclass_decision",
                  reason="MAUD type of consideration, equal to the subclass" if basis == "expert"
                  else "follows the subclass decided on the proposal sheet")
+        done["maud_clause_labels"] += _correct_clause_map(edits, row, every[str(row["metadata"]["contract"])])
     return done

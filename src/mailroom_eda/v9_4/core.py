@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 POPULATED = "populated"
@@ -20,6 +20,9 @@ CODES = (POPULATED, ABSENT, PENDING, NOT_APPLICABLE)
 #: from an upstream human annotation. ``signed``: a person signed this exact cell.
 #: ``preview``: an unsigned proposal, applied only in a preview build that cannot be published.
 BASES = ("rule", "expert", "signed", "preview")
+#: Provenance of a cell a person decided or a proposal set. ``kept:<signer>``: a person rejected the
+#: proposal for it, so the published value stays; nothing changed, so the change log has no entry.
+DECIDED = ("signed:", "preview:", "kept:")
 
 Row = dict[str, Any]
 
@@ -82,7 +85,7 @@ class Edits:
         self.changes: list[Change] = []
         #: (document_id, field) -> [{"start", "end", "text"}] with text == doc_text[start:end]
         self.evidence: dict[tuple[str, str], list[dict[str, Any]]] = {}
-        #: (document_id, field) -> "<basis>:<rule>" of the last change that set a value
+        #: (document_id, field) -> "<basis>:<signer or rule>" of the last change, or "kept:<signer>"
         self.provenance: dict[tuple[str, str], str] = {}
 
     def set(self, row: Row, field: str, value: Any, code: str | None = None, *, rule: str, reason: str,
@@ -158,16 +161,31 @@ class Edits:
             top, as_cell(old), new, old_code, code, basis, rule, reason, signer))
 
     def net_changes(self) -> list[Change]:
-        """One record per changed cell: first old value to last new value, no-ops dropped."""
+        """One record per changed cell: first old value to last new value, no-ops dropped.
+
+        The record names the last write. When that is a rule that changed only the presence code, and
+        something other than a rule wrote the value, it names the writer of the value instead.
+        """
         first: dict[tuple[str, str, bool], Change] = {}
         last: dict[tuple[str, str, bool], Change] = {}
+        valued: dict[tuple[str, str, bool], Change] = {}
         for c in self.changes:
             k = (c.document_id, c.field, c.top)
             first.setdefault(k, c)
             last[k] = c
+            if c.old != c.new:
+                valued[k] = c
         out = []
         for k, c in last.items():
-            f = first[k]
+            f, by = first[k], valued.get(k, c)
+            if by.basis == "rule" or c.basis != "rule":
+                by = c
             if (f.old, f.old_presence) != (c.new, c.new_presence):
-                out.append(Change(**{**asdict(c), "old": f.old, "old_presence": f.old_presence}))
+                out.append(replace(c, old=f.old, old_presence=f.old_presence, basis=by.basis, rule=by.rule,
+                                   reason=by.reason, signer=by.signer))
         return sorted(out, key=lambda c: (c.document_id, c.top, c.field))
+
+
+def decided(edits: Edits, doc: str, field: str) -> bool:
+    """Whether a person decided this cell, or a preview proposal set it: no rule may overwrite it."""
+    return edits.provenance.get((doc, field), "").startswith(DECIDED)

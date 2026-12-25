@@ -94,7 +94,7 @@ def stage(root, *, configs=card.CONFIGS):
 
 
 def proposal(**over):
-    return {"doc_class": "contract", "field": "expected_subclass", "split": "train", "decision": "", "decided_by": "",
+    return {"document_id": "DOC-1", "doc_class": "contract", "field": "expected_subclass", "split": "train", "decision": "", "decided_by": "",
             **over}
 
 
@@ -161,7 +161,7 @@ def test_every_number_on_the_card_and_in_the_changelog_follows_the_facts(tmp_pat
     assert typed_numbers(card._changelog_entry, facts) == []
     preview = {**facts, "preview": True, "unsigned": 3}
     assert typed_numbers(card.render_card, preview) == []
-    decided = {**facts, "proposals": {**facts["proposals"], "open": 0, "accepted": 4, "rejected": 2}}
+    decided = {**facts, "proposals": {**facts["proposals"], "open": 0, "accepted": 4, "amended": 3, "rejected": 2}}
     assert typed_numbers(card._proposals, decided) == []
 
 
@@ -260,10 +260,54 @@ def test_labels_to_read_with_care_are_counted(tmp_path):
 
 def test_a_merger_labeled_other_without_an_expert_answer_is_not_expert(tmp_path):
     edits = Edits(rows())
-    assert facts_of(tmp_path / "a", edits)["coverage"]["merger_agreement"]["expected_subclass"]["origins"] == {"rule": 1}
+    assert facts_of(tmp_path / "a", edits)["coverage"]["merger_agreement"]["expected_subclass"]["origins"] == {"fallback": 1}
     row = next(r for r in edits.rows if r["source_corpus"] == "maud")
     row["gt_fields"]["maud_clause_labels"] = '{"Type of Consideration": {"answer": "All Cash"}}'
     assert facts_of(tmp_path / "b", edits)["coverage"]["merger_agreement"]["expected_subclass"]["origins"] == {"expert": 1}
+
+
+def test_a_merger_subclass_a_person_confirmed_is_theirs(tmp_path):
+    edits = Edits(rows())
+    row = next(r for r in edits.rows if r["source_corpus"] == "maud")
+    edits.provenance[row["document_id"], "expected_subclass"] = "kept:AB"
+    facts = facts_of(tmp_path, edits)
+    assert facts["coverage"]["merger_agreement"]["expected_subclass"]["origins"] == {"signed": 1}
+    assert facts["fallback"] == {"all": 0, "test": 0}
+
+
+def test_a_decided_merger_consideration_decides_the_equal_subclass(tmp_path):
+    edits = Edits(rows())
+    row = next(r for r in edits.rows if r["source_corpus"] == "maud")
+    edits.set(row, "merger_consideration", row["expected_subclass"], rule="r", reason="why", basis="signed", signer="AB")
+    assert facts_of(tmp_path, edits)["coverage"]["merger_agreement"]["expected_subclass"]["origins"] == {"signed": 1}
+
+
+def test_a_vague_loss_day_is_one_the_form_line_does_not_print():
+    def claim(line, day="2025-01-03", sub="property"):
+        return {"doc_text": f"Claim\n{line}\n", "expected_subclass": sub, "gt_fields": {"date_of_loss": day}}
+
+    assert card._vague_loss_day(claim("Date of Loss: early January 2025"))
+    assert not card._vague_loss_day(claim("Date of Loss: approximately January 3, 2025"))
+    assert not card._vague_loss_day(claim("**Date of Loss:** 2025-01-03 or later"))
+    assert not card._vague_loss_day(claim("Date of Loss: early January 2025", sub="auto"))
+
+
+def test_spans_that_overlap_and_columns_that_never_change_are_named(tmp_path):
+    root = stage(tmp_path)
+    spans = pa.table({"document_id": ["A", "A", "A", "B"], "category": ["x", "x", "y", "x"],
+                      "start": [0, 5, 5, 0], "end": [9, 12, 6, 3]})
+    pq.write_table(spans, root / "parquet" / "cuad_clauses" / "train" / "train-00000-of-00001.parquet")
+    assert card._marks(root) == {"spans": 4, "overlap": 1}
+    same = pa.table({"document_id": ["A"], "prompt": [""]})
+    for s in ("train", "test"):
+        pq.write_table(same, root / "parquet" / "ground_truth" / s / f"{s}-00000-of-00001.parquet")
+    assert card._constant_columns(root) == ["document_id", "prompt"]
+
+
+def test_a_preview_is_not_cited_as_the_release(tmp_path):
+    facts = facts_of(tmp_path)
+    assert "version      = {v9.4}" in card.render_card(facts)
+    assert "version      = {v9.4 preview, not a release}" in card.render_card({**facts, "preview": True})
 
 
 def test_personal_data_is_counted_and_never_located(tmp_path):
@@ -420,6 +464,8 @@ def test_unsigned_proposals_are_said_to_be_left_out(tmp_path):
     done = [proposal(decision="accept", decided_by="AB"), proposal(decision="reject", decided_by="AB")]
     text = card.render_card(facts_of(tmp_path / "b", proposals=done))
     assert "1 accepted and now in the labels, 1 rejected" in text and "signed by nobody" not in text
+    done.append(proposal(decision="amend", decided_by="AB"))
+    assert "1 given another value by that person, 1 rejected" in card.render_card(facts_of(tmp_path / "c", proposals=done))
 
 
 def test_a_preview_warns_before_anything_else(tmp_path):
@@ -497,12 +543,15 @@ def test_facts_of_the_real_stage(tmp_path):
     assert facts["coverage"]["correspondence"]["keywords"]["origins"] == {"person": 96}
     assert facts["coverage"]["correspondence"]["subject_matter"]["origins"] == {"person": 96}
     assert facts["base_joined"] == 162 and facts["models"] == ["deepseek-chat"]
-    assert facts["coverage"]["merger_agreement"]["expected_subclass"]["origins"] == {"expert": 95, "rule": 56}
+    assert facts["coverage"]["merger_agreement"]["expected_subclass"]["origins"] == {"expert": 95, "fallback": 56}
     limits = facts["limits"]
     assert (limits["emails_phone"], limits["emails_password"], limits["unclaused_contracts"]) == (339, 5, 89)
     assert (limits["claims_builder_lines"], limits["claims_one_outcome"], limits["prompts"]) == (950, 950, 0)
     assert limits["claims_described"] == 778  # all 750 CMS and BDR claims, and 28 of the 200 property ones
     assert facts["plumbing"]["bundles"]["printed"] == facts["plumbing"]["streams"]["printed"] == 40
+    # every field labeled for the first time has a line that says what it holds
+    assert set(card.NEW_FIELDS) >= {f for fields in facts["coverage"].values() for f, n in fields.items()
+                                    if n["now"] and not n["before"]}
     assert facts["proposals"]["open"] == sum(not (p["decision"] and p["decided_by"]) for p in sheet)
     # a classifier that never reads for meaning gets nearly every class right
     base = facts["baselines"]["class"]

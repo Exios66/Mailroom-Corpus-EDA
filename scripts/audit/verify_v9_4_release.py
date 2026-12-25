@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Re-derive every gate of the v9.4 release candidate from its files (``mailroom_eda.v9_4.verify``).
 
-Exit 0 when all gates hold; ``--require-publish-ready`` also needs every proposal decided.
+Exit 0 when all gates hold; ``--require-publish-ready`` also needs every proposal decided
+and a release date in the changelog.
 """
 from __future__ import annotations
 
@@ -27,7 +28,9 @@ def main() -> int:
     result = verify.verify_release_stage(args.out, args.stage)
     for name, verdict in result["gates"].items():
         print(f"{name:22s} {verdict}")
-    print(f"{'publish_ready':22s} {result['publish_ready']}" + (f" ({'; '.join(result['blocking'])})" if result["blocking"] else ""))
+    print(f"{'publish_ready':22s} {result['publish_ready']}")
+    for why in result["blocking"]:
+        print(f"{'':22s} {why}")
     return 0 if result["publish_ready"] or not args.require_publish_ready else 1
 
 

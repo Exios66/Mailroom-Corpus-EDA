@@ -1,7 +1,6 @@
 """Contract and merger labels from the CUAD and MAUD expert answers: small rows per rule, then the real stage."""
 from __future__ import annotations
 
-import csv
 import json
 from collections import Counter
 from typing import Any
@@ -10,7 +9,7 @@ import pytest
 
 from mailroom_eda.config import ROOT
 from mailroom_eda.v9_4 import expert_labels as X
-from mailroom_eda.v9_4 import sources
+from mailroom_eda.v9_4 import signed, sources, tables
 from mailroom_eda.v9_4.core import ABSENT, PENDING, POPULATED, Edits, presence
 
 STAGE = ROOT / "data" / "v9_4" / "stage" / "ground_truth_hardened.jsonl"
@@ -78,6 +77,13 @@ def test_a_cut_title_is_completed_and_its_tail_dropped():
     assert gt["document_name"] == "SUPPLY AGREEMENT"
 
 
+def test_a_zero_width_character_is_not_part_of_the_value():
+    clause = "This Agreement renews under sub\u200b sections 1 and 2."
+    gt, edits = cuad(clause, {"Renewal Term": [clause]}, {"Renewal Term": "1 year"})
+    assert gt["renewal_terms"] == "This Agreement renews under sub sections 1 and 2."
+    assert edits.evidence["DOC-1", "renewal_terms"][0]["text"] == clause
+
+
 def test_titles_on_adjacent_lines_are_one_and_titles_apart_are_two():
     marks = {"Document Name": ["AMENDMENT NO. 1", "SUPPLY AGREEMENT"]}
     answer = {"Document Name": "AMENDMENT NO. 1\n\nSUPPLY AGREEMENT"}
@@ -120,6 +126,21 @@ def test_governing_law_goes_on_after_a_page_break():
     gt, edits = cuad(f"{head}\n\n12\n\n{tail}", {"Governing Law": [head, tail]}, {"Governing Law": "Ohio"})
     assert gt["governing_law"] == f"{head} {tail}"
     assert len(edits.evidence["DOC-1", "governing_law"]) == 2
+
+
+def test_a_page_footer_is_not_part_of_the_sentence():
+    mark = "This Agreement is governed by the laws of Ohio, and under\n\nPage 55 of 80\n\n\nOhio law this holds."
+    gt, edits = cuad(mark, {"Governing Law": [mark]}, {"Governing Law": "Ohio"})
+    assert gt["governing_law"] == "This Agreement is governed by the laws of Ohio, and under Ohio law this holds."
+    assert [e["text"][-5:] for e in edits.evidence["DOC-1", "governing_law"]] == ["under", "olds."]
+
+
+@pytest.mark.parametrize("number", ["74 ", "-74- ", ""])
+def test_a_page_break_splits_the_governing_law_sentence(number):
+    raw = LAW.replace("laws of", f"{number}________________ laws of")
+    found = X.governing_law_sentence(f"The end. {raw} End.", one_place=False)
+    assert found.value == LAW
+    assert len(found.spans) == 2
 
 
 @pytest.mark.parametrize(("mark", "answer"), [
@@ -178,12 +199,65 @@ def test_an_empty_cuad_category_is_pending_never_absent():
     assert {f: presence(edits.rows[0])[f] for f in X.CONTRACT_FIELDS} == dict.fromkeys(X.CONTRACT_FIELDS, PENDING)
 
 
+def why(edits: Edits, field: str) -> str:
+    """The reason on the change log's last entry for the field."""
+    return [c.reason for c in edits.changes if c.field == field][-1]
+
+
 def test_a_refused_mark_is_not_published():
     doc, field = "DOC-e26b1d09695fbc94", "document_name"
     assert (doc, field) in X.REFUSED
     marks, answers = {"Document Name": ["EXHIBIT 'B'"]}, {"Document Name": "EXHIBIT 'B'"}
-    assert cuad("EXHIBIT 'B' text", marks, answers, doc=doc)[0][field] == ""
+    gt, edits = cuad("EXHIBIT 'B' text", marks, answers, doc=doc)
+    assert (gt[field], why(edits, field)) == ("", "the expert mark was refused: an exhibit letter, not a title")
     assert cuad("EXHIBIT 'B' text", marks, answers)[0][field] == "EXHIBIT 'B'"
+
+
+def test_a_corrected_mark_reads_the_passage_that_answers():
+    text = "Commencing: November 15, 2012. This Agreement is entered\ninto as of November 15, 2012 between"
+    marks, answers = {"Agreement Date": ["November 15, 2012"]}, {"Agreement Date": "11/15/12"}
+    gt, edits = cuad(text, marks, answers, doc="DOC-34904aee099a62c7")
+    assert gt["agreement_date"] == "2012-11-15"
+    assert edits.evidence["DOC-34904aee099a62c7", "agreement_date"][0]["start"] == text.rindex("November")
+    assert cuad("The passage is gone.", {}, answers, doc="DOC-34904aee099a62c7")[0]["agreement_date"] == ""
+
+
+def test_no_cell_is_both_refused_and_corrected():
+    assert not X.REFUSED.keys() & X.REMARKED.keys()
+
+
+@pytest.mark.parametrize(("text", "answer", "reason"), [
+    ("Nothing", "", "no answer that the document supports"),
+    ("dated as of [***] 2014", "", "no answer that the document supports"),
+    ("dated May 8, 2014", "5/18/14", "the marked text does not print the date the expert answered"),
+    ("/s/ Ann Lee May 8, 2014 /s/ Bo Ray May 9, 2014", "5/8/14", "signed on different dates, and no date of its own"),
+])
+def test_a_pending_date_says_why(text, answer, reason):
+    _, edits = cuad(text, {"Agreement Date": [text] if answer else []}, {"Agreement Date": answer})
+    assert why(edits, "agreement_date") == reason
+
+
+def test_a_redacted_answer_says_so():
+    law = "This Agreement is governed by the laws of [***], not Texas."
+    _, edits = cuad(law, {"Governing Law": [law]}, {"Governing Law": "Texas"})
+    assert why(edits, "governing_law") == "the answer holds a blank or a redaction"
+
+
+@pytest.mark.parametrize("provenance", ["signed:AB", "preview:label_proposal", "kept:AB"])
+def test_a_decided_cell_is_not_touched(provenance):
+    """Neither a value nor the pending code replaces what a person decided."""
+    for cls, corpus, text in (("contract", "cuad", LAW), ("contract", "sec_edgar", LAW),
+                              ("merger_agreement", "maud", MERGER)):
+        marks = {"Governing Law": [LAW]} if cls == "contract" else {}
+        row = make_row(text, cls=cls, corpus=corpus, contract="contract_1", marks=marks)
+        edits = Edits([row])
+        fields = X.CONTRACT_FIELDS if cls == "contract" else X.MERGER_FIELDS
+        edits.provenance |= {("DOC-1", f): provenance for f in fields}
+        columns = dict.fromkeys((column for _, column, _ in X._CUAD_FIELDS.values()), "Texas")
+        X.label_contracts(edits, [{"Filename": "DOC-1.pdf"} | columns])
+        X.label_ex10(edits)
+        X.label_mergers(edits, [maud()], [])
+        assert not edits.changes
 
 
 def test_a_contract_missing_from_the_master_file_raises():
@@ -194,8 +268,10 @@ def test_a_contract_missing_from_the_master_file_raises():
 def test_ex10_governing_law():
     def label(text: str) -> str:
         row = make_row(text, corpus="sec_edgar")
-        X.label_ex10(Edits([row]))
+        edits = Edits([row])
+        X.label_ex10(edits)
         assert presence(row)["document_name"] == PENDING
+        assert why(edits, "document_name") == "not attempted: EX-10 exhibits have no expert answers"
         return row["gt_fields"]["governing_law"]
 
     assert label(f"The end. 9. Governing Law. {LAW} The parties submit to the courts of Texas.") == LAW
@@ -227,21 +303,15 @@ def maud(answer: str = "All Cash", *, text: str = "converted into the right to r
             "category": "General Information", "id": "1"} | changes
 
 
-def merger(text: str = MERGER, subclass: str = "all_cash", answer: str = "All Cash", tmp=None,
+def merger(text: str = MERGER, subclass: str = "all_cash", answer: str = "All Cash",
            proposals: tuple[dict[str, str], ...] = (), decide: tuple[str, str] | None = None) -> tuple[dict[str, str], Edits]:
     row = make_row(text, cls="merger_agreement", corpus="maud", subclass=subclass, contract="contract_1")
     edits = Edits([row])
     if decide:
         edits.set_top(row, "expected_subclass", decide[0], rule="label_proposal", reason="r", basis=decide[1],
                       signer="AB" if decide[1] == "signed" else "")
-    sheet = tmp / "proposals.csv" if tmp else X.PROPOSALS_CSV
-    if tmp:
-        with sheet.open("w", encoding="utf-8", newline="") as fh:
-            out = csv.DictWriter(fh, ["document_id", "field", "doc_class", "gold_now", "evidence", "decision",
-                                      "decided_by"])
-            out.writeheader()
-            out.writerows({"document_id": "DOC-1", "field": "expected_subclass", "doc_class": "merger_agreement",
-                           "evidence": "right to receive $10.00\nin cash"} | p for p in proposals)
+    sheet = [{"document_id": "DOC-1", "field": "expected_subclass", "decision": "", "decided_by": "",
+              "evidence": "right to receive $10.00\nin cash"} | p for p in proposals]
     X.label_mergers(edits, [maud(answer)], sheet)
     return row["gt_fields"], edits
 
@@ -275,6 +345,53 @@ def test_merger_fields_that_stay_pending(old, new, field):
     assert presence(edits.rows[0])[field] == PENDING
 
 
+AMENDMENT = (
+    " AMENDMENT NO. 1 TO AGREEMENT AND PLAN OF MERGER This Amendment No. 1, dated as of June 1, 2021 (this "
+    "“Amendment”), is made by the parties. {} Except as amended, the Agreement stays in force.")
+
+
+@pytest.mark.parametrize(("change", "field"), [
+    ("Section 7 is amended by replacing the reference to “December 1, 2021” with “January 31, 2022”.", "outside_date"),
+    ("The Outside Date is amended to be January 31, 2022.", "outside_date"),
+    ("Section 7 is restated: “on or before January 31, 2022 (the “Outside Date”)”.", "outside_date"),
+    ("Section 7 is restated: “the date the parties agree on (the “Outside Date”)”.", "outside_date"),
+    ("Section 8 shall be amended to replace “$5,000,000” with “$7,000,000”.", "parent_termination_fee"),
+])
+def test_a_term_that_a_later_amendment_replaces_is_pending(change, field):
+    gt, edits = merger(MERGER + AMENDMENT.format(change))
+    other = {"outside_date": "parent_termination_fee", "parent_termination_fee": "outside_date"}[field]
+    assert (gt[field], why(edits, field)) == ("", X.AMENDED)
+    assert gt[other]
+
+
+@pytest.mark.parametrize("text", [
+    MERGER + AMENDMENT.format("Section 2 is amended by replacing “$10.00” with “$12.00”."),
+    MERGER + AMENDMENT.format("Section 7 is restated: “on or before December 1, 2021 (the “Outside Date”)”."),
+    MERGER + AMENDMENT.format("The Outside Date is amended to be May 1, 2022.").replace("PLAN OF MERGER", "RIGHTS"),
+])
+def test_an_amendment_of_something_else_changes_nothing(text):
+    gt, _ = merger(text)
+    assert (gt["outside_date"], gt["parent_termination_fee"]) == ("2021-12-01", "5000000.00")
+
+
+@pytest.mark.parametrize(("second", "pending"), [
+    ("Parent shall pay $9,000,000 (the “Regulatory Termination Fee”).", True),
+    ("“Parent China Regulatory Termination Fee” means $9,000,000.", True),
+    ("Parent shall pay $3,000,000 (the “Parent No Vote Payment”).", True),
+    ("After November 1, 2021, the Parent Termination Fee will be deemed to be an amount equal to $6,000,000.", True),
+    ("Big shall pay $9,000,000 (the “Big Termination Fee”).", True),
+    ("The Company shall pay $9,000,000 (the “Company Termination Fee”).", False),
+    ("The Company shall pay $9,000,000 (the “Company Regulatory Termination Fee”).", False),
+    ("The Company owes a former buyer $9,000,000 (the “Oldco Termination Fee”).", False),
+    ("Parent shall pay the costs (the “Parent Expense Payment”).", False),
+])
+def test_a_second_amount_the_acquirer_can_owe_leaves_the_fee_pending(second, pending):
+    named = MERGER.replace("(“Parent”)", "(“Big”)") if "Big" in second else MERGER
+    gt, edits = merger(f"{named} {second}")
+    assert gt["parent_termination_fee"] == ("" if pending else "5000000.00")
+    assert (why(edits, "parent_termination_fee") == X.SECOND_FEE) is pending
+
+
 def test_an_unreadable_merger_sub_voids_the_whole_list():
     second = "(“Merger Sub”), {} a Delaware corporation (“Merger Sub II”), and Small Inc., a"
     two = MERGER.replace("(“Merger Sub”), and Small Inc., a", second)
@@ -282,30 +399,68 @@ def test_an_unreadable_merger_sub_voids_the_whole_list():
     assert merger(two.format("wholly owned by Parent,"))[0]["merger_sub"] == ""
 
 
-@pytest.mark.parametrize(("subclass", "answer", "proposals", "published"), [
-    ("all_cash", "All Cash", (), "all_cash"),
-    ("other", "All Cash", (), ""),
-    ("all_stock", "All Cash", (), ""),
-    ("all_cash", "All Cash", ({"gold_now": "all_stock"},), ""),
-    ("all_cash", "All Cash", ({"gold_now": "all_stock", "decision": "reject"},), ""),
-    ("all_cash", "All Cash", ({"gold_now": "all_stock", "decision": "reject", "decided_by": "AB"},), "all_cash"),
+DISPUTED = "an undecided proposal disputes the subclass"
+DIFFERS = "the expert answer differs from the subclass"
+
+
+@pytest.mark.parametrize(("subclass", "answer", "proposals", "published", "reason"), [
+    ("all_cash", "All Cash", (), "all_cash", ""),
+    ("other", "All Cash", (), "", DIFFERS),
+    ("all_stock", "All Cash", (), "", DIFFERS),
+    ("all_cash", "All Cash", ({"gold_now": "all_stock"},), "", DISPUTED),
+    ("all_cash", "All Cash", ({"gold_now": "all_stock", "decision": "reject", "decided_by": "AB"},), "all_cash", ""),
+    ("other", "All Cash", ({"gold_now": "all_stock", "decision": "reject", "decided_by": "AB"},), "", DIFFERS),
+    ("all_cash", "All Cash", ({"gold_now": "x", "field": "document_name"},), "all_cash", ""),
 ])
-def test_consideration_needs_the_expert_the_subclass_and_no_open_proposal(tmp_path, subclass, answer, proposals, published):
-    gt, _ = merger(subclass=subclass, answer=answer, proposals=proposals, tmp=tmp_path)
+def test_consideration_needs_the_expert_the_subclass_and_no_open_proposal(
+        subclass, answer, proposals, published, reason):
+    gt, edits = merger(subclass=subclass, answer=answer, proposals=proposals)
     assert gt["merger_consideration"] == published
+    assert published or why(edits, "merger_consideration") == reason
 
 
 @pytest.mark.parametrize(("basis", "provenance"), [("signed", "signed:AB"), ("preview", "preview:subclass_decision")])
-def test_consideration_follows_a_decided_subclass(tmp_path, basis, provenance):
-    proposal = {"gold_now": "all_cash"}
-    gt, edits = merger(subclass="all_stock", answer="All Stock", proposals=(proposal,), decide=("all_cash", basis),
-                       tmp=tmp_path)
+def test_consideration_follows_a_decided_subclass(basis, provenance):
+    proposal = {"gold_now": "all_cash"} | ({"decision": "accept", "decided_by": "AB"} if basis == "signed" else {})
+    gt, edits = merger(subclass="all_stock", answer="All Stock", proposals=(proposal,), decide=("all_cash", basis))
     assert gt["merger_consideration"] == "all_cash"
     assert edits.provenance["DOC-1", "merger_consideration"] == provenance
     assert edits.evidence["DOC-1", "merger_consideration"][0]["text"] == "right to receive $10.00 in cash"
     gt, _ = merger(subclass="all_stock", proposals=(proposal | {"evidence": "not printed anywhere"},),
-                   decide=("all_cash", basis), tmp=tmp_path)
+                   decide=("all_cash", basis))
     assert gt["merger_consideration"] == ""
+
+
+@pytest.mark.parametrize("basis", ["signed", "preview"])
+def test_a_proposal_can_set_the_consideration_to_other(basis):
+    """MAUD has no such answer, so only a proposal on the field itself can say it."""
+    row = make_row(MERGER, cls="merger_agreement", subclass="other", contract="contract_1")
+    edits = Edits([row])
+    edits.set(row, "merger_consideration", "other", rule="label_proposal", reason="r", basis=basis,
+              signer="AB" if basis == "signed" else "")
+    X.label_mergers(edits, [maud()], [])
+    assert row["gt_fields"]["merger_consideration"] == "other"
+    assert edits.provenance["DOC-1", "merger_consideration"].startswith(basis)
+
+
+def test_the_clause_map_follows_the_main_record_of_the_same_question():
+    def entry(answer: str) -> dict[str, Any]:
+        return {"answer": answer, "category": "c", "label_idx": "1", "excerpt_chars": 5, "valid_classes": ["No", "Yes"]}
+
+    row = make_row(MERGER, cls="merger_agreement", contract="contract_1")
+    row["gt_fields"]["maud_clause_labels"] = json.dumps(
+        {"Offer": entry("Yes"), "Accuracy": entry("Grouped wording"), "Fine": entry("Yes")})
+    edits = Edits([row])
+    done = X.label_mergers(edits, [
+        maud("50%", question="q1", text_type="Offer"), maud("No", question="q2", text_type="Offer", text="main text"),
+        maud("Yes", question="q2", text_type="Offer", data_type="abridged"),
+        maud("Any", question="q3", text_type="Accuracy"), maud("Yes", question="q4", text_type="Fine"),
+        maud("No", question="q4", text_type="Fine", data_type="abridged")], [])
+    clauses = json.loads(row["gt_fields"]["maud_clause_labels"])
+    assert done["maud_clause_labels"] == 1
+    assert clauses["Offer"] == entry("No") | {"label_idx": "0", "excerpt_chars": len("main text")}
+    assert (clauses["Accuracy"], clauses["Fine"]) == (entry("Grouped wording"), entry("Yes"))
+    assert edits.provenance["DOC-1", "maud_clause_labels"] == "expert:maud_main_record"
 
 
 def test_maud_answers_carry_the_excerpt_offsets():
@@ -315,7 +470,8 @@ def test_maud_answers_carry_the_excerpt_offsets():
     out = X.maud_answer_rows([row], [
         maud(text=excerpt, question="q1", subquestion="s"), maud(text=lost, question="q2"),
         maud(text="x", question="q1", subquestion="s", data_type="abridged", answer="cash"), maud(contract_name="contract_2")])
-    assert [(r["question"], r["subquestion"], r["excerpt_found"]) for r in out] == [("q1", "s", True), ("q2", "", False)]
+    assert set(out[0]) == set(tables.MAUD_ANSWERS_SCHEMA.names)
+    assert [(r["maud_question"], r["subquestion"], r["excerpt_found"]) for r in out] == [("q1", "s", True), ("q2", "", False)]
     first = out[0]
     pieces = [MERGER[x["start"]:x["end"]] for x in first["excerpt_spans"]]
     assert pieces == ["6.3 No Solicitation by the Company", "governed by the laws of the State of Delaware"]
@@ -370,19 +526,20 @@ def stage() -> dict[str, Any]:
     answers = [m for name in MAUD_FILES for m in sources.read_csv(name)]
     edits = Edits(rows)
     counts = {"cuad": X.label_contracts(edits, sources.read_csv("cuad_master_clauses.csv")),
-              "ex10": X.label_ex10(edits), "mergers": X.label_mergers(edits, answers)}
+              "ex10": X.label_ex10(edits), "mergers": X.label_mergers(edits, answers, signed.load_proposals())}
     return {"edits": edits, "counts": counts, "maud": answers}
 
 
 def test_real_counts(stage):
     assert stage["counts"]["cuad"] == {
-        "document_name": 504, "agreement_date": 382, "governing_law": 419, "renewal_terms": 149}
+        "document_name": 501, "agreement_date": 379, "governing_law": 418, "renewal_terms": 149}
     assert stage["counts"]["ex10"] == {"governing_law": 69}
     mergers = dict(stage["counts"]["mergers"])
     assert mergers.pop("merger_consideration") > 0  # moves as people decide the proposals
     assert mergers == {
         "document_name": 151, "agreement_date": 151, "governing_law": 148, "acquirer": 124, "target": 130,
-        "merger_sub": 130, "outside_date": 121, "parent_termination_fee": 60}
+        "merger_sub": 130, "outside_date": 116, "parent_termination_fee": 52,
+        "maud_clause_labels": 1}
 
 
 @pytest.mark.parametrize("printed, value", [("$5,000,000", "5000000.00"), ("$1.25 billion", "1250000000.00"),
@@ -431,21 +588,53 @@ def test_real_values_read_in_the_documents(stage):
     assert gt["DOC-d88df91b9999b660"]["governing_law"].endswith("International Sale of Goods.")
     assert gt["DOC-09c0c774c3e5ec74"]["agreement_date"] == ""  # signed on 3-29-2016 and 3-31-16
     assert gt["DOC-ce4a2f8986acc2bc"]["agreement_date"] == "2019-11-05"  # both signed that day
-    # the expert and the published subclass agree there, but a proposal disputes both
-    for doc in ("DOC-45f801408be08af6", "DOC-0a29136832720e65"):
-        by = stage["edits"].provenance.get((doc, "expected_subclass"), "")
-        assert by or gt[doc]["merger_consideration"] == "" or _decided(doc)
+    for doc in ("DOC-45f801408be08af6", "DOC-0a29136832720e65"):  # a proposal disputes the expert and the subclass
+        [row] = [p for p in signed.load_proposals() if (p["document_id"], p["field"]) == (doc, "expected_subclass")]
+        assert row["decided_by"] or gt[doc]["merger_consideration"] == ""
 
 
-def _decided(doc: str) -> bool:
-    row = X._subclass_proposals(X.PROPOSALS_CSV).get(doc)
-    return row is None or bool(row["decided_by"].strip())
+@pytest.mark.parametrize(("doc", "date", "fee"), [
+    ("DOC-2f9cf3ce009aaaf0", X.AMENDED, X.AMENDED),
+    ("DOC-63beb09b179ea4ee", X.AMENDED, None),
+    ("DOC-03712a2b0a99a314", X.AMENDED, None),
+    ("DOC-096078d55baf9eac", X.AMENDED, "52000000.00"),
+    ("DOC-f099c5c73d56631e", X.AMENDED, "22500000.00"),  # the amendment itself sets this fee
+    ("DOC-386ac6d669b7731c", "2021-04-19", X.AMENDED),
+])
+def test_real_agreements_with_an_amendment(stage, doc, date, fee):
+    edits = stage["edits"]
+    for field, want in (("outside_date", date), ("parent_termination_fee", fee)):
+        got = edits.by_id[doc]["gt_fields"][field]
+        if want is not None:
+            assert (got or [c.reason for c in edits.changes if (c.document_id, c.field) == (doc, field)][-1]) == want
+
+
+def test_real_second_fees_are_pending(stage):
+    edits = stage["edits"]
+    assert {c.document_id for c in edits.changes if c.reason == X.SECOND_FEE} == {
+        "DOC-150cf17e2eb76071", "DOC-ab5578f1f9f04244", "DOC-f930a847245e2062", "DOC-f9870e3b8fd141b0",
+        "DOC-30eda1e78a5f6fb5", "DOC-f09307ad314d386f"}
+
+
+def test_real_values_that_were_read_again(stage):
+    gt = {d: r["gt_fields"] for d, r in stage["edits"].by_id.items()}
+    assert "Page 55" not in gt["DOC-53e364f030a30b5c"]["governing_law"]
+    assert "written under Texas law" in gt["DOC-53e364f030a30b5c"]["governing_law"]
+    assert "subject to the laws of the State of Michigan" in gt["DOC-d7a7c1ffbf5b6cbb"]["governing_law"]
+    assert "as set forth in sub sections" in gt["DOC-1a8aa868227dbd45"]["renewal_terms"]
+    renewal = gt["DOC-ec43cb18797f07d0"]["renewal_terms"]
+    assert "then current term if: (1) Franchisee" in renewal and renewal.endswith("training requirements.")
+    assert gt["DOC-34904aee099a62c7"]["agreement_date"] == "2012-11-15"
+    assert gt["DOC-a41ac47e80ec56c9"]["agreement_date"] == "2013-01-01"
+    assert gt["DOC-16075386cdd1bfd0"]["document_name"] == "AGENTS' CERTIFICATE"
+    clauses = json.loads(gt["DOC-2f9cf3ce009aaaf0"]["maud_clause_labels"])
+    assert clauses["Superior Offer Definition"]["answer"] == "No"
 
 
 def test_real_maud_answers(stage):
     out = X.maud_answer_rows(stage["edits"].rows, stage["maud"])
     assert len(out) == 20_484
-    keys = {(r["document_id"], r["text_type"], r["question"], r["subquestion"]) for r in out}
+    keys = {(r["document_id"], r["text_type"], r["maud_question"], r["subquestion"]) for r in out}
     assert len(keys) == len(out)
     assert len({r["document_id"] for r in out}) == 151
     assert sum(r["excerpt_found"] for r in out) == 19_218

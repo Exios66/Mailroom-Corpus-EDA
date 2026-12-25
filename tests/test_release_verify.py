@@ -112,7 +112,7 @@ def test_blind_config_rejects_a_label_column(tmp_path, split):
     assert "blind" in checks(make_snapshot(tmp_path, add_label))
 
 
-@pytest.mark.parametrize("key", ["intent", "expected_specialist", "cuad_clause_labels", "entity_name"])
+@pytest.mark.parametrize("key", ["intent", "expected_specialist", "cuad_clause_labels", "cuad_clauses", "entity_name"])
 def test_blind_metadata_rejects_a_label_key(tmp_path, key):
     def leak(rows):
         for split in ("train", "test"):

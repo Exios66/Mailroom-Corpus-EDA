@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from mailroom_eda.v9_4 import sources
-from mailroom_eda.v9_4.core import ABSENT, PENDING, Edits, gt, presence
+from mailroom_eda.v9_4.core import ABSENT, PENDING, Edits, decided, gt, presence
 
 
 def make_row(**over):
@@ -61,6 +61,37 @@ def test_net_changes_join_steps_and_drop_round_trips():
     e.set_top(r, "expected_subclass", "IP", **kw())
     got = e.net_changes()
     assert [(c.field, c.old, c.new) for c in got] == [("intent", "x", "z")]
+
+
+@pytest.mark.parametrize(("basis", "code_only", "want"), [
+    ("preview", True, ("preview", "r", "", "because")),
+    ("signed", True, ("signed", "r", "AB", "because")),
+    ("rule", True, ("rule", "recode", "", "refused")),
+    ("preview", False, ("rule", "recode", "", "refused")),
+])
+def test_a_recode_does_not_hide_who_wrote_the_value(basis, code_only, want):
+    e = Edits([make_row()])
+    r = e.rows[0]
+    e.set(r, "intent", "y", basis=basis, signer="AB" if basis == "signed" else "", **kw())
+    e.set(r, "intent", "y" if code_only else "z", PENDING, rule="recode", reason="refused")
+    (c,) = e.net_changes()
+    assert (c.basis, c.rule, c.signer, c.reason) == want
+    assert (c.old, c.old_presence, c.new_presence) == ("x", "populated", PENDING)
+
+
+def test_a_signed_confirmation_is_not_credited_to_the_earlier_value():
+    e = Edits([make_row()])
+    r = e.rows[0]
+    e.set(r, "intent", "y", PENDING, basis="signed", signer="AB", **kw())
+    e.set(r, "intent", "y", basis="signed", signer="CD", rule="r", reason="confirmed")
+    assert [(c.signer, c.reason) for c in e.net_changes()] == [("CD", "confirmed")]
+
+
+def test_decided_cells():
+    e = Edits([make_row()])
+    e.provenance |= {("DOC-1", f): how for f, how in {
+        "a": "signed:AB", "b": "preview:label_proposal", "c": "kept:AB", "d": "rule:r", "e": "expert:r"}.items()}
+    assert [f for f in "abcdef" if decided(e, "DOC-1", f)] == ["a", "b", "c"]
 
 
 def test_identity_and_text_never_change():

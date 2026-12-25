@@ -43,13 +43,18 @@ CUAD_CLAUSES_SCHEMA = pa.schema([
     *((c, _STR) for c in ("document_id", "filename", "split", "category")), ("start", pa.int64()),
     ("end", pa.int64()), ("text", _STR), ("cut_word", pa.bool_())])
 MAUD_ANSWERS_SCHEMA = pa.schema([
-    *((c, _STR) for c in ("document_id", "filename", "split", "contract_name", "category", "text_type", "question",
+    *((c, _STR) for c in ("document_id", "filename", "split", "contract_name", "category", "text_type", "maud_question",
                           "subquestion", "answer", "excerpt")),
     ("excerpt_start", pa.int64()), ("excerpt_end", pa.int64()), ("excerpt_found", pa.bool_()),
     ("excerpt_spans", _OFFSETS)])
+#: The members of a ``maud_clauses`` item. Here ``question`` is one of the 22 label keys; the raw
+#: question of the ``maud_answers`` table has another name, so no reader takes one for the other.
 _MAUD = pa.list_(pa.struct([("question", _STR), ("category", _STR), ("answer", _STR)]))
 #: Written by keyword rules on every email, whatever method labeled the rest of the row.
 KEYWORD_RULE_FIELDS = ("content_topic", "sentiment_label")
+#: ``gt_fields`` key -> column, where they differ. The v10 configs and llm-dojo-scoring's
+#: ``gt_from_v10_row`` use these names; ``gt_fields`` keeps its keys.
+COLUMN_OF = {key: column for column, key in v10_build.LEGACY_KEY.items()}
 #: The columns before the label columns, copied from the row.
 ID_COLUMNS = ("document_id", "filename", "split", "expected_subclass", "content_sha256")
 
@@ -113,14 +118,31 @@ def _source_methods(edits: Edits) -> dict[str, str]:
     return {i: out.get(i, str(r["annotation_method"])) for i, r in edits.by_id.items()}
 
 
+def _provenance(edits: Edits, row: Row, field: str, method: str) -> str:
+    """Where a label comes from: ``<basis>:<rule or signer>`` for a v9.4 edit, else ``source:<method>``.
+
+    A person who rejected a change kept the source's label (``kept:``) and made none, so its source
+    stays. An insurance intent was set by the program that wrote the row, whatever ``intent_source``
+    says ("manual"), so it has the row's method like the other cells.
+    """
+    made = edits.provenance.get((str(row["document_id"]), field), "")
+    if made and not made.startswith("kept:"):
+        return made
+    if field in KEYWORD_RULE_FIELDS:
+        method = "keyword_rule"
+    elif field == "intent" and row["expected"] != "insurance_claim":
+        method = str(gt(row).get("intent_source"))
+    return f"source:{method}"
+
+
 def typed_records(edits: Edits, cls: str) -> tuple[list[dict[str, Any]], pa.Schema]:
     """The ``gt_<cls>`` records and their schema, in row order over both splits.
 
     Only a ``populated`` cell has a value. A pending cell stays null even where ``gt_fields``
     keeps a refused guess, so a column can be read without looking at the codes. ``presence``
     repeats the codes; a field the row has no code for is pending. ``provenance`` says where each
-    label comes from (``<basis>:<rule or signer>`` for a v9.4 edit, else ``source:<annotation
-    method>``) and ``evidence`` holds the text spans behind it.
+    label comes from (:func:`_provenance`) and ``evidence`` holds the text spans behind it. All
+    three use the column names (:data:`COLUMN_OF`).
     """
     rows = [r for r in edits.rows if r["expected"] == cls]
     fields = label_fields(rows, cls)
@@ -129,26 +151,26 @@ def typed_records(edits: Edits, cls: str) -> tuple[list[dict[str, Any]], pa.Sche
     for r in rows:
         doc_id, cells, codes = str(r["document_id"]), gt(r), presence(r)
         rec: dict[str, Any] = {c: r[c] for c in ID_COLUMNS}
-        origin, evidence = {}, {}
+        origin, evidence, shown = {}, {}, {}
         for f in fields:
-            code = codes.get(f, PENDING)
+            code, column = codes.get(f, PENDING), COLUMN_OF.get(f, f)
+            shown[column] = code
             try:
-                rec[f] = native(cls, f, cells.get(f)) if code == POPULATED else None
+                rec[column] = native(cls, f, cells.get(f)) if code == POPULATED else None
             except ValueError as e:
                 raise ValueError(f"{doc_id}/{f}: {e}") from None
             labelled = code in (POPULATED, ABSENT)
-            source = (cells.get("intent_source") if f == "intent"
-                      else "keyword_rule" if f in KEYWORD_RULE_FIELDS else methods[doc_id])
-            origin[f] = edits.provenance.get((doc_id, f), f"source:{source}") if labelled else ""
-            evidence[f] = edits.evidence.get((doc_id, f), []) if labelled else []
-        origin["expected_subclass"] = edits.provenance.get((doc_id, "expected_subclass"), "source")
-        records.append({**rec, "presence": {f: codes.get(f, PENDING) for f in fields},
-                        "provenance": origin, "evidence": evidence})
+            origin[column] = _provenance(edits, r, f, methods[doc_id]) if labelled else ""
+            evidence[column] = edits.evidence.get((doc_id, f), []) if labelled else []
+        subclass = edits.provenance.get((doc_id, "expected_subclass"), "source")
+        origin["expected_subclass"] = "source" if subclass.startswith("kept:") else subclass
+        records.append({**rec, "presence": shown, "provenance": origin, "evidence": evidence})
+    columns = [COLUMN_OF.get(f, f) for f in fields]
     schema = pa.schema([
-        *((c, _STR) for c in ID_COLUMNS), *((f, _arrow_type(cls, f)) for f in fields),
-        ("presence", pa.struct([(f, _STR) for f in fields])),
-        ("provenance", pa.struct([(f, _STR) for f in [*fields, "expected_subclass"]])),
-        ("evidence", pa.struct([(f, pa.list_(_SPAN)) for f in fields]))])
+        *((c, _STR) for c in ID_COLUMNS), *((COLUMN_OF.get(f, f), _arrow_type(cls, f)) for f in fields),
+        ("presence", pa.struct([(c, _STR) for c in columns])),
+        ("provenance", pa.struct([(c, _STR) for c in [*columns, "expected_subclass"]])),
+        ("evidence", pa.struct([(c, pa.list_(_SPAN)) for c in columns]))])
     return records, schema
 
 

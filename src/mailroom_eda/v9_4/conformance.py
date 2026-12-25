@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -26,7 +27,7 @@ from ..intent_backfill import CANONICAL_INTENTS
 from ..labeling.gold_fixes import CMS_SUBCLASSES, INSURER_LINES, PAID_LINE, PAID_ONLY_SUBCLASSES, printed_line
 from ..labeling.registry import class_fields, dojo_snapshot, vocabulary
 from ..v9_build import EXPECTED_SUBCLASS_BY_CLASS
-from .core import ABSENT, CODES, NOT_APPLICABLE, POPULATED, Row, as_cell, gt, is_blank, presence
+from .core import ABSENT, CODES, NOT_APPLICABLE, PENDING, POPULATED, Row, as_cell, gt, is_blank, presence
 
 #: The llm-dojo-scoring commit the constants below were copied from; the parity test re-reads them.
 DOJO_COMMIT = "7d69bbda9d1f2bfee1e3d78b5bca0a97dcb8df1e"
@@ -194,6 +195,14 @@ KNOWN_CONTRADICTIONS = (
         other_file="intents.py",
         other_quotes=("investor_rights = stockholder rights, warrants, preferred certificates, specimen stock.",),
     ),
+    Contradiction(
+        question="record_type of a certificate of designation of preferred stock",
+        followed="other",  # the record_type corporate_record_schema.py maps officer_certificate to
+        guide_quote="Certificate of Designation(s) of preferred stock and its amendments (never rights_instrument)",
+        other_file="corporate_record_schema.py",
+        other_quotes=("preferred designations, registration rights, specimen certificates",
+                      "Kind of instrument: warrant / rights plan / preferred stock"),
+    ),
 )
 
 
@@ -235,9 +244,14 @@ _ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
 _MONEY = re.compile(r"\d+\.\d{2}")
 
 
+def _unmarked(text: str) -> str:
+    """Text without markdown marks and with straight quotes."""
+    return _MARKS.sub("", text.translate(_QUOTES))
+
+
 def _fold(text: str) -> str:
     """Text as a reader compares it: no markdown marks, straight quotes, one space, no case."""
-    return re.sub(r"\s+", " ", _MARKS.sub("", text.translate(_QUOTES))).strip().casefold()
+    return re.sub(r"\s+", " ", _unmarked(text)).strip().casefold()
 
 
 def _printed(term: str, folded: str) -> bool:
@@ -251,12 +265,31 @@ def _words(text: str) -> list[str]:
 
 
 def _name_printed(name: str, text: str) -> bool:
-    """Whether ``text`` prints ``name``, letter for letter, whatever stands between the letters.
+    """Whether ``text`` prints ``name`` with these letters, this case and this punctuation.
 
-    Filings print one name as "MAXLINEAR, INC.", "Walker& Dunlop,Inc.", "Famous Dave's" or, from
-    small capitals, "N ANO S TRING T ECHNOLOGIES, I NC.". "Inc" still does not match "Incorporated".
+    The definition is "legal name as printed", and people signed corrections that change only a
+    comma or only the case, so both count. Spacing, quote style and markdown marks do not: text
+    extraction prints "Walker& Dunlop,Inc." and "N ANO S TRING T ECHNOLOGIES, I NC.". A name that
+    ends in "Inc" is not printed where the document always writes "Inc.".
     """
-    letters = r"[\W_]*".join(c for c in name if c.isalnum())
+    words = _unmarked(name).split()
+    if not words:
+        return False
+    abbreviated = words[-1].casefold() in ("inc", "corp", "co", "ltd")
+    end = r"(?!\w|\.)" if abbreviated else r"(?!\w)" if words[-1][-1].isalnum() else ""
+    letters = r"\s*".join(map(re.escape, "".join(words)))
+    return re.search(rf"(?<!\w){letters}{end}", _unmarked(text)) is not None
+
+
+def _letters_printed(term: str, text: str) -> bool:
+    """Whether ``text`` prints the letters of ``term`` as whole words, whatever stands between them.
+
+    The end of a sentence or a heading may stand between two of them only where ``term`` has it too.
+    """
+    gap = r"(?:(?![.;:!?]\s)[\W_])*"
+    letters = "".join(
+        ("" if i == 0 else r"[\W_]*" if re.search(r"[.;:!?]\s", between) else gap) + c
+        for i, (between, c) in enumerate(re.findall(r"([\W_]*)([^\W_])", term)))
     return bool(letters) and re.search(rf"(?i)(?<![^\W_]){letters}(?![^\W_])", text) is not None
 
 
@@ -387,26 +420,31 @@ def _cut(subject: str, text: str) -> bool:
 # ---------------------------------------------------------------------------
 
 def _corporate(row: Row) -> Found:
-    """``record_type`` and ``intent`` are functions of the subclass; the entity is a printed name."""
-    g, sub = gt(row), str(row["expected_subclass"])
+    """``record_type`` and ``intent`` follow the subclass; the entity and the keywords are printed.
+
+    A subject or keyword list built from the record phrase and the entity ("Charter amendment of
+    Acme Inc.") only repeats two other labels, so it is not a label.
+    """
+    g, sub, codes, text = gt(row), str(row["expected_subclass"]), presence(row), str(row["doc_text"])
     if sub not in RECORD_PHRASES:
         return  # reported as an unknown subclass
     for name, want in (("record_type", SUBCLASS_RECORD_TYPES[sub]), ("intent", SUBCLASS_INTENTS[sub])):
         if (got := as_cell(g.get(name))) != want:
             yield name, "not_the_subclass_value", f"{got!r}, but {sub} pins {want!r}"
     entity = as_cell(g.get("entity_name")).strip()
-    if entity and not _name_printed(entity, str(row["doc_text"])):
+    if entity and not _name_printed(entity, text):
         yield "entity_name", "not_printed", entity
-    # Most subjects and keywords are made by rule from the record phrase and the entity, so they
-    # must still say what the subclass and entity_name say after either one is corrected.
     words = _items(as_cell(g.get("keywords"))) or []
-    if words and len(words) <= 2 and words[0] in RECORD_PHRASES.values():
-        want = [RECORD_PHRASES[sub], *([entity] if entity else [])]
-        if words != want:
-            yield "keywords", "stale_after_change", f"{words}, expected {want}"
-        subject, sentence = as_cell(g.get("subject_matter")).strip(), " of ".join(want).rstrip(".") + "."
-        if subject and subject != sentence:
-            yield "subject_matter", "stale_after_change", f"{subject!r}, expected {sentence!r}"
+    if codes.get("subject_matter") == POPULATED:
+        subject, phrases = as_cell(g.get("subject_matter")).strip(), RECORD_PHRASES.values()
+        names = ["", *(f" of {name}" for name in (entity, *words[-1:]) if name)]
+        if subject.rstrip(".") in {(p + name).rstrip(".") for p in phrases for name in names}:
+            yield "subject_matter", "template_label", subject
+    if codes.get("keywords") == POPULATED:
+        if words and len(words) <= 2 and words[0] in RECORD_PHRASES.values():
+            yield "keywords", "template_label", str(words)
+        else:
+            yield from (("keywords", "not_printed", k) for k in words if not _letters_printed(k, text))
 
 
 def _merger(row: Row) -> Found:
@@ -419,6 +457,40 @@ def _merger(row: Row) -> Found:
 _GLUE = frozenset({
     "and", "claim", "code", "codes", "coinsurance", "condition", "conditions", "covered", "date", "dates",
     "diagnosis", "etc", "for", "insurance", "of", "payment", "procedure", "quantity", "the", "to", "with", "zero"})
+
+
+#: Where the claim texts say which providers, codes and conditions a Medicare claim has.
+_NPI_LINE = re.compile(r"(?m)^[^\n:]*\bNPIs?:(.*)$")
+_CODE_LINE = re.compile(
+    r"(?m)^[ \t]*(?:Reported|Principal & secondary|Diagnoses \(ICD-9\)|Services \(HCPCS\)):(.*)$")
+_CODE = re.compile(r"\b\w*\d\w*\b")
+_NOT_A_CODE = re.compile(rf"{_ISO.pattern}|MS-DRG \w+|ICD-9")
+_CONDITION_LINE = "Flagged chronic cond."
+_NARRATIVE_MARK = "CLAIM NARRATIVE (source text)"
+
+
+def _medicare_lists(cell: Mapping[str, str], codes: Mapping[str, str], text: str) -> Found:
+    """The lists of a Medicare claim are whole, and a flagged condition is not called a diagnosis.
+
+    The providers belong in ``supporting_documents``, and the codes of the diagnosis and HCPCS lines
+    in ``damages_description``. A carrier notice itemizes its services instead, and has no such line
+    for them. The diagnosis line prints ICD-9 codes only; the condition names are the beneficiary's
+    chronic-condition flags, whatever this claim is for.
+    """
+    npis = [n for line in _NPI_LINE.findall(text) for n in _CODE.findall(line)]
+    left_out = [n for n in npis if n not in cell["supporting_documents"]]
+    if left_out and codes.get("supporting_documents") != PENDING:
+        yield "supporting_documents", "incomplete", f"printed NPIs left out: {left_out}"
+    printed = Counter(c for line in _CODE_LINE.findall(text) for c in _CODE.findall(line))
+    said = Counter(_CODE.findall(_NOT_A_CODE.sub("", cell["damages_description"])))
+    left_out = sorted((printed - said).elements())
+    if left_out and codes.get("damages_description") != PENDING:
+        yield "damages_description", "incomplete", f"printed codes left out: {left_out}"
+    names = [n.strip() for n in re.split(r"[,/]", printed_line(text, _CONDITION_LINE) or "") if n.strip()]
+    subject = _fold(cell["subject_matter"])
+    if wrong := [n for n in names if re.search(
+            rf"diagnos(?:(?!condition)[^.;])*(?<!\w){re.escape(_fold(n))}(?!\w)", subject)]:
+        yield "subject_matter", "condition_as_diagnosis", f"only flagged as chronic conditions: {wrong}"
 
 
 def _insurance(row: Row) -> Found:
@@ -438,9 +510,11 @@ def _insurance(row: Row) -> Found:
     for name in ("claim_number", "policy_number", "insured_party", "adjuster"):
         if cell[name] and not _printed(cell[name], folded):
             yield name, "not_printed", cell[name]
-    # Checked on its own line: "Product: X Property Household Insurance" is not an insurer.
+    # Checked on its own line, or in running text where no line names one. "Product: X Property
+    # Household Insurance" is not an insurer.
     printed = [p for label in INSURER_LINES if (p := printed_line(text, label))]
-    if cell["insurer"] and cell["insurer"] not in printed:
+    elsewhere = "" if printed else "\n".join(x for x in text.split("\n") if "product" not in x.casefold())
+    if cell["insurer"] and cell["insurer"] not in printed and not _name_printed(cell["insurer"], elsewhere):
         yield "insurer", "not_printed", f"{cell['insurer']!r}, insurer lines {printed}"
 
     # A Medicare notice prints service dates and the paid total, never a filing date or a charge.
@@ -463,6 +537,12 @@ def _insurance(row: Row) -> Found:
     for name, values in (("subject_matter", [cell["subject_matter"]]), ("keywords", keywords)):
         for value in values:
             yield from ((name, "wrong_amount", d) for d in _wrong_amounts(value, sub, text))
+    if sub in CMS_SUBCLASSES:
+        yield from _medicare_lists(cell, presence(row), text)
+    if _NARRATIVE_MARK in text and (loss := _fold(cell["damages_description"])):
+        told = _fold(text.split(_NARRATIVE_MARK, 1)[1])
+        if loss != told and loss in told:
+            yield "damages_description", "incomplete", f"{len(loss)} of the narrative's {len(told)} characters"
     if "medicare summary notice" in _fold(cell["subject_matter"]) and "medicare summary notice" not in folded:
         yield "subject_matter", "wrong_notice", "the document is not a Medicare Summary Notice"
 

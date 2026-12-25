@@ -32,8 +32,8 @@ The user also wants these entity-schema changes:
 
 - The Hub `main` is still the v9.2 data (`670e8bc6`, tags `v9.1` and `v9.2`, plus the
   `corporate-labels-v9.2.1` branch). v9.3 and v9.4 exist only as local stages, rebuilt from
-  that tag by `labeling stage`. v10 builds from the v9.4 stage, not from anything newer
-  on the Hub.
+  that tag by `labeling stage`. v10 builds from v9.4, not from anything newer
+  on the Hub (Part C says from which folder).
 - A label-status export of the "core" subset (`mailroom_core.csv`, 2,379 rows, dated
   2026-11-03) agrees with v9.2 on every shared row: split, subtype, `annotation_method`,
   `intent`, text length and context band. It is the v9.4 row set minus the 800 template
@@ -167,7 +167,17 @@ labeling/{providers,spend,runner,verify,export}.py
   - `adjudication.csv`.
 - **Calibration binds a configuration tuple** (model, provider, reasoning, prompt_sha, temperature). Ingest refuses anything uncalibrated. This also fixes the v9.4 `model_mismatch` trap.
 
-## Part C: v10 build (`src/mailroom_eda/v10_build.py`, input is the v9.4 stage)
+## Part C: v10 build (`src/mailroom_eda/v10_build.py`, input is the v9.4 release)
+
+The labeling campaign stays pinned to the dedup stage `data/v9_4/stage`, for its texts and row set. The
+build must take `--stage data/v9_4/release`: the dedup stage holds none of the labels v9.4 repaired,
+signed or took from CUAD, MAUD and the email headers, so a v10 built from it would drop them.
+
+**To change first:** `labeling/derive.py` `merger_consideration` raises where the subclass differs from the
+stored MAUD answer. v9.4 proposes that for two agreements where the expert answer contradicts the
+conversion clause (`DOC-45f801408be08af6`, `DOC-0a29136832720e65`). Once those are signed, the v10 build
+stops on them. It must take the signed value of v9.4's own `merger_consideration` cell before the
+MAUD answer.
 
 ### C1. Cleanup (minimal byte churn, because consumer caches hash `doc_text`)
 
@@ -177,10 +187,10 @@ labeling/{providers,spend,runner,verify,export}.py
   - Also remap the journals that already exist in the sandbox (CUAD EX-10) and the interim overlay.
 - **Types:** native numbers, bools, ISO dates and lists. The 6 `N/A` dates become null with a presence code.
 - **Subclasses:** the legacy `expected_subclass` raw values **stay unchanged**, so llm-mailroom stratification and sandbox strata keys still work. The new configs carry `subclass` (the Dojo canonical key) plus `source_subclass` (the raw value).
-- **The 56 merger rows with subclass `other`** are kept. They are MAUD rows with full expert clause labels (15–17 MAUD categories each, like the other 95) and lack only the expert Type of Consideration answer. Chunks `6c0`/`6c1` (`merger_consideration` task, Part E) label that answer, so in the new configs:
+- **The 56 merger rows with subclass `other`** are kept. They are MAUD rows with full expert clause labels (15–17 MAUD categories each, like the other 95) and lack the Type of Consideration answer in the map this corpus imported. (Correction, 2026-12-25: MAUD's experts did answer it for all 56, and v9.4 proposes those answers for signature; 3 of the 56 pay cash plus a contingent value right and stay `other`. The paid chunks are needed only for rows still unsigned.) Chunks `6c0`/`6c1` (`merger_consideration` task, Part E) label that answer, so in the new configs:
   - each of the 56 gets `subclass` = its adjudicated `merger_consideration` label, with `provenance.subclass = "llm:<configuration>"`; `source_subclass` and the legacy `expected_subclass` stay `other`;
   - a row a human adjudicates as genuinely `other` keeps `other`, with its evidence quote;
-  - `merger_consideration` is `populated` on all 151 mergers (95 from the expert answer, 56 from the task), and the 95 keep the expert value whatever the models answered in calibration.
+  - `merger_consideration` is `populated` on all 151 mergers (95 from the expert answer, 56 from the task), and the 95 keep the expert value whatever the models answered in calibration, except where a person signed another one in v9.4.
 - **Splits are unchanged.** The md5 rule is untouched and no row is added or removed: 3,292 rows (train 2,971 / test 321) and 151 mergers. Only the merger subclass distribution in the new configs changes (today all_cash 57, all_stock 24, mixed_cash_stock 13, mixed_cash_stock_election 1, other 56; the 56 split 48 train / 8 test); the card's composition and per-subclass tables are rendered from the data, so they follow.
 - **New configs drop:** the empty and constant columns, `source_filename`, the nested mirrors, and build-internal metadata keys.
 - **`default` is blind:** `document_id`, `doc_text` and the empty `prompt`, nothing else. It stays the **first config**, because llm-mailroom calls `load_dataset` without a config name.
@@ -196,7 +206,7 @@ labeling/{providers,spend,runner,verify,export}.py
 
 ### C2. Layout
 
-Written by `python -m mailroom_eda.v10_build --stage data/v9_4/stage --out data/v10/stage [--labels]` (`v10_build.build`), byte-identical for the same inputs.
+Written by `python -m mailroom_eda.v10_build --stage data/v9_4/release --out data/v10/stage [--labels]` (`v10_build.build`), byte-identical for the same inputs.
 
 | config | rows | contents |
 |---|---|---|
@@ -501,7 +511,7 @@ ${doc_text_window}
 
 ### `merger_consideration.md`
 
-The merger Type of Consideration label. `merger_consideration` comes from the subclass where the expert MAUD "Type of Consideration" answer confirms it (95 rows). The 56 MAUD rows with subclass `other` have full MAUD clause labels but no consideration answer, so this task labels them. It runs on a window of the opening 6,000 characters plus the located Conversion of Shares, Merger Consideration and Election sections (under 20,000 characters on every merger in the stage). Chunk `6c0` asks it on the 95 rows with the expert answer and gates both models at 0.95 accuracy (`consideration_accuracy`, with a confusion table); only then does `6c1` label the 56, under the two-model agreement gate, with disagreements adjudicated. The 95 rows keep the expert value whatever the models answer.
+The merger Type of Consideration label. `merger_consideration` comes from the subclass where the expert MAUD "Type of Consideration" answer confirms it (95 rows). The 56 MAUD rows with subclass `other` have full MAUD clause labels but no consideration answer, so this task labels them. It runs on a window of the opening 6,000 characters plus the located Conversion of Shares, Merger Consideration and Election sections (under 20,000 characters on every merger in the stage). Chunk `6c0` asks it on the 95 rows with the expert answer and gates both models at 0.95 accuracy (`consideration_accuracy`, with a confusion table); only then does `6c1` label the 56, under the two-model agreement gate, with disagreements adjudicated. The 95 rows keep the expert value whatever the models answer, except where a person signed another one in v9.4.
 
 ```text
 Document: a merger agreement (MAUD). Shown: ${window_description}. One field:
