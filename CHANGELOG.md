@@ -8,6 +8,10 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- Docs only: proposal for the next release (`docs/plans/v9.4-repair-revision-proposal.md`) with its
+  evidence (`docs/reports/audits/v9_4_revision_audit.json`) and two unsigned lists of subclass fixes
+  (`v9_4_corporate_subclass_proposals.csv`, `v9_4_contract_subclass_proposals.csv`). No label, code or
+  published file changes.
 - Review page and portal fixes (from PR #60, without its model-identity change). Unticking a model
   row threw `TypeError` (the cell shadowed the run matcher). Opening an undecided target wrote the
   remembered initials into it, so a saved page looked unsaved; the initials now fill the field and
