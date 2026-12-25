@@ -46,6 +46,17 @@ GT_SCALAR_KEYS = (
 #: explicitly so replaying an old build can never pick up v9 fields.
 LEGACY_V7_GT_KEYS = GT_SCALAR_KEYS[:27]
 
+#: Label names first published in v9.4 (in ``gt_fields`` and the typed ``gt_<class>`` configs).
+#: Only the blind-leak guard (``release_verify.is_label_key``) reads this. They are not in
+#: ``GT_SCALAR_KEYS`` because ``dataset_export.stage_parquet``, ``run_all.py`` and the audit CLIs
+#: turn every name there into a column, so adding one would change what the older builders stage.
+V9_4_LABEL_KEYS = (
+    "sender", "recipient", "additional_recipients", "communication_date",
+    "document_name", "governing_law", "agreement_date", "renewal_terms",
+    "outside_date", "merger_sub", "target", "acquirer", "parent_termination_fee",
+    "merger_consideration", "claim_checklist", "entity_name",
+)
+
 #: The live card section owned by the §84 hardened release (HUB-022/HUB-032).
 #: `upsert_section` replaces it in place; the anchor heading below must exist
 #: exactly once on the live card. The legacy heading is the pre-reconciliation

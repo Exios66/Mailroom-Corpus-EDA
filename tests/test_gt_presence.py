@@ -266,3 +266,9 @@ class TestJsonRoundTrip:
         presence = gp.row_gt_presence(row)
         s = json.dumps(presence, sort_keys=True, ensure_ascii=False)
         assert json.loads(s) == presence
+
+
+def test_a_v9_4_label_is_lawful_only_on_its_own_class():
+    base = dict.fromkeys(gp.BASE_GT_FIELDS, "not_applicable")
+    assert gp.presence_law_problems({**base, "sender": "populated"}, "correspondence") == []
+    assert gp.presence_law_problems({**base, "sender": "populated"}, "contract")

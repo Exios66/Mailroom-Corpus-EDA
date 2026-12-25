@@ -319,6 +319,16 @@ def row_gt_presence(row: dict[str, Any]) -> dict[str, str]:
     }
 
 
+#: Labels v9.4 adds, each on every row of its own class and on no other class.
+V9_4_FIELDS_BY_CLASS: dict[str, tuple[str, ...]] = {
+    "contract": ("document_name", "governing_law", "agreement_date", "renewal_terms"),
+    "merger_agreement": ("document_name", "agreement_date", "governing_law", "acquirer", "target", "merger_sub",
+                         "outside_date", "parent_termination_fee", "merger_consideration"),
+    "correspondence": ("sender", "recipient", "additional_recipients", "communication_date"),
+    "insurance_claim": ("claim_checklist",),
+}
+
+
 def presence_law_problems(
     presence: dict[str, str],
     doc_class: str,
@@ -340,7 +350,8 @@ def presence_law_problems(
     * keys ⊆ ``ALL_GT_FIELDS`` — keys outside the registry are rejected
       outright;
     * extension keys beyond the base are corporate-only (``corporate_record``
-      rows may carry the entity keys, no other class may);
+      rows may carry the entity keys, no other class may), except the
+      :data:`V9_4_FIELDS_BY_CLASS` labels of the row's own class;
     * subclass-conditional law (v9.3 hardening): on corporate rows the
       present extension keys must sit inside the 6 ``ENTITY_CORE`` keys plus
       that row's OWN subclass's extension keys — a foreign subclass's
@@ -355,7 +366,7 @@ def presence_law_problems(
     problems: list[str] = []
     registry = set(ALL_GT_FIELDS)
     base = set(BASE_GT_FIELDS)
-    keys = set(presence)
+    keys = set(presence) - set(V9_4_FIELDS_BY_CLASS.get(doc_class, ()))
     unknown = sorted(keys - registry)
     if unknown:
         problems.append(f"presence keys outside ALL_GT_FIELDS: {unknown}")

@@ -1,0 +1,79 @@
+{
+  "evidence": {
+    "reply_prefix": "the subject is that of the earlier email `parent` (the first of the thread when not named) after Re: or Fw:",
+    "quoted_parent": "the email prints the text of `parent`",
+    "same_message": "the email is another copy of `parent`; alone it is not a reply",
+    "shared_parent": "both emails forward the same message; alone it is not a reply"
+  },
+  "threads": [
+    {"about": "Baltimore Gas & Electric demand letter", "emails": [
+      {"document_id": "DOC-fcab49d5955c76c0", "evidence": []},
+      {"document_id": "DOC-fc6108235411ca8e", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]},
+    {"about": "Select Energy and Stone Energy payments", "emails": [
+      {"document_id": "DOC-e8ad62717b3ae35d", "evidence": []},
+      {"document_id": "DOC-122698fb8698c82d", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]},
+    {"about": "termination letters of 8 March 2002", "emails": [
+      {"document_id": "DOC-f4ce492b979c34e3", "evidence": []},
+      {"document_id": "DOC-da8030922b7baf43", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]},
+    {"about": "corrected time of a Thursday meeting", "emails": [
+      {"document_id": "DOC-0d845527860c7fb1", "evidence": []},
+      {"document_id": "DOC-01b8dbceca2d204c", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]},
+    {"about": "CMTA meeting invitation for 18 April 2001", "emails": [
+      {"document_id": "DOC-5db1fe4b962a278c", "evidence": []},
+      {"document_id": "DOC-c9937e67feaec80c", "evidence": ["reply_prefix"]},
+      {"document_id": "DOC-72bf10f4a2c44179", "evidence": ["reply_prefix", "quoted_parent"], "parent": "DOC-c9937e67feaec80c"}
+    ]},
+    {"about": "gas restructuring decision, letter to the press", "emails": [
+      {"document_id": "DOC-12832a72fb4b9a49", "evidence": []},
+      {"document_id": "DOC-d0a5e7834bd90c8a", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]},
+    {"about": "meter 1266 allocation exception", "emails": [
+      {"document_id": "DOC-5fd334f7dbf2d28e", "evidence": []},
+      {"document_id": "DOC-6ae9d494cf283781", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]},
+    {"about": "customer meeting invitation", "emails": [
+      {"document_id": "DOC-c45ecc852b2cb0f4", "evidence": []},
+      {"document_id": "DOC-678bb60bdb995fbf", "evidence": ["quoted_parent"]}
+    ]},
+    {"about": "NYMEX notice 01-184", "emails": [
+      {"document_id": "DOC-66ba673167e7feb0", "evidence": []},
+      {"document_id": "DOC-4a8a9b969bd44c8c", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]},
+    {"about": "lunch meeting about investment ideas", "emails": [
+      {"document_id": "DOC-db0e3ec67b022a8b", "evidence": []},
+      {"document_id": "DOC-3d98ebc25dfcff3e", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]},
+    {"about": "PSERC advisory board invitation", "emails": [
+      {"document_id": "DOC-4c790d18616de52c", "evidence": []},
+      {"document_id": "DOC-dcc90f592cb36c19", "evidence": ["reply_prefix"]},
+      {"document_id": "DOC-b0055813bc08a29c", "evidence": ["reply_prefix"]},
+      {"document_id": "DOC-228c9b1f026c707c", "evidence": ["reply_prefix", "quoted_parent"], "parent": "DOC-b0055813bc08a29c"},
+      {"document_id": "DOC-fe9cdbe2da2d6e72", "evidence": ["reply_prefix", "same_message"], "parent": "DOC-b0055813bc08a29c"}
+    ]},
+    {"about": "notice of lien in Arizona", "emails": [
+      {"document_id": "DOC-6fcec0cef4edf389", "evidence": []},
+      {"document_id": "DOC-3014b7442f09de49", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]},
+    {"about": "NETCO testing schedule, calendar and inbox copy of one message", "emails": [
+      {"document_id": "DOC-192ea3aa38d315de", "evidence": []},
+      {"document_id": "DOC-dccfbda296b25a45", "evidence": ["same_message"]}
+    ]},
+    {"about": "law firm memo on the CFTC rules, forwarded twice", "emails": [
+      {"document_id": "DOC-44a3458cdc6e9f86", "evidence": []},
+      {"document_id": "DOC-2cde0c6d0c70b02b", "evidence": ["shared_parent"]}
+    ]},
+    {"about": "contract termination notices", "emails": [
+      {"document_id": "DOC-193b8fb228fee5e3", "evidence": []},
+      {"document_id": "DOC-4fbe32694f013069", "evidence": ["reply_prefix"]}
+    ]},
+    {"about": "structured finance team, meeting request", "emails": [
+      {"document_id": "DOC-0bc37278e748e894", "evidence": []},
+      {"document_id": "DOC-e166b45d48791bb1", "evidence": ["reply_prefix", "quoted_parent"]}
+    ]}
+  ],
+  "removed": [{"document_ids": ["DOC-76375ebb4cd91de9", "DOC-f9c71f80170180dc", "DOC-cf33df0934b38188"], "reason": "three separate automatic fare alerts, not a conversation"}]
+}

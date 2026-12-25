@@ -534,3 +534,260 @@ def test_card_mapping_form_is_read(tmp_path):
         for c in rv.CONFIGS) + "---\n# card\n"
     (snap / "README.md").write_text(card, encoding="utf-8")
     assert rv.check_card_configs(snap) == []
+
+
+# --- extra configs (v9.4 on) -------------------------------------------------
+
+def _with_extras(root, mutate=None, before=None):
+    """A valid snapshot plus the four shapes of extra config: the blind one, one row per
+    document, one typed table per class, and one row per expert answer. ``mutate(rows)``
+    edits the extra rows per (config, split); ``before`` edits the five configs."""
+    snap = make_snapshot(root, before)
+    rows = {}
+    for s in rv.SPLITS:
+        gt = rv.read_rows(snap, "ground_truth", s)
+        rows["blind", s] = [{"document_id": r["document_id"], "doc_text": f"text of {r['filename']}"} for r in gt]
+        rows["documents", s] = [{"document_id": r["document_id"], "filename": r["filename"], "split": s} for r in gt]
+        rows["gt_contract", s] = [{"document_id": r["document_id"], "governing_law": "New York"} for r in gt
+                                  if r["expected"] == "contract"]
+        rows["cuad_clauses", s] = [{"document_id": gt[0]["document_id"], "start": n} for n in (1, 2)]
+    if mutate:
+        mutate(rows)
+    for (cfg, s), rs in rows.items():
+        _write(snap / "parquet" / cfg / s / f"{s}-00000-of-00001.parquet", rs)
+    _declare(snap, sorted({cfg for cfg, _ in rows}))
+    return snap
+
+
+def _declare(snap, configs):
+    """Add ``configs`` to the card and re-hash the files, as a normal release build does."""
+    extra = "".join(f"- config_name: {c}\n  data_files:\n  - split: train\n    path: parquet/{c}/train/*\n"
+                    f"  - split: test\n    path: parquet/{c}/test/*\n" for c in configs)
+    (snap / "README.md").write_text(CARD.replace("---\n# card", extra + "---\n# card"), encoding="utf-8")
+    write_manifest(snap)
+
+
+def _found(snap):
+    return [str(f) for f in rv.check_invariants(snap)]
+
+
+def test_declared_extra_configs_pass_and_their_shape_is_frozen(tmp_path):
+    snap = _with_extras(tmp_path)
+    assert _found(snap) == []
+    facts = rv.collect_facts(snap)
+    assert facts["rows"]["blind"] == {"train": 4, "test": 2}
+    assert facts["rows"]["cuad_clauses"] == {"train": 2, "test": 2}
+    assert facts["columns"]["gt_contract"] == ["document_id", "governing_law"]
+    spec = rv.make_spec("v0.1", "abc", rv.collect_facts(snap))
+    del spec["rows"]["blind"]
+    assert "rows.blind: expected None" in str(rv.compare_facts(facts, spec))
+
+
+def test_every_extra_config_has_a_known_kind():
+    assert set(rv.EXTRA_CONFIGS.values()) == {"blind", "labels"}
+    assert [c for c, kind in rv.EXTRA_CONFIGS.items() if kind == "blind"] == ["blind"]
+    assert not set(rv.EXTRA_CONFIGS) & set(rv.CONFIGS)
+    assert {c.removeprefix("gt_") for c in rv.EXTRA_CONFIGS if c.startswith("gt_")} == set(SPECIALIST_BY_CLASS)
+    assert set(rv.ANSWER_CONFIGS) <= set(rv.EXTRA_CONFIGS)
+    assert set(rv.ANSWER_CONFIGS.values()) <= set(SPECIALIST_BY_CLASS)
+
+
+def test_an_undeclared_config_is_refused_even_with_a_clean_card_and_manifest(tmp_path):
+    """Finding R09: a sixth config with labels passed every content check."""
+    def smuggle(rows):
+        for s in rv.SPLITS:
+            rows["renders", s] = [{"document_id": r["document_id"], "expected": "contract"}
+                                  for r in rows["blind", s]]
+    assert _found(_with_extras(tmp_path, smuggle)) == [
+        "[extra_config] config renders is not declared in EXTRA_CONFIGS as blind or labels"]
+
+
+def test_a_config_named_only_on_the_card_is_checked(tmp_path):
+    snap = make_snapshot(tmp_path)
+    _declare(snap, ["blind", "renders"])
+    found = _found(snap)
+    assert "[presence] blind/test: no parquet files" in found
+    assert any("config renders is not declared" in f for f in found)
+    assert not any(f.startswith(("[blind]", "[identity]")) for f in found)  # a missing split is reported once
+
+
+def test_a_config_served_but_not_on_the_card_is_checked(tmp_path):
+    snap = _with_extras(tmp_path, lambda rows: rows["blind", "test"][0].update(expected="contract"))
+    (snap / "README.md").write_text(CARD, encoding="utf-8")
+    assert any(f.startswith("[blind] blind/test columns") for f in _found(snap))
+    _write(snap / "parquet" / "renders" / "train" / "x.parquet", [{"document_id": "a"}])
+    assert "[extra_config] config renders is not declared in EXTRA_CONFIGS as blind or labels" in _found(snap)
+
+
+def test_an_extra_config_must_map_to_its_own_dirs(tmp_path):
+    snap = _with_extras(tmp_path)
+    card = (snap / "README.md").read_text(encoding="utf-8")
+    (snap / "README.md").write_text(card.replace("parquet/blind/test/*", "parquet/documents/test/*"), encoding="utf-8")
+    write_manifest(snap)
+    assert any(f.startswith("[card] config blind maps to") for f in _found(snap))
+
+
+@pytest.mark.parametrize("split", rv.SPLITS)
+@pytest.mark.parametrize("column", ["expected", "filename", "metadata"])
+def test_blind_holds_only_the_id_and_the_text(tmp_path, split, column):
+    """Not even the filename: it names the class on most rows."""
+    def add(rows):
+        for r in rows["blind", split]:
+            r[column] = "x"
+    assert any(f.startswith(f"[blind] blind/{split} columns") for f in _found(_with_extras(tmp_path, add)))
+
+
+def test_blind_text_must_be_the_published_text(tmp_path):
+    def edit(rows):
+        rows["blind", "train"][0]["doc_text"] += " (label: nda)"
+    assert _found(_with_extras(tmp_path, edit)) == ["[blind] blind/train: doc_text is not the published text on 1 rows"]
+
+
+@pytest.mark.parametrize("cfg", ["blind", "documents", "gt_contract", "cuad_clauses"])
+def test_an_extra_row_must_name_a_ground_truth_document(tmp_path, cfg):
+    def orphan(rows):
+        rows[cfg, "test"].append({**rows[cfg, "test"][0], "document_id": "id-nowhere"})
+    assert f"[identity] {cfg}/test: 1 document_id values are not in ground_truth, e.g. id-nowhere" in _found(
+        _with_extras(tmp_path, orphan))
+
+
+@pytest.mark.parametrize("cfg", ["blind", "documents", "gt_contract", "cuad_clauses"])
+def test_an_extra_row_must_sit_in_its_documents_split(tmp_path, cfg):
+    def move(rows):
+        rows[cfg, "train"].append(rows[cfg, "test"][-1])
+    found = _found(_with_extras(tmp_path, move))
+    assert any(f.startswith(f"[split] {cfg}/train: 1 documents are in ground_truth/test") for f in found)
+
+
+def test_an_extra_config_needs_document_ids(tmp_path):
+    def rename(rows):
+        for s in rv.SPLITS:
+            rows["cuad_clauses", s] = [{"doc": r["document_id"]} for r in rows["cuad_clauses", s]]
+
+    def blank(rows):
+        rows["cuad_clauses", "test"][0]["document_id"] = None
+    assert "[identity] cuad_clauses/test has no document_id column" in _found(_with_extras(tmp_path / "a", rename))
+    assert ("[identity] cuad_clauses/test: 1 document_id values are not in ground_truth, e.g. None"
+            in _found(_with_extras(tmp_path / "b", blank)))
+
+
+@pytest.mark.parametrize("cfg", ["blind", "documents", "gt_contract"])
+def test_a_per_document_config_covers_each_document_once(tmp_path, cfg):
+    def lose(rows):
+        rows[cfg, "train"].pop()
+
+    def repeat(rows):
+        rows[cfg, "train"].append(rows[cfg, "train"][0])
+    missing = [f for f in _found(_with_extras(tmp_path / "a", lose)) if f.startswith("[identity]")]
+    assert len(missing) == 1 and "(1 missing, 0 extra)" in missing[0]
+    assert f"[identity] {cfg}/train: duplicate document_id values" in _found(_with_extras(tmp_path / "b", repeat))
+
+
+@pytest.mark.parametrize("cfg", ["gt_contract", "cuad_clauses"])
+def test_a_class_config_holds_only_its_class(tmp_path, cfg):
+    def one_merger(rows):
+        rows["ground_truth", "train"][1].update(
+            expected="merger_agreement", expected_specialist=SPECIALIST_BY_CLASS["merger_agreement"])
+    assert _found(_with_extras(tmp_path / "ok", before=one_merger)) == []
+
+    def add_merger(rows):
+        rows[cfg, "train"].append({**rows[cfg, "train"][0],
+                                   "document_id": rows["blind", "train"][1]["document_id"]})
+    assert _found(_with_extras(tmp_path / "bad", add_merger, one_merger)) == [
+        f"[identity] {cfg}/train: covers other documents than ground_truth class contract (0 missing, 1 extra)"]
+
+
+def test_repeated_columns_must_agree_with_ground_truth(tmp_path):
+    def swap(rows):
+        rows["gt_contract", "train"] = [{**r, "expected_subclass": "nda"} for r in rows["gt_contract", "train"]]
+        rows["gt_contract", "test"] = [{**r, "expected_subclass": "lease"} for r in rows["gt_contract", "test"]]
+        rows["documents", "test"][0]["split"] = "train"
+        rows["documents", "test"][1]["filename"] = "other.txt"
+    assert _found(_with_extras(tmp_path, swap)) == [
+        "[identity] documents/test: filename differs from ground_truth on 1 rows",
+        "[identity] documents/test: split differs from ground_truth on 1 rows",
+        "[identity] gt_contract/test: expected_subclass differs from ground_truth on 2 rows"]
+
+
+def test_typed_columns_must_have_one_type_across_splits(tmp_path):
+    def all_null(rows):
+        for r in rows["gt_contract", "test"]:
+            r["governing_law"] = None  # written as arrow type null, not string
+    assert any(f.startswith("[schema] gt_contract: shards disagree")
+               for f in _found(_with_extras(tmp_path / "a", all_null)))
+
+    def all_null_bundle(rows):  # the five older configs are compared by column name, as they always were
+        rows["bundles", "test"][0]["expected_subclass"] = None
+    assert _found(make_snapshot(tmp_path / "b", all_null_bundle)) == []
+
+
+def _changes(snap, records, rehash=True):
+    (snap / rv.LABEL_CHANGES).write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    if rehash:
+        write_manifest(snap)
+
+
+def test_label_changes_name_documents_of_the_release(tmp_path):
+    snap = make_snapshot(tmp_path)
+    good = {s: {"document_id": rv.read_rows(snap, "ground_truth", s)[0]["document_id"], "split": s,
+                "field": "intent"} for s in rv.SPLITS}
+    _changes(snap, good.values())
+    assert _found(snap) == []
+    for bad in ({**good["test"], "document_id": "id-nowhere"}, {**good["test"], "split": "train"},
+                {**good["test"], "field": ""}):
+        _changes(snap, [good["train"], bad])
+        assert _found(snap) == [("[sidecar] label_changes.jsonl: 1 records name no field, or no ground_truth "
+                                 "document in their split, e.g. line 2")]
+    _changes(snap, [])
+    assert _found(snap) == ["[sidecar] label_changes.jsonl is empty"]
+
+
+def test_label_changes_are_line_safe_and_hashed(tmp_path):
+    snap = make_snapshot(tmp_path)
+    _changes(snap, [], rehash=False)
+    assert "[manifest_coverage] served file not in the manifest: label_changes.jsonl" in _found(snap)
+    (snap / rv.LABEL_CHANGES).write_text('{"old": "a\u2028b"}\n{broken\n', encoding="utf-8")
+    write_manifest(snap)
+    assert _found(snap) == ["[sidecar] label_changes.jsonl carries raw line separators ['0x2028']",
+                            "[sidecar] label_changes.jsonl line 2 is not JSON"]
+
+
+@pytest.mark.parametrize("key", [
+    "sender", "recipient", "additional_recipients", "communication_date", "document_name", "governing_law",
+    "agreement_date", "renewal_terms", "outside_date", "merger_sub", "target", "acquirer",
+    "parent_termination_fee", "merger_consideration", "claim_checklist", "entity_name"])
+def test_the_leak_guard_knows_the_v9_4_labels_and_older_builders_do_not_stage_them(key):
+    from mailroom_eda.release_sections import GT_SCALAR_KEYS
+
+    assert rv.is_label_key(key) and rv.is_label_key(key.upper())
+    assert key not in GT_SCALAR_KEYS  # stage_parquet and run_all make a column of every name there
+
+
+@pytest.mark.parametrize("tag", [t for t in rv.frozen_tags() if rv.version_key(t) < (9, 4)])
+def test_releases_before_v9_4_froze_five_configs_only(tag):
+    spec = rv.load_spec(tag)
+    assert set(spec["rows"]) == set(spec["columns"]) == set(rv.CONFIGS)
+    assert not any(rv.is_label_key(k) for k in spec["blind_metadata_keys"])
+
+
+def test_extra_configs_built_from_the_real_stage_pass(tmp_path):
+    import shutil
+
+    stage = DATA_DIR / "v9_4" / "stage"
+    if not stage.is_dir():
+        pytest.skip("data/v9_4/stage not built")
+    shutil.copytree(stage / "parquet" / "ground_truth", tmp_path / "parquet" / "ground_truth")
+    for s in rv.SPLITS:
+        text = {r["filename"]: r["doc_text"] for r in rv.read_rows(stage, "default", s)}
+        gt = rv.read_rows(stage, "ground_truth", s)
+        tables = {"blind": [{"document_id": r["document_id"], "doc_text": text[r["filename"]]} for r in gt],
+                  "documents": [{k: r[k] for k in ("document_id", "filename", "split", "content_sha256")} for r in gt]}
+        for r in gt:
+            tables.setdefault(f"gt_{r['expected']}", []).append({"document_id": r["document_id"]})
+        for cfg, rs in tables.items():
+            _write(tmp_path / "parquet" / cfg / s / f"{s}-00000-of-00001.parquet", rs)
+    assert rv.check_extra_configs(tmp_path) == []
+    rows = rv.collect_facts(tmp_path)["rows"]
+    assert {c: sum(by.values()) for c, by in rows.items()} == {
+        "blind": 3292, "documents": 3292, "ground_truth": 3292, "gt_contract": 597, "gt_merger_agreement": 151,
+        "gt_correspondence": 1000, "gt_insurance_claim": 1100, "gt_corporate_record": 444}

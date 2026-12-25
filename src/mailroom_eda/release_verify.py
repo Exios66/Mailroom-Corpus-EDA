@@ -10,7 +10,9 @@ in two layers:
   ``default`` and ``ground_truth`` row sets, ids and content hashes agree;
   ``gt_fields`` parses on every row; each class routes to exactly one
   specialist; the sidecar JSONL is line-boundary safe and matches the
-  ground-truth row count.
+  ground-truth row count; every config beyond the five is declared in
+  ``EXTRA_CONFIGS`` as blind or label-bearing and joins to ``ground_truth``
+  on ``document_id`` within its split.
 * **Release spec** (data; one frozen JSON per tag in ``release_specs/``):
   the tag's commit, row counts per config and split, columns, class and
   subclass counts, routing, ``gt_fields`` key union, blind metadata keys,
@@ -41,24 +43,44 @@ import pyarrow.parquet as pq
 from .config import DATA_DIR, REPO_ID
 from .eval_contract import specialist_registry
 from .identity import content_sha256
-from .release_sections import GT_SCALAR_KEYS
+from .release_sections import GT_SCALAR_KEYS, V9_4_LABEL_KEYS
 
 SPEC_DIR = Path(__file__).resolve().parent / "release_specs"
 CACHE_DIR = DATA_DIR / "release_verify"
 SPEC_FORMAT = 1
 
 CONFIGS = ("default", "ground_truth", "bundles", "streams", "fixtures")
+#: Configs a release may add beside the five (v9.4 on), all keyed by ``document_id``. ``blind``: may
+#: hold nothing but the id and the text. ``labels``: carries or describes labels, never a model input.
+#: A config on the card that is not listed here fails, so a new one cannot ship unchecked.
+EXTRA_CONFIGS = {
+    "blind": "blind",
+    "documents": "labels",
+    "gt_contract": "labels",
+    "gt_merger_agreement": "labels",
+    "gt_correspondence": "labels",
+    "gt_insurance_claim": "labels",
+    "gt_corporate_record": "labels",
+    "cuad_clauses": "labels",
+    "maud_answers": "labels",
+}
+EXTRA_BLIND_COLUMNS = ("document_id", "doc_text")
+#: One row per expert answer, and the class those answers are about. Every other extra config has
+#: exactly one row per document.
+ANSWER_CONFIGS = {"cuad_clauses": "contract", "maud_answers": "merger_agreement"}
 SPLITS = ("train", "test")
 BLIND_COLUMNS = ("filename", "doc_text", "prompt", "metadata")
 JSONL_SIDECARS = ("ground_truth_hardened.jsonl", "bundles.jsonl",
                   "streams.jsonl", "fixtures.jsonl")
+#: Every label cell a release changed (v9.4 on). Checked when served; older releases have none.
+LABEL_CHANGES = "label_changes.jsonl"
 #: Served files the manifest does not (and cannot) hash.
 UNHASHED = {"manifest.txt", ".gitattributes"}
 #: Label-bearing names that must never appear as a blind column or a blind
 #: ``metadata`` key: every published ``gt_fields`` key plus the label columns.
-LABEL_KEYS = frozenset(GT_SCALAR_KEYS) | {
+LABEL_KEYS = frozenset(GT_SCALAR_KEYS) | frozenset(V9_4_LABEL_KEYS) | {
     "expected", "expected_subclass", "expected_specialist", "expected_stage",
-    "gt_fields", "entity_name", "record_type", "relationships",
+    "gt_fields", "record_type", "relationships",
     "related_document_ids", "review_expected", "review_reason",
     "retry_expected", "expected_post_retry_state", "annotation_method",
     "annotation_source", "annotation_model", "annotation_confidence",
@@ -148,6 +170,13 @@ def card_splits(snap: Path) -> dict[str, dict[str, list[str]]]:
     return out
 
 
+def extra_configs(snap: Path) -> list[str]:
+    """Every config beyond the five, whether the card names it or only a parquet dir does."""
+    root = snap / "parquet"
+    dirs = {p.name for p in root.iterdir() if p.is_dir()} if root.is_dir() else set()
+    return sorted((dirs | set(card_splits(snap))) - set(CONFIGS))
+
+
 def is_test(filename: str) -> bool:
     """The published split rule: md5(filename) % 10 == 0 -> test."""
     return int(hashlib.md5(filename.encode("utf-8")).hexdigest(), 16) % 10 == 0
@@ -163,9 +192,10 @@ def _gt_fields(row: dict[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------
 
 def collect_facts(snap: Path) -> dict[str, Any]:
-    """Aggregate, label-free facts about a snapshot. Missing parts are absent."""
+    """Aggregate, label-free facts about a snapshot. Missing parts are absent, so a
+    release without extra configs has the same facts as before they existed."""
     facts: dict[str, Any] = {"rows": {}, "columns": {}}
-    for cfg in CONFIGS:
+    for cfg in (*CONFIGS, *extra_configs(snap)):
         if not (snap / "parquet" / cfg).is_dir():
             continue
         facts["rows"][cfg] = {s: len(read_rows(snap, cfg, s)) for s in SPLITS}
@@ -229,7 +259,7 @@ def check_card_configs(snap: Path) -> list[Finding]:
     if not configs:
         return [Finding("card", "README.md has no YAML configs")]
     splits = card_splits(snap)
-    for cfg in CONFIGS:
+    for cfg in (*CONFIGS, *sorted(set(splits) - set(CONFIGS))):
         want = {s: [f"parquet/{cfg}/{s}/*"] for s in SPLITS}
         if splits.get(cfg) != want:
             out.append(Finding("card", f"config {cfg} maps to {splits.get(cfg)}, expected {want}"))
@@ -246,9 +276,11 @@ def check_card_configs(snap: Path) -> list[Finding]:
 
 
 def check_presence(snap: Path) -> list[Finding]:
-    """Every config has rows in both splits, and every shard of a config has one schema."""
+    """Every config has rows in both splits, and every shard of a config has one schema.
+    Extra configs hold typed columns, so there the types must agree too (a column that is
+    all null in one split is otherwise written as another type, and the config does not load)."""
     out: list[Finding] = []
-    for cfg in CONFIGS:
+    for cfg in (*CONFIGS, *extra_configs(snap)):
         schemas = {}
         for s in SPLITS:
             files = sorted((snap / "parquet" / cfg / s).glob("*.parquet"))
@@ -258,7 +290,9 @@ def check_presence(snap: Path) -> list[Finding]:
             if sum(pq.read_metadata(f).num_rows for f in files) == 0:
                 out.append(Finding("presence", f"{cfg}/{s}: no rows"))
             for f in files:
-                schemas[f.relative_to(snap).as_posix()] = pq.read_schema(f).names
+                schema = pq.read_schema(f)
+                schemas[f.relative_to(snap).as_posix()] = (
+                    schema.names if cfg in CONFIGS else [f"{c.name}: {c.type}" for c in schema])
         if len({tuple(v) for v in schemas.values()}) > 1:
             out.append(Finding("schema", f"{cfg}: shards disagree on columns: {schemas}"))
     for s in SPLITS:
@@ -333,6 +367,64 @@ def check_splits_and_identity(snap: Path) -> list[Finding]:
     return out
 
 
+def check_extra_configs(snap: Path) -> list[Finding]:
+    """Every config beyond the five is declared, and each of its rows belongs to a
+    ``ground_truth`` document of the same split. A column named like a ``ground_truth``
+    column (``split``, ``expected_subclass``) repeats its value. ``blind`` holds only the id
+    and the published text. A config about one class holds only that class. Every config but the
+    per-answer ones covers its documents exactly once."""
+    out: list[Finding] = []
+    extras = extra_configs(snap)
+    out += [Finding("extra_config", f"config {cfg} is not declared in EXTRA_CONFIGS as blind or labels")
+            for cfg in extras if cfg not in EXTRA_CONFIGS]
+    declared = [cfg for cfg in extras if cfg in EXTRA_CONFIGS]
+    if not declared:
+        return out
+    gt = {s: {r["document_id"]: r for r in read_rows(snap, "ground_truth", s)} for s in SPLITS}
+    for cfg in declared:
+        blind = EXTRA_CONFIGS[cfg] == "blind"
+        cls = cfg.removeprefix("gt_") if cfg.startswith("gt_") else ANSWER_CONFIGS.get(cfg)
+        for s, other in zip(SPLITS, reversed(SPLITS), strict=True):
+            at = f"{cfg}/{s}"
+            cols = read_columns(snap, cfg, s)
+            if not cols:
+                continue  # check_presence reports the missing split
+            if blind and tuple(cols) != EXTRA_BLIND_COLUMNS:
+                out.append(Finding("blind", f"{at} columns {cols} != {list(EXTRA_BLIND_COLUMNS)}"))
+            if "document_id" not in cols:
+                out.append(Finding("identity", f"{at} has no document_id column"))
+                continue
+            rows = read_rows(snap, cfg, s)
+            ids = {r["document_id"] for r in rows}
+            moved = ids & gt[other].keys() - gt[s].keys()
+            orphans = ids - gt[s].keys() - gt[other].keys()
+            if moved:
+                out.append(Finding("split", f"{at}: {len(moved)} documents are in ground_truth/{other}, "
+                                            f"e.g. {min(moved)}"))
+            if orphans:
+                out.append(Finding("identity", f"{at}: {len(orphans)} document_id values are not in "
+                                               f"ground_truth, e.g. {min(map(str, orphans))}"))
+            for col in sorted(set(cols) & set(read_columns(snap, "ground_truth", s))):
+                wrong = sum(r.get(col) != gt[s][r["document_id"]].get(col) for r in rows if r["document_id"] in gt[s])
+                if wrong:
+                    out.append(Finding("identity", f"{at}: {col} differs from ground_truth on {wrong} rows"))
+            want = {i for i, r in gt[s].items() if cls in (None, r["expected"])}
+            missing = set() if cfg in ANSWER_CONFIGS else want - ids
+            extra = ids & gt[s].keys() - want
+            if missing or extra:
+                out.append(Finding("identity", f"{at}: covers other documents than ground_truth"
+                                               f"{f' class {cls}' if cls else ''} "
+                                               f"({len(missing)} missing, {len(extra)} extra)"))
+            if cfg not in ANSWER_CONFIGS and len(ids) != len(rows):
+                out.append(Finding("identity", f"{at}: duplicate document_id values"))
+            if blind and "doc_text" in cols:
+                drift = sum(content_sha256(str(r["doc_text"] or "")) != gt[s][r["document_id"]].get("content_sha256")
+                            for r in rows if r["document_id"] in gt[s])
+                if drift:
+                    out.append(Finding("blind", f"{at}: doc_text is not the published text on {drift} rows"))
+    return out
+
+
 ROUTED_CONFIGS = ("ground_truth", "bundles", "streams", "fixtures")
 
 
@@ -372,6 +464,44 @@ def collect_routing(snap: Path) -> dict[str, dict[str, int]]:
     return out
 
 
+def _check_jsonl(path: Path) -> tuple[list[str], list[Finding]]:
+    """The file's lines, and a finding if a line can split wrongly or does not parse."""
+    out: list[Finding] = []
+    text = path.read_text(encoding="utf-8")
+    raw = [c for c in LINE_BREAKERS if c in text]
+    if raw:
+        out.append(Finding("sidecar", f"{path.name} carries raw line separators {[hex(ord(c)) for c in raw]}"))
+    lines = [ln for ln in text.split("\n") if ln.strip()]
+    for i, ln in enumerate(lines):
+        try:
+            json.loads(ln)
+        except ValueError:
+            out.append(Finding("sidecar", f"{path.name} line {i + 1} is not JSON"))
+            break
+    return lines, out
+
+
+def check_label_changes(snap: Path) -> list[Finding]:
+    """``label_changes.jsonl``, when served, is line-safe and every record names a
+    ``ground_truth`` document in its split, and the changed field."""
+    path = snap / LABEL_CHANGES
+    if not path.is_file():
+        return []
+    lines, out = _check_jsonl(path)
+    if out:
+        return out
+    if not lines:
+        return [Finding("sidecar", f"{LABEL_CHANGES} is empty")]
+    split = {r["document_id"]: s for s in SPLITS for r in read_rows(snap, "ground_truth", s)}
+    records = [json.loads(ln) for ln in lines]
+    bad = [i for i, r in enumerate(records, 1) if not isinstance(r, dict) or not r.get("field")
+           or r.get("document_id") not in split or r.get("split") != split[r["document_id"]]]
+    if bad:
+        out.append(Finding("sidecar", f"{LABEL_CHANGES}: {len(bad)} records name no field, or no ground_truth "
+                                      f"document in their split, e.g. line {bad[0]}"))
+    return out
+
+
 def check_sidecars(snap: Path) -> list[Finding]:
     out: list[Finding] = []
     for name in JSONL_SIDECARS:
@@ -379,26 +509,17 @@ def check_sidecars(snap: Path) -> list[Finding]:
         if not path.is_file():
             out.append(Finding("sidecar", f"{name} not served"))
             continue
-        text = path.read_text(encoding="utf-8")
-        raw = [c for c in LINE_BREAKERS if c in text]
-        if raw:
-            out.append(Finding("sidecar", f"{name} carries raw line separators {[hex(ord(c)) for c in raw]}"))
-        lines = [ln for ln in text.split("\n") if ln.strip()]
-        for i, ln in enumerate(lines):
-            try:
-                json.loads(ln)
-            except ValueError:
-                out.append(Finding("sidecar", f"{name} line {i + 1} is not JSON"))
-                break
+        lines, found = _check_jsonl(path)
+        out += found
         cfg = {"ground_truth_hardened.jsonl": "ground_truth"}.get(name, name.removesuffix(".jsonl"))
         n = sum(len(read_rows(snap, cfg, s)) for s in SPLITS)
         if len(lines) != n:
             out.append(Finding("sidecar", f"{name} has {len(lines)} rows, {cfg} parquet has {n}"))
-    return out
+    return out + check_label_changes(snap)
 
 
 INVARIANTS = (check_manifest, check_card_configs, check_presence, check_blind,
-              check_splits_and_identity, check_routing, check_sidecars)
+              check_splits_and_identity, check_extra_configs, check_routing, check_sidecars)
 
 
 def check_invariants(snap: Path) -> list[Finding]:
