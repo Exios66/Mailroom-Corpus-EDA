@@ -85,7 +85,7 @@ for the full row shape and config contract.
 | Plan | Scope |
 |---|---|
 | [v9.1 data-quality HF revision](plans/v9.1-data-quality-hf-revision.md) | Evidence-based Hub revision on the 3,302-row v9 tip — Modal insights, LLM-ingestion formatting, EX-10 close-out, eval floors (tracked as [mailroom-issues#196](https://github.com/LLM-Mailroom-Services/mailroom-issues/issues/196)) |
-| [v9.4 repair revision](plans/v9.4-repair-revision-proposal.md) | **Approved 2026-12-25; built and verified locally, 966 label fixes wait for a signature, nothing published.** The next non-breaking release after v9.3.1: label repairs, free labels from CUAD, MAUD and the email headers, added typed configs, smaller Parquet |
+| [v9.4 repair revision](plans/v9.4-repair-revision-proposal.md) | **Approved 2026-12-25; built and verified locally, 983 label fixes wait for a signature, nothing published.** The next non-breaking release after v9.3.1: label repairs, free labels from CUAD, MAUD and the email headers, added typed configs, smaller Parquet |
 
 ## Related family repos
 

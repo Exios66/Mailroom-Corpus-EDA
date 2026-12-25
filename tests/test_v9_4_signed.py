@@ -163,6 +163,7 @@ def test_a_rejected_heuristic_intent_stays_pending():
     ({"decision": "accept"}, "DOC-1/intent: half signed"),
     ({"decision": "reject"}, "DOC-1/intent: half signed"),
     ({"decided_by": "JJB"}, "DOC-1/intent: half signed"),
+    ({"decided_utc": "2026-12-28"}, "DOC-1/intent: half signed"),
     ({"decision": "maybe", "decided_by": "JJB"}, "unknown decision 'maybe'"),
     ({"scope": "v10"}, "scope 'v10' is not v9.4"),
     ({"decision": "amend", "decided_by": "JJB"}, "amend needs an amended_value"),
@@ -378,7 +379,8 @@ def test_an_amended_amount_may_be_typed_as_people_write_it(tmp_path, typed, kept
 
 
 @pytest.mark.parametrize(("field", "good", "slip"), [
-    ("target", "Acme Holdings, Inc.", "Acme Holding, Inc."), ("outside_date", "2021-12-31", "1901-12-31"),
+    ("target", "Acme Holdings, Inc.", "Acme Holding, Inc."), ("outside_date", "2021-12-31", "2021-11-30"),
+    ("outside_date", "2021-12-31", "1901-12-31"),
     ("parent_termination_fee", "25000000.00", "2500000.00"), ("merger_sub", '["Acme Sub LLC"]', '["Acme Sub LLC", "Nobody LLC"]')])
 def test_an_amended_value_of_a_new_field_must_be_printed(field, good, slip):
     e = Edits([merger()])
@@ -394,6 +396,10 @@ def test_amending_to_absent_records_that_the_document_states_no_value():
     signed.apply_proposals(e, sheet)
     assert (gt(row)["entity_name"], presence(row)["entity_name"]) == ("", ABSENT)
     assert e.provenance["DOC-2", "entity_name"] == "signed:JJB"
+    e = Edits([merger()])
+    gt(e.rows[0])["merger_consideration"] = ""
+    (message,) = signed.proposal_problems([merger_proposal("merger_consideration", "", "all_cash", **amended("ABSENT"))], e)
+    assert "ABSENT does not fit" in message, "it always equals the subclass"
     for field, was in (("intent", "update"), ("expected_subclass", "email")):
         assert "ABSENT does not fit" in signed.proposal_problems(
             [proposal(field, was, "x", **amended("ABSENT"))], Edits([email()]))[0]
@@ -406,11 +412,16 @@ def test_a_wrong_word_is_answered_with_the_allowed_ones():
     assert day.endswith("breaks date_format; write YYYY-MM-DD")
 
 
-def test_an_amended_value_that_breaks_a_definition_is_refused_once_the_document_is_decided():
+def test_an_amended_value_is_held_to_another_label_once_the_document_is_decided():
     row = record()
-    sheet = [corporate_proposal("subject_matter", "Board resolution of ACME CORP.", "x", **amended("No full stop")),
+    own = [corporate_proposal("entity_name", "ACME CORP", "x", **amended("Nobody Inc.")),
+           corporate_proposal("expected_subclass", "board_resolution", "charter_amendment")]
+    broken = record()
+    gt(broken)["entity_name"] = "Nobody Inc."
+    assert "breaks not_printed" in signed.broken_decisions(own, [broken])[0], "no other cell can mend this one"
+    sheet = [corporate_proposal("subject_matter", "Board resolution of ACME CORP.", "x", **amended("Board resolution.")),
              corporate_proposal("expected_subclass", "board_resolution", "charter_amendment")]
-    gt(row)["subject_matter"] = "No full stop"
+    gt(row)["subject_matter"] = "Board resolution."
     assert signed.broken_decisions(sheet, [row]) == [], "the other row may still change what this one must say"
     sheet[1] |= SIGNED
     (message,) = signed.broken_decisions(sheet, [row])

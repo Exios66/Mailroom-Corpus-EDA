@@ -408,8 +408,10 @@ def _check_definitions(rows: Sequence[Row], proposals: Sequence[Mapping[str, str
     kept = signed.broken_decisions(proposals, rows)
     _gate(not kept, f"{len(kept)} decisions leave a label that breaks its definition:\n  " + "\n  ".join(kept))
     waiting = {(p["document_id"], p["field"]) for p in proposals if not p["decision"]}
+    undecided = {doc for doc, _ in waiting}
     faults = conformance.check_rows(rows)
-    broken = [p for p in faults if preview or (p.document_id, p.field) not in waiting]
+    broken = [p for p in faults if preview or not ((p.document_id, p.field) in waiting or (
+        p.document_id in undecided and p.rule in signed.CROSS_RULES))]
     _gate(not broken, f"{len(broken)} labels break their definition, e.g. {broken[:3]}")
     return f"0 labels break a checked definition that no open proposal mends ({len(faults)} wait for one)"
 

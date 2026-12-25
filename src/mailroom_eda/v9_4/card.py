@@ -118,7 +118,7 @@ METHODS = {
 ORIGINS = {
     "expert": "assigned by the experts of CUAD or MAUD",
     "person": "assigned by a person, as the row's annotation record says",
-    "signed": "proposed by a rule or a language model and accepted by a person, mostly in one batch approval",
+    "signed": "proposed by a rule or a language model, and accepted or replaced by a person, partly in one batch approval",
     "model": "assigned by a language model; not reviewed",
     "rule": "computed by code from the document or its metadata",
     "fallback": "a merger subclass `other`, because the import held no answer. Not a label: leave it out of the score",
@@ -438,14 +438,27 @@ def _plumbing(stage: Path) -> dict[str, dict[str, int]]:
 
 
 def _proposal_facts(proposals: Sequence[Mapping[str, str]], rows: Iterable[Row]) -> dict[str, Any]:
-    """An undecided proposal lacks a decision or the name of who decided. ``open_labeled``: its cell has a value."""
-    codes = {r["document_id"]: presence(r) for r in rows}
+    """An undecided proposal lacks a decision or the name of who decided.
+
+    ``open_published`` counts those whose cell still holds the published value, ``confirmed`` the
+    amendments that enter exactly that value.
+    """
+    by_id = {r["document_id"]: r for r in rows}
+
+    def published(p: Mapping[str, str]) -> bool:
+        row, field = by_id.get(p["document_id"]), p["field"]
+        if row is None or is_blank(p.get("gold_was")):
+            return False
+        now = row[SUBCLASS] if field == SUBCLASS else gt(row).get(field)
+        return as_cell(now) == p["gold_was"] and (field == SUBCLASS or presence(row).get(field) == POPULATED)
+
     waiting = [p for p in proposals if not (p["decision"].strip() and p["decided_by"].strip())]
     done = Counter(p["decision"].strip().lower() for p in proposals if p not in waiting)
     by = Counter((p["doc_class"], p["field"]) for p in waiting)
     return {"open": len(waiting), "open_test": sum(p["split"] == "test" for p in waiting),
-            "open_labeled": sum(p["field"] == SUBCLASS or codes.get(p["document_id"], {}).get(p["field"]) == POPULATED
-                                for p in waiting),
+            "open_published": sum(map(published, waiting)),
+            "confirmed": sum(p["decision"].strip().lower() == "amend" and p.get("amended_value") == p.get("gold_was")
+                             for p in proposals if p not in waiting),
             "accepted": done["accept"], "amended": done["amend"], "rejected": done["reject"],
             "open_fields": [{"cls": c, "field": f, "n": n} for (c, f), n in sorted(by.items())]}
 
@@ -626,22 +639,25 @@ def _proposals(facts: Facts) -> str:
                        "In `ground_truth` an unsigned intent has `intent_source = preview_unsigned`; "
                        "`label_changes.jsonl` marks every such cell with `basis = preview`.")
     if not p["open"]:
-        amended = f"{p['amended']:,} given another value by that person, " if p["amended"] else ""
+        other = p["amended"] - p["confirmed"]
+        amended = (f"{p['confirmed']:,} confirmed as published, " if p["confirmed"] else "") + (
+            f"{other:,} given another value by that person, " if other else "")
         return text + (f"A person decided every one: {p['accepted']:,} accepted and now in the labels, "
                        f"{amended}{p['rejected']:,} rejected.")
     fields = ", ".join(f"{x['cls']} `{x['field']}` {x['n']:,}" for x in p["open_fields"])
     return text + (f"**{p['open']:,} proposals ({p['open_test']:,} in test) are signed by nobody, so they are not in "
-                   f"the labels**. {p['open_labeled']:,} of these cells still hold the published value, which may be wrong; the "
-                   f"others have no label yet or say that the document states no value. By field: {fields}. The list, with "
+                   f"the labels**. {p['open_published']:,} of these cells still hold the published value, which may be wrong; the "
+                   f"others have no label yet, say that the document states no value, or hold what a rule read. By field: {fields}. The list, with "
                    f"reasons, is in [`{PROPOSALS}`]({REPO}/blob/main/{PROPOSALS}).")
 
 
 def _quick_start(facts: Facts) -> str:
-    where = ('repo = "."  # this folder: a preview has no Hub tag' if facts["preview"]
+    where = ('repo = os.path.abspath(".")  # this folder: a preview has no Hub tag' if facts["preview"]
              else f'repo = "{REPO_ID}"')
+    os = "\nimport os" if facts["preview"] else ""
     pin = "" if facts["preview"] else f', revision="{TAG}"'
     return f'''```python
-import json
+import json{os}
 from datasets import load_dataset
 
 {where}

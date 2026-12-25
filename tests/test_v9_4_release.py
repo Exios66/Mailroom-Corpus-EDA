@@ -201,10 +201,10 @@ def test_a_skipped_label_step_leaves_a_missing_code(cls, sub, field):
 def test_a_reject_that_keeps_a_broken_label_names_the_remedy():
     row = make_row(doc_text="BYLAWS OF NEW CO", gt_fields={"entity_name": "Old Co"})
     gt(row)["gt_presence"] = json.dumps(presence(row) | {"entity_name": "populated"})
-    why = r"(?s)cannot be kept.*amend it.*DOC-1/entity_name.*not_printed"
+    why = r"(?s)leave a label that breaks its definition.*DOC-1/entity_name: rejected.*not_printed.*amend it"
     with pytest.raises(AssertionError, match=why):
         verify._check_definitions([row], [decision("reject")], preview=False)
-    with pytest.raises(AssertionError, match="labels break their definition"):
+    with pytest.raises(AssertionError, match="DOC-1/entity_name: the amended value breaks not_printed"):
         verify._check_definitions([row], [decision("amend", amended_value="Old Co")], preview=False)
 
 

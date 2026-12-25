@@ -28,6 +28,7 @@ from ..gt_presence import V9_4_FIELDS_BY_CLASS
 from ..labeling.registry import class_fields
 from .conformance import INTENT_LABELS, _subclass_names, check_row
 from .core import ABSENT, NOT_APPLICABLE, PENDING, POPULATED, Edits, Row, as_cell, gt, is_blank, presence
+from .expert_labels import printed_dates
 
 AUDITS = ROOT / "docs" / "reports" / "audits"
 CORRECTIONS_CSV = AUDITS / "v9_4_signed_corrections.csv"
@@ -40,7 +41,7 @@ PROPOSED = ("document_id", "filename", "split", "doc_class", "field", "gold_was"
 SIGNING = ("decision", "amended_value", "decided_by", "decided_utc")
 COLUMNS = (*PROPOSED, *SIGNING, "check")
 #: :func:`digest` of the committed proposals: no row may go missing or be added while it is signed.
-PROPOSALS_DIGEST = "d8da1a61d58bc03cedb0261f8a9568cb3d7090955c459a99f75bbf799e16f2b5"
+PROPOSALS_DIGEST = "61c5219eb320eba636b245cb4b5519ccb11866dcdaf04f100ea35e336c6ccd04"
 
 SCOPE = "v9.4"
 SUBCLASS = "expected_subclass"
@@ -51,10 +52,12 @@ PREVIEW_SOURCE = "preview_unsigned"
 AS_PRINTED = ("entity_name", "insurer")
 #: The conformance rules a value fails by its own form, whatever the other cells hold.
 FORM_RULES = ("date_format", "money_format", "not_a_list", "not_a_map", "outside_vocabulary", "unknown_subclass")
+#: The conformance rules that compare a label with another one of the same document.
+CROSS_RULES = ("not_the_subclass_value", "template_label", "foreign_field", "not_the_source_table", "not_denied")
 #: What the rules expect, in words for the person who amends a value.
 FORM_HINTS = {"date_format": "write YYYY-MM-DD", "money_format": "write an amount such as 25000000.00",
               "not_a_list": 'write a list such as ["first", "second"]'}
-#: ``amended_value`` for "the document states no value"; a subclass and an intent always have one.
+#: ``amended_value`` for "the document states no value"; some fields always have one (:func:`_never_absent`).
 ABSENT_WORD = "ABSENT"
 #: What each decision does with the cell. A blank decision leaves it open.
 OUTCOMES = {"accept": "signed", "amend": "signed", "reject": "rejected"}
@@ -177,24 +180,40 @@ def _form_problems(row: Row, field: str, value: str) -> list[str]:
             for p in check_row(trial) if p.field == field and p.rule in FORM_RULES]
 
 
+_UNITS = {"": 1, "thousand": 10**3, "million": 10**6, "billion": 10**9}
+
+
+def _prints_date(text: str, day: date) -> bool:
+    if day.isoformat() in text or day.isoformat() in {d for d, _ in printed_dates(text)}:
+        return True
+    # A form no pattern reads, such as "this 5 th day of the month of May, in the year 2014".
+    month, near = rf"\b{day:%b}[a-z]*\b", r"[\s\S]{0,40}?"
+    number = rf"(?<!\d)0?{day.day}(?!\d)"
+    return bool(re.search(rf"(?i){number}{near}{month}{near}{day.year}|{month}{near}{number}{near}{day.year}",
+                          " ".join(text.split())))
+
+
 def _amended_but_unprinted(row: Row, field: str, value: str) -> bool:
     """Whether a value a person typed for a field v9.4 adds is nowhere in the document: most likely a slip.
 
-    A date or an amount can be printed in many ways, so for a date the year and the day must stand
-    in the text, and for an amount its number, in full or in thousands, millions or billions.
+    A date counts in any form :func:`expert_labels.printed_dates` reads, or as the month and the day
+    or year close together. An amount counts in full or with the unit printed after it. Summaries
+    are not checked: they are the signer's own words.
     """
     cls, text = str(row["expected"]), str(row["doc_text"])
+    kind = class_fields(cls).get(field, {}).get("type", "label")
+    if kind == "date":
+        return not _prints_date(text, date.fromisoformat(value))
     if field not in V9_4_FIELDS_BY_CLASS.get(cls, ()) or field in ("merger_consideration", "claim_checklist"):
         return False
-    kind = class_fields(cls)[field]["type"]
-    if kind == "date":
-        day = date.fromisoformat(value)
-        return not (re.search(rf"{day.year}|\b{day.year % 100:02d}\b", text)
-                    and re.search(rf"(?<!\d)0?{day.day}(?!\d)", text))
     if kind == "money":
-        numbers = {Decimal(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
-        return not any(Decimal(value) / scale in numbers for scale in (1, 10**3, 10**6, 10**9))
+        return Decimal(value) not in {Decimal(n.replace(",", "")) * _UNITS[unit.lower()] for n, unit in re.findall(
+            r"(\d[\d,]*(?:\.\d+)?)(?:\s*(thousand|million|billion)\b)?", text, re.IGNORECASE)}
     return not all(_find(text, v, whole=True) for v in (json.loads(value) if kind.startswith("entity_list") else [value]))
+
+
+def _never_absent(cls: str, field: str) -> bool:
+    return field in (SUBCLASS, "intent") or class_fields(cls).get(field, {}).get("absence") == "never_absent"
 
 
 def _value_problems(records: Sequence[Record], edits: Edits) -> list[str]:
@@ -207,7 +226,7 @@ def _value_problems(records: Sequence[Record], edits: Edits) -> list[str]:
             continue  # reported by _cell_problems
         if code not in ("", POPULATED, ABSENT, PENDING, NOT_APPLICABLE):
             out.append(f"{name}: unknown presence code {code!r}")
-        elif _says_absent(r) and field in (SUBCLASS, "intent"):
+        elif _says_absent(r) and _never_absent(str(row["expected"]), field):
             out.append(f"{name}: {ABSENT_WORD} does not fit; every document has one")
         elif is_blank(new) != (code in (ABSENT, PENDING, NOT_APPLICABLE)):
             out.append(f"{name}: value {new!r} does not fit presence {code!r}")
@@ -346,6 +365,8 @@ def _signing_problems(record: Record) -> list[str]:
         out.append(f"unknown decision {decision!r}; use accept, amend or reject")
     if bool(decision) != bool(who):
         out.append(f"half signed (decision {decision!r}, decided_by {who!r})")
+    if when and not decision and not who:
+        out.append(f"half signed (decided_utc {when!r} without a decision)")
     if decision == "amend" and is_blank(value):
         out.append("amend needs an amended_value")
     if decision != "amend" and value:
@@ -413,18 +434,19 @@ def _keep(edits: Edits, r: Record) -> None:
 def broken_decisions(proposals: Sequence[Record], rows: Iterable[Row]) -> list[str]:
     """Each rejected or amended proposal whose cell, as it now stands, breaks a definition.
 
-    An amended value may still have to agree with another proposal for the same document, so it is
-    judged once that one is decided too.
+    A rule that compares two labels (``CROSS_RULES``) is applied to an amended value only once every
+    proposal for the same document is decided.
     """
     by_id, out = {str(r["document_id"]): r for r in rows}, []
     waiting = {r["document_id"] for r in proposals if not r["decision"]}
     for r in proposals:
         if r["decision"] == "reject":
             why, then = "rejected, but the value it keeps", "accept the proposal, or amend it"
-        elif r["decision"] == "amend" and r["document_id"] not in waiting:
+        elif r["decision"] == "amend":
             why, then = "the amended value", "give another value, or accept the proposal"
         else:
             continue
         out += [f"{_name(r)}: {why} breaks {p.rule} ({p.detail}); {then}"
-                for p in check_row(by_id[r["document_id"]]) if p.field == r["field"]]
+                for p in check_row(by_id[r["document_id"]]) if p.field == r["field"]
+                and not (r["decision"] == "amend" and r["document_id"] in waiting and p.rule in CROSS_RULES)]
     return out

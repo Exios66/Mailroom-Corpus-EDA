@@ -94,7 +94,8 @@ def stage(root, *, configs=card.CONFIGS):
 
 
 def proposal(**over):
-    return {"document_id": "DOC-1", "doc_class": "contract", "field": "expected_subclass", "split": "train", "decision": "", "decided_by": "",
+    return {"document_id": "DOC-1", "doc_class": "contract", "field": "expected_subclass", "split": "train", "gold_was": "",
+            "decision": "", "amended_value": "", "decided_by": "",
             **over}
 
 
@@ -464,8 +465,10 @@ def test_unsigned_proposals_are_said_to_be_left_out(tmp_path):
     done = [proposal(decision="accept", decided_by="AB"), proposal(decision="reject", decided_by="AB")]
     text = card.render_card(facts_of(tmp_path / "b", proposals=done))
     assert "1 accepted and now in the labels, 1 rejected" in text and "signed by nobody" not in text
-    done.append(proposal(decision="amend", decided_by="AB"))
+    done.append(proposal(decision="amend", amended_value="Hosting", decided_by="AB"))
     assert "1 given another value by that person, 1 rejected" in card.render_card(facts_of(tmp_path / "c", proposals=done))
+    done[-1]["gold_was"] = "Hosting"
+    assert "1 confirmed as published, 1 rejected" in card.render_card(facts_of(tmp_path / "d", proposals=done))
 
 
 def test_a_preview_warns_before_anything_else(tmp_path):

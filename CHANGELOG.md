@@ -13,7 +13,7 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
   `docs/plans/v9.4-repair-revision-proposal.md`, section 11). It reads the dedup stage and writes
   `data/v9_4/release`; the stage, which the v10 campaign pins, does not change. New behaviour:
   - applies the 1,539 signed gold corrections (`v9_4_signed_corrections.csv`) and the decided rows of one
-    sheet of 966 proposed label fixes (`v9_4_label_proposals.csv`), with `accept`, `reject` or `amend`. No row
+    sheet of 983 proposed label fixes (`v9_4_label_proposals.csv`), with `accept`, `reject` or `amend`. No row
     is decided yet, and a release with an open row cannot pass `--require-publish-ready`;
   - repairs insurance, corporate and email labels by rule; clears template subjects and keywords; codes
     labels the scorer refuses as `pending_annotation`;
