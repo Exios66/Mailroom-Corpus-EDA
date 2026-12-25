@@ -9,9 +9,11 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 ## Unreleased
 
 - Docs only: proposal for the next release (`docs/plans/v9.4-repair-revision-proposal.md`) with its
-  evidence (`docs/reports/audits/v9_4_revision_audit.json`) and two unsigned lists of subclass fixes
-  (`v9_4_corporate_subclass_proposals.csv`, `v9_4_contract_subclass_proposals.csv`). No label, code or
-  published file changes.
+  evidence (`docs/reports/audits/v9_4_revision_audit.json`), its build plan
+  (`docs/superpowers/plans/2026-12-25-v9.4-repair-revision.md`) and one unsigned sheet of 723 label
+  fixes (`docs/reports/audits/v9_4_label_proposals.csv`), from checking all 3,292 rows against the
+  written class, subclass and intent definitions. `v9_4_signed_corrections.csv` is the 1,539 gold
+  corrections signed in November and December. No published file changes.
 - Review page and portal fixes (from PR #60, without its model-identity change). Unticking a model
   row threw `TypeError` (the cell shadowed the run matcher). Opening an undecided target wrote the
   remembered initials into it, so a saved page looked unsaved; the initials now fill the field and
