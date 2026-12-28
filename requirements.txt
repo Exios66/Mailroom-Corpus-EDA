@@ -2,7 +2,7 @@
 # repo-local .venv). Everything the code imports, nothing it doesn't. Test and lint tools are the
 # `dev` extra in pyproject.toml: pytest, openpyxl, ruff.
 pandas==3.1.2
-pyarrow==26.0.1
+pyarrow==27.0.0
 numpy==2.5.5
 scipy==1.18.1
 matplotlib==3.11.2
