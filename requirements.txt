@@ -7,7 +7,7 @@ numpy==2.5.5
 scipy==1.18.1
 matplotlib==3.11.2
 seaborn==0.13.2
-plotly==7.2.0
+plotly==7.3.0
 squarify==0.4.5
 tiktoken==0.14.0
 datasets==5.2.0
