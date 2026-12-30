@@ -8,6 +8,11 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
 
 ## Unreleased
 
+- Docs only: the CMS claims card said the source has no denials. It does. The card now says that every CMS row is
+  printed and labelled approved because of how the notices were rendered, and a new audit
+  (`docs/reports/audits/cms_carrier_outcomes.md`, with a CSV) lists the 7 of 150 carrier claims that the source shows
+  as denied or partly denied. No data or label changes. The card also describes v1.0 and v2.0 of the standalone
+  `cms-desynpuf-insurance-claims` dataset.
 - Review page and portal fixes (from PR #60, without its model-identity change). Unticking a model
   row threw `TypeError` (the cell shadowed the run matcher). Opening an undecided target wrote the
   remembered initials into it, so a saved page looked unsaved; the initials now fill the field and
