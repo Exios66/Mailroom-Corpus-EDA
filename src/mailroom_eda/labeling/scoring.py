@@ -19,7 +19,7 @@ from typing import Any
 from . import export, verify
 from .registry import dojo_snapshot, fields_registry, vocabulary
 
-POLICY_VERSION = "claim-checklist-v1"
+POLICY_VERSION = "claim-checklist-v2"  # v2: code picks the field evidence, not the model
 MAX_EVIDENCE_CHARS = 300
 _SPACE = re.compile(r"[ \t]+")
 _OUTCOME = re.compile(
@@ -79,6 +79,11 @@ class ChecklistScore:
         """Complete printed-line matches divided by proposed items; empty is zero."""
         return self.complete_line_count / self.item_count if self.item_count else 0.0
 
+    @property
+    def field_evidence(self) -> str:
+        """The item line printed earliest, cut to 300 characters; empty when no item is printed."""
+        return min(self.evidence, key=lambda e: e.start).quote[:MAX_EVIDENCE_CHARS] if self.evidence else ""
+
 
 def _line(text: str) -> str:
     """Strip surrounding whitespace and collapse internal spaces and tabs."""
@@ -103,14 +108,12 @@ def _source_lines(text: str) -> dict[str, list[tuple[int, int, bool]]]:
     return out
 
 
-def score_checklist(value: Any, doc: verify.DocIndex, *, evidence: str | None = None) -> ChecklistScore:
+def score_checklist(value: Any, doc: verify.DocIndex) -> ChecklistScore:
     """Check present-only category/quote strings without rewriting or deleting items.
 
-    An optional field evidence quote must be the earliest item source line and at
-    most 300 characters. Omit it only for custom reviewer values, whose evidence is
-    recovered from the items. Unknown determination wording is sent to review,
-    not certified by a broad coverage-keyword regex. Other semantics still require
-    review, including invoice comparability, contradictions and omitted categories.
+    Unknown determination wording is sent to review, not certified by a broad
+    coverage-keyword regex. Other semantics still require review, including invoice
+    comparability, contradictions and omitted categories.
     """
     if not isinstance(value, list) or not value:
         return ChecklistScore(0, 0, (), (Finding("nonempty_string_list_required"),))
@@ -154,10 +157,6 @@ def score_checklist(value: Any, doc: verify.DocIndex, *, evidence: str | None = 
             findings.append(Finding("negative_proof_is_not_present_proof", i))
         if category == "Deductible" and _NA_DEDUCTIBLE.search(quote):
             findings.append(Finding("missing_deductible_is_not_present_value", i))
-    if evidence is not None:
-        earliest = min(found, key=lambda item: item.start).quote if found else None
-        if not isinstance(evidence, str) or len(evidence) > MAX_EVIDENCE_CHARS or _line(evidence) != earliest:
-            findings.append(Finding("earliest_item_evidence_required"))
     return ChecklistScore(len(value), complete, tuple(found), tuple(findings))
 
 
@@ -185,14 +184,20 @@ def check_field(doc_class: str, field: str, raw: Mapping[str, Any] | None,
     """Return evidence validation and an optional checklist quality score.
 
     Only present claim_checklist values receive a score; failed quality checks
-    clear grounded_ok. Catalog ValueError and unknown-field KeyError propagate.
+    clear grounded_ok. Their field evidence is the earliest item line, picked here:
+    it follows from the items, so a model that quotes another line is not wrong about
+    the claim. The model's own quote stays in ``calls.jsonl``. Catalog ValueError and unknown-field KeyError propagate.
     No official Dojo metric is computed."""
     type_ = dojo_type(doc_class, field)
     spec = fields_registry()["classes"][doc_class]["fields"][field]
+    score = None
+    if field == "claim_checklist" and isinstance(raw, Mapping) and raw.get("status") == "present":
+        score = score_checklist(raw.get("value"), doc)
+        if score.field_evidence:
+            raw = {**raw, "evidence": score.field_evidence}
     base = verify.check_field(raw, type_, doc,
                               vocab=vocabulary(spec["vocabulary"]) if spec.get("vocabulary") else None,
                               vocab_part=spec.get("vocabulary_part"))
-    score = score_checklist(base.value, doc, evidence=base.evidence) if field == "claim_checklist" and base.status == "present" else None
     return (replace(base, grounded_ok=base.grounded_ok and score.passed) if score else base), score
 
 

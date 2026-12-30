@@ -17,8 +17,8 @@ PROOF = "Police Report Filed: Yes"
 MODELS = ["z-ai/glm-5.3-flashx-legal", "minimax/minimax-m3.1-flash"]
 
 
-def _score(text: str, items: object, evidence: str | None = None) -> scoring.ChecklistScore:
-    return scoring.score_checklist(items, verify.DocIndex.build(text), evidence=evidence)
+def _score(text: str, items: object) -> scoring.ChecklistScore:
+    return scoring.score_checklist(items, verify.DocIndex.build(text))
 
 
 def _codes(score: scoring.ChecklistScore) -> set[str]:
@@ -92,7 +92,7 @@ def test_scope_general_coverage_and_conditional_statements_are_not_outcomes(line
     "COVERAGE DETERMINATION: DENIED - no service line on this claim was covered or paid.",
 ])
 def test_explicit_claim_outcomes_are_reviewable(line):
-    assert _score(line, ["Coverage Determination: " + line], line).passed
+    assert _score(line, ["Coverage Determination: " + line]).passed
 
 
 def test_bookkeeping_is_blocked_and_real_source_occurrence_is_preferred():
@@ -118,14 +118,30 @@ def test_zero_deductible_is_a_real_value():
     assert _score("Blood deductible: $0.00", ["Deductible: Blood deductible: $0.00"]).passed
 
 
-def test_field_evidence_must_be_earliest_item_line_and_not_category_prefixed():
-    text = NOTICE + "\n" + PROOF
+def _checked(text: str, items: list[str], evidence: str) -> tuple[verify.FieldResult, scoring.ChecklistScore | None]:
+    raw = {"value": items, "status": "present", "evidence": evidence}
+    return scoring.check_field("insurance_claim", "claim_checklist", raw, verify.DocIndex.build(text))
+
+
+@pytest.mark.parametrize("model_evidence", [NOTICE, PROOF, "Timely Notice: " + NOTICE, "", "not in the document"])
+def test_field_evidence_is_the_earliest_item_line_whatever_the_model_quoted(model_evidence):
     items = ["Proof Of Loss: " + PROOF, "Timely Notice: " + NOTICE]
-    assert _score(text, items, NOTICE).passed
-    for bad in (PROOF, "Timely Notice: " + NOTICE, "", "\n" + NOTICE + "\n" + PROOF):
-        assert "earliest_item_evidence_required" in _codes(_score(text, items, bad))
+    checked, score = _checked(NOTICE + "\n" + PROOF, items, model_evidence)
+    assert checked.usable and score and score.passed
+    assert checked.evidence == NOTICE
+
+
+def test_long_field_evidence_is_cut_to_the_limit():
     long = "Notes: " + "word " * 65
-    assert "earliest_item_evidence_required" in _codes(_score(long, ["Proof Of Loss: " + long], long))
+    checked, _ = _checked(long, ["Proof Of Loss: " + long], long)
+    assert checked.usable
+    assert checked.evidence == long[:scoring.MAX_EVIDENCE_CHARS]
+
+
+def test_code_picked_evidence_does_not_rescue_an_item_that_is_not_printed():
+    checked, score = _checked(NOTICE, ["Timely Notice: " + NOTICE, "Proof Of Loss: " + PROOF], NOTICE)
+    assert not checked.usable and score
+    assert _codes(score) == {"complete_source_line_required"}
 
 
 def test_pinned_contract_is_checked_for_every_registry_field():
@@ -168,6 +184,17 @@ def _review_fixture(root: Path, text: str, items: list[str]) -> dict:
                 "value": items, "status": "present", "evidence": text.splitlines()[0]}}},
         })
     return row
+
+
+def test_review_accepts_agreed_items_when_the_models_quote_different_evidence(tmp_path):
+    items = ["Proof Of Loss: " + PROOF, "Timely Notice: " + NOTICE]
+    row = _review_fixture(tmp_path, NOTICE + "\n" + PROOF, items)
+    calls = export.read_journal(tmp_path / "calls.jsonl")
+    calls[0]["response"]["fields"]["claim_checklist"]["evidence"] = PROOF
+    (tmp_path / "calls.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
+    assert runner.review([row], "claim_checklist", tmp_path, reasoning="low")["decisions"] == {"accept": 1}
+    f = export.read_csv(tmp_path / "fields.csv")[0]
+    assert f["model_a_evidence"] == f["model_b_evidence"] == NOTICE
 
 
 def test_review_blocks_agreed_bad_outcomes_and_rechecks_custom_overrides(tmp_path):
