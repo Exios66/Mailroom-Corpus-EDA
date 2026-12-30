@@ -188,11 +188,11 @@ ABSENCE_RULES: dict[tuple[str, str], dict[str, Any]] = {
     ("insurance_claim", "denial_reasons"): {
         "rule": (
             "v8_build.py _auto_row: denial reasons exist only on denied "
-            "claims; non-denied rows ship '[]' (a complete no-items answer "
+            "or partly denied claims; other rows ship '[]' (a complete no-items answer "
             "per v9_build.LIST_GT_FIELDS)."
         ),
         "is_documented_absence": lambda r: (
-            str(r.get("coverage_determination") or "").strip().lower() != "denied"
+            str(r.get("coverage_determination") or "").strip().lower() not in ("denied", "partial")
         ),
     },
     ("insurance_claim", "supporting_documents"): {

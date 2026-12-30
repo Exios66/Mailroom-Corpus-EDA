@@ -61,6 +61,9 @@ uv member (no build).
     labeling campaign's input (`campaign.yaml` `stage_sha256`). The campaign follows the newest
     release: when `v9_4_revision.BASE_TAG` moves, rebuild the stage and re-pin it in the same change
     (`test_stage_matches_the_campaign_pin` enforces it)
+  - `cms_carrier_rerender.py` — the 150 CMS carrier notices printed again with the source's outcome
+    (143 approved / 6 partial / 1 denied), applied by the v9.4 stage build. The data file in `revision_data/`
+    is written by `scripts/build/build_cms_carrier_rerender.py`; never hand-edit it
   - `labeling/` — v10 label-completion playbook (OpenRouter or Modal): field registry,
     prompts, pinned provider routing, spend gate, campaign chunks and gates; start at
     `labeling/campaigns/v10/runbook.md`. `labeling/integrations/` is the cross-repo runbook for

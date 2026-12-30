@@ -20,8 +20,8 @@ exact windowed prompts, typical output per call, x1.25 for retries and repairs;
 | `deepseek/deepseek-v4.1-flash` | 6.33 |
 | `deepseek/deepseek-v4.1-flash-1017` | 12.30 |
 | `z-ai/glm-5.3-flashx-legal` | 14.32 |
-| `google/gemini-3.5-flash-lite` | 17.06 |
-| `Qwen/Qwen3-32B-FP8` | 161.89 |
+| `google/gemini-3.5-flash-lite` | 17.07 |
+| `Qwen/Qwen3-32B-FP8` | 161.90 |
 
 ## Recommended plan, chunk by chunk
 

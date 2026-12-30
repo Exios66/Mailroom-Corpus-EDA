@@ -78,7 +78,7 @@ INTENT_SOURCES = frozenset({
     "manual", "aeslc_join", "llm_zero_shot", "heuristic",
 })
 INTENT_STATUSES = frozenset({"manual", "auto_labeled", "flagged_review"})
-COVERAGE_DETERMINATIONS = frozenset({"approved", "pending", "denied"})
+COVERAGE_DETERMINATIONS = frozenset({"approved", "partial", "pending", "denied"})
 CLAIM_TYPES = frozenset({"health", "auto", "property"})
 SENTIMENT_LABELS = frozenset({"positive", "negative", "neutral"})
 CONTEXT_BANDS = frozenset({"<=4k", "<=16k", "<=32k", ">32k"})
@@ -286,7 +286,7 @@ def _check_populated_field(row: dict[str, Any], field: str, text: str) -> str | 
     elif field == "claimed_amount":
         return _check_amount(text)
     elif field == "coverage_determination" and text not in COVERAGE_DETERMINATIONS:
-        return f"coverage_determination {text!r} outside approved/pending/denied"
+        return f"coverage_determination {text!r} outside approved/partial/pending/denied"
     elif field == "claim_type" and text not in CLAIM_TYPES:
         return f"claim_type {text!r} outside health/auto/property"
     elif field == "sentiment_label" and text not in SENTIMENT_LABELS:
