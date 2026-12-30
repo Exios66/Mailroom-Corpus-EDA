@@ -14,10 +14,12 @@ Timestamps are UTC. Earlier revisions (v9.1, v9) are documented in
     Ids, splits and every row outside the 150 are unchanged; the one stream page that copies a notice follows it.
   - `partial` is now a valid `coverage_determination`, a partly denied claim must name a denial reason, and the
     checklist scorer recognises the new outcome sentences.
-  - The v10 campaign's `stage_sha256` moves `4ad9427b…` → `1bb9858c…`. The signed gold corrections still apply. The 8a
+  - The v10 campaign's `stage_sha256` moves `4ad9427b…` → `d4450db7…`. The signed gold corrections still apply. The 8a
     pilot's 5 carrier answers must be read again before 8a is approved: they quote whole service lines, which are longer
     now.
-  - Details and what is still open: `docs/reports/audits/cms_carrier_outcomes.md`.
+  - 53 of the 150 rows stated the wrong payment in `keywords` and `subject_matter`: the old labels took the first service
+    line's allowed amount. They now state the printed total.
+  - Details: `docs/reports/audits/cms_carrier_outcomes.md`.
 - Docs only: the CMS claims card said the source has no denials. It does. The card now says that every CMS row is
   printed and labelled approved because of how the notices were rendered, and a new audit
   (`docs/reports/audits/cms_carrier_outcomes.md`, with a CSV) lists the 7 of 150 carrier claims that the source shows

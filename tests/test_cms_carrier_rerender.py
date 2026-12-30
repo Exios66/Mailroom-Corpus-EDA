@@ -48,16 +48,26 @@ def test_gold_and_text_state_the_same_outcome():
         reasons = json.loads(gt["denial_reasons"])
         assert reasons and all(f"[{x}]" in text for x in reasons), fn
         assert "approved" not in json.loads(gt["keywords"]) and "coverage approved" not in gt["keywords"], fn
-        # a payment quoted in the gold is the one the notice prints
-        total = re.search(r"Claim total paid by Medicare: (\S+)", text).group(1)
-        assert set(re.findall(r"\$[\d,.]+\d", gt["keywords"] + gt["subject_matter"])) <= {total}, fn
 
 
-def test_other_notices_stay_approved_and_keep_their_labels():
+def test_a_corrected_payment_is_the_total_the_notice_prints():
+    """53 old labels stated the first line's allowed amount as the payment."""
+    n = 0
+    for fn, r in ccr.records().items():
+        gold = r["gt_fields"].get("keywords", "") + r["gt_fields"].get("subject_matter", "")
+        total = re.search(r"Claim total paid by Medicare: (\S+)", r["doc_text"]).group(1)
+        quoted = {f"{float(x.replace(',', '')):,.2f}" for x in re.findall(r"\$([\d,]+(?:\.\d\d)?)", gold)}
+        assert quoted <= {total.lstrip("$")}, fn
+        n += bool(quoted)
+    # the 49 approved claims, and the 6 partly denied ones (4 corrected, 2 already right)
+    assert n == 55
+
+
+def test_other_notices_stay_approved_and_keep_their_other_labels():
     for fn, r in ccr.records().items():
         if fn not in CHANGED:
             assert "Stated outcome (verbatim): approved" in r["doc_text"], fn
-            assert set(r["gt_fields"]) <= {"damages_description"}, fn
+            assert set(r["gt_fields"]) <= {"damages_description", "keywords", "subject_matter"}, fn
 
 
 def test_every_service_line_prints_its_outcome():

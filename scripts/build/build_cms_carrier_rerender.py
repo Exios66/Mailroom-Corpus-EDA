@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -20,22 +21,40 @@ BASE = ROOT / "data" / "v9_3_1" / "base" / "ground_truth_hardened.jsonl"
 OUT = ROOT / "src" / "mailroom_eda" / "revision_data" / "cms_carrier_rerender.jsonl"
 
 #: Gold text that states the outcome, for the seven claims whose outcome changes:
-#: ``(old, new)`` replacements in ``keywords`` and ``subject_matter``. Four of these labels
-#: also quoted a payment that is not the printed total; it is corrected with them.
+#: ``(old, new)`` replacements in ``keywords`` and ``subject_matter``.
 REWORD = {
     "carrier:887263386154906": [('"approved"', '"partial"'), ("approving a Part B", "partly approving a Part B")],
     "carrier:887533385769536": [('"approved"', '"denied"'), ("an approved Part B", "a denied Part B")],
-    "carrier:887783389153463": [('"approved"', '"partial"'), ("approved claim", "partly approved claim"),
-                                ("$90.00", "$70.00")],
-    "carrier:887893388434375": [('"approved"', '"partial"'), ("approved claim", "partly approved claim"),
-                                ("$60.00", "$70.00")],
+    "carrier:887783389153463": [('"approved"', '"partial"'), ("approved claim", "partly approved claim")],
+    "carrier:887893388434375": [('"approved"', '"partial"'), ("approved claim", "partly approved claim")],
     "carrier:887953389285318": [("coverage approved", "coverage partial"),
                                 ("determination approved", "determination partial")],
-    "carrier:887103388874951": [('"approved"', '"partial"'), ("approved claim", "partly approved claim"),
-                                ("$110.00", "$60.00")],
-    "carrier:887533386749226": [('"approved"', '"partial"'), ("approved claim", "partly approved claim"),
-                                ("$0.00", "$50.00")],
+    "carrier:887103388874951": [('"approved"', '"partial"'), ("approved claim", "partly approved claim")],
+    "carrier:887533386749226": [('"approved"', '"partial"'), ("approved claim", "partly approved claim")],
 }
+
+
+#: The two places an old label states the payment, and the printed total and first allowed amount.
+PAID_KEYWORD = re.compile(r'"(\$[\d,.]+) paid"')
+PAID_SUMMARY = re.compile(r"with payment of (\$[\d,]+\.\d\d)\.$")
+TOTAL = re.compile(r"Claim total paid by Medicare: (\$\S+)")
+FIRST_ALLOWED = re.compile(r" 1\. HCPCS \S+ +allowed (\$\S+)")
+
+
+def correct_payment(key: str, keywords: str, summary: str, text: str) -> tuple[str, str]:
+    """State the printed total as the payment.
+
+    Many old labels gave the first service line's *allowed* amount instead. Any other wrong
+    amount is refused, so a new kind of error is looked at and not overwritten.
+    """
+    k, s = PAID_KEYWORD.search(keywords), PAID_SUMMARY.search(summary)
+    if not (k and s):
+        return keywords, summary
+    total, allowed = TOTAL.search(text).group(1), FIRST_ALLOWED.search(text).group(1)
+    if k.group(1) != s.group(1) or k.group(1) not in (total, allowed):
+        raise SystemExit(f"{key}: payment {k.group(1)} / {s.group(1)}, printed total {total}, allowed {allowed}")
+    return (PAID_KEYWORD.sub(lambda _: f'"{total} paid"', keywords),
+            PAID_SUMMARY.sub(lambda _: f"with payment of {total}.", summary))
 
 
 def build(claims_repo: Path) -> str:
@@ -63,6 +82,7 @@ def build(claims_repo: Path) -> str:
             for k in hit:
                 new[k] = new[k].replace(a, b)
             reworded.add(key)
+        new["keywords"], new["subject_matter"] = correct_payment(key, new["keywords"], new["subject_matter"], text)
         if (truth["coverage_determination"] != "approved") != (key in REWORD):
             raise SystemExit(f"{key}: outcome {truth['coverage_determination']} and REWORD disagree")
         # the other gold values must still be what the renderer states

@@ -51,13 +51,14 @@ service line's outcome; seven odd-looking notices would give the answer away.
 | 7 | Outcome, denial reason, keywords and summary now follow the source: 6 partial, 1 denied |
 | 9 | Still approved, with nothing paid: the total prints `$0.00` instead of `N/A`, and the notice says no payment was due |
 | 2 | Still approved: an empty second service line the old renderer dropped is printed, and the line count in the description follows |
-| 132 | Nothing |
+| 132 | Nothing in the notice |
 
-Document ids, splits and every other label stay as they were. Rebuild the replacement file with
+Apart from the payments below, every other label stays as it was, and so do document ids and splits. Rebuild the replacement file with
 `scripts/build/build_cms_carrier_rerender.py` (`--check` compares it).
 
-**Still open:** in v9.3.1, 53 of the 150 carrier rows quote a payment in `keywords` or `subject_matter` but never the total
-the notice prints. Four of the seven rewritten rows had this and are corrected, which leaves 49.
+**Payments in the labels.** In v9.3.1, 53 of the 150 rows (four of the seven above and 49 approved ones) state the wrong
+payment in `keywords` and `subject_matter`. The old labels took the first service line's allowed amount instead of the
+total Medicare paid. All 53 now state the total the notice prints.
 
 The standalone
 [`cms-desynpuf-insurance-claims`](https://huggingface.co/datasets/Lucius-Morningstar/cms-desynpuf-insurance-claims)
