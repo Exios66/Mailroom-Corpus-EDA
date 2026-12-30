@@ -36,7 +36,7 @@ Provenance of the raw material: the 2010 Beneficiary Summary, Carrier
 Claims (A/B) and Prescription Drug Events Sample-1 archives were no longer
 hosted by CMS and were recovered from Internet Archive Wayback Machine
 captures, with sha256 manifests recorded in `claims-data-eda`
-(`data/raw/MANIFEST.json`). The v5 build rendered 400 EOBs (subtypes
+(`src/claims_pipeline/contracts/sources.json`). The v5 build rendered 400 EOBs (subtypes
 inpatient / outpatient / carrier / pde); the v6 boost re-rendered +200 from
 the same Sample 1 with the verbatim GT contract asserted at render time and
 every existing `record_id` excluded — yielding the current balanced
@@ -49,7 +49,7 @@ across revisions.
 |---|---|
 | Original data | CMS DE-SynPUF 2008–2010, Sample 1 — <https://www.cms.gov/data-research/statistics-trends-and-reports/medicare-claims-synthetic-public-use-files> (Sample-1 archives recovered via Wayback Machine; sha256 manifests in the producing repo) |
 | Rendering pipeline | [Exios66/claims-data-eda](https://github.com/Exios66/claims-data-eda) — EOB renderer + verbatim GT contract |
-| Family mirror (v5 state) | [`Lucius-Morningstar/cms-desynpuf-insurance-claims`](https://huggingface.co/datasets/Lucius-Morningstar/cms-desynpuf-insurance-claims) |
+| Standalone claims dataset | [`Lucius-Morningstar/cms-desynpuf-insurance-claims`](https://huggingface.co/datasets/Lucius-Morningstar/cms-desynpuf-insurance-claims) — tag `v1.0` holds the 400 rows added here at v5; `v2.0` (2026-12-30) is a new sample that shares no claims with this corpus |
 | Form in mailroom-dataset | rendered EOB text in `doc_text`; `metadata.record_id` join key; GT fields on the `ground_truth` config |
 
 ## Attribution
@@ -107,10 +107,17 @@ across revisions.
 
 ## Caveats & limitations
 
-- **PAID-only corpus**: `coverage_determination` is `"approved"` on 600/600
-  rows and `denial_reasons` is the empty list on every row — SynPUF
-  contains only adjudicated-paid FFS claims, so **no denial ground truth
-  exists here**. "Coverage-classification supervision" in the EDA summary
+- **Every CMS row says approved**: `coverage_determination` is `"approved"`
+  on 600/600 rows and `denial_reasons` is the empty list on every row, so
+  **these rows hold no denial examples**. This comes from how the notices
+  were rendered, not from the source: SynPUF carrier claims do include
+  denials (18,527 denied and 244,084 partly denied claims in Sample 1), and
+  the inpatient, outpatient and prescription files record no decision at all.
+- **Seven carrier notices print the wrong outcome.** The source shows six as
+  partly denied and one as denied. Their gold matches the printed text, so do
+  not change the label alone. See the
+  [audit](../reports/audits/cms_carrier_outcomes.md).
+- "Coverage-classification supervision" in the EDA summary
   means the fields are fully populated and verbatim-grounded, not that the
   label space is balanced.
 - **`adjuster` is empty on all 600 rows** in the v7 surface (no adjusters
@@ -136,4 +143,4 @@ across revisions.
 - EDA figures: `16`–`19` (`reports/figures/`) — claim amounts, coverage,
   dates timeline, subtype fill
 - Rendering repo: <https://github.com/Exios66/claims-data-eda> ·
-  Family mirror: <https://huggingface.co/datasets/Lucius-Morningstar/cms-desynpuf-insurance-claims>
+  Standalone claims dataset: <https://huggingface.co/datasets/Lucius-Morningstar/cms-desynpuf-insurance-claims>

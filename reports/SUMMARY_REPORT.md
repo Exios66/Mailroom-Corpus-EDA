@@ -161,4 +161,6 @@ regimes, a class → specialist → regime Sankey, context bands and split cover
    `intent_source` / `intent_confidence` / `intent_status` provenance) — a
    ready multi-task head target (intent + sentiment + topic).
 5. **Claims block** spans six LOB subtypes (carrier/inpatient/outpatient/pde +
-   property/auto) — synthetic-data caveats apply (PAID only, health LOB).
+   property/auto) — synthetic-data caveats apply. The CMS rows are health only
+   and all print "approved", though the source does record denials
+   (`docs/reports/audits/cms_carrier_outcomes.md`).

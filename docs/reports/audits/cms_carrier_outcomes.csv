@@ -1,0 +1,8 @@
+document_id,filename,split,printed_and_gold,source_outcome,line_codes,denied_unpaid_lines,source_file,source_line
+DOC-6356fdf0e6dd934d,carrier:887103388874951.txt,test,approved,partial,A O O C C,4 5,DE1_0_2008_to_2010_Carrier_Claims_Sample_1B.csv,2158087
+DOC-92a550d5acefb6b7,carrier:887263386154906.txt,train,approved,partial,N C,2,DE1_0_2008_to_2010_Carrier_Claims_Sample_1A.csv,5904
+DOC-aa59b745ab58fb9f,carrier:887533385769536.txt,train,approved,denied,C,1,DE1_0_2008_to_2010_Carrier_Claims_Sample_1B.csv,12725
+DOC-bad3244b0ba40b77,carrier:887953389285318.txt,train,approved,partial,A C A,2,DE1_0_2008_to_2010_Carrier_Claims_Sample_1A.csv,2364995
+DOC-c89c9134db9e8f1e,carrier:887783389153463.txt,train,approved,partial,A C,2,DE1_0_2008_to_2010_Carrier_Claims_Sample_1B.csv,2049316
+DOC-d5d6261d51f109c5,carrier:887533386749226.txt,test,approved,partial,C A,1,DE1_0_2008_to_2010_Carrier_Claims_Sample_1B.csv,1757516
+DOC-dc32c958122a08d5,carrier:887893388434375.txt,train,approved,partial,A A C A,3,DE1_0_2008_to_2010_Carrier_Claims_Sample_1A.csv,2204197
