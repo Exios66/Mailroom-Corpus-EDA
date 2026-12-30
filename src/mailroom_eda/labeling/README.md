@@ -108,7 +108,7 @@ not implement official Dojo evaluation scores**. In particular, local list Jacca
 not Dojo's fuzzy one-to-one matching or its partial-GT recall. Reports explicitly say
 `dojo_scoring: not_run`. Use the pinned Dojo scorer separately for official comparisons.
 
-For `claim_checklist`, labeling policy `claim-checklist-v1` additionally requires:
+For `claim_checklist`, labeling policy `claim-checklist-v2` additionally requires:
 
 - A nonempty list of `Category: quote` strings, from the registry's exact vocabulary.
 - Each quote is a **complete printed source line**, preserving words and case and allowing
@@ -118,7 +118,9 @@ For `claim_checklist`, labeling policy `claim-checklist-v1` additionally require
   claim scope and conditional approval are not determinations. Unrecognized outcome wording
   goes to review rather than being guessed.
 - A negative police/fire report is not present proof; `N/A` is not a deductible value.
-- Model field evidence is the earliest quoted item line, at most 300 characters.
+- The field evidence is the item line printed earliest, at most 300 characters. Since v2 the
+  code picks it from the items; a model that quotes another line no longer fails for that. The
+  model's own quote stays in `calls.jsonl`.
 
 Review applies these checks **before agreement and again after reviewer overrides**;
 an invalid custom value remains in adjudication. `labeling-scores.json` records the policy,

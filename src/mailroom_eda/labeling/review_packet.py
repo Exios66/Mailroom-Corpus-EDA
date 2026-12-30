@@ -291,8 +291,7 @@ def export_packet(rows: Sequence[Mapping[str, Any]], chunk_dir: Path, dest: Path
         if candidate is not None:
             located = [{"category": e.category, "quote": e.quote, "start": e.start, "end": e.end}
                        for e in score.evidence]
-            earliest = min(score.evidence, key=lambda e: e.start).quote[:300] if score.evidence else ""
-            if candidate.get("located") != located or candidate.get("evidence") != earliest:
+            if candidate.get("located") != located or candidate.get("evidence") != score.field_evidence:
                 raise ValueError(f"{doc_id}: sidecar evidence/offsets differ from current source checks")
         if not score.passed and state == "accept":
             raise ValueError(f"{doc_id}: accepted checklist failed source checks: "

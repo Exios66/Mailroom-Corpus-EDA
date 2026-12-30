@@ -6,7 +6,7 @@
   "NOT_REVIEWED": "No decision; does not approve anything. Blank has the same meaning.",
   "REJECT": "Leave this field unlabeled; do not promote the candidate."
  },
- "packet_id": "9fb5d27de37a8fe9e22766de88c6fd8a377d4c46b0f18966d65d0cdcdb776274",
+ "packet_id": "68e4cd3ca13dd79f3cb1ce0a66e20f4ecd49f89a6a0c4410e6f051552765a536",
  "producer": "labeling_batch_review/v1",
  "records": [
   {
@@ -160,9 +160,9 @@
    "eligible_for_gold": true,
    "evidence": [
     {
-     "end": 390,
-     "quote": "Coverage determination:       pending",
-     "start": 353
+     "end": 350,
+     "quote": "Date of report (recorded):    2024-05-07",
+     "start": 310
     }
    ],
    "existing_gt_fields": {
@@ -200,17 +200,17 @@
    "full_document_text": "CLAIM RECORD EXTRACT (system)\n  Claim Reference:      INSURBIAS-155\n  Policy number:        POL-8805712920\n  Insurance company:    AC\n  Insured party:        BROWN, JOSEPH\n  Line of business:     auto\n  Claim amount:         $3,521.00\n  Severity (0-1):       minor\n  Date of loss (recorded):      2024-05-03\n  Date of report (recorded):    2024-05-07\n  Coverage determination:       pending\n\nCLAIM NARRATIVE (source text)\nI was driving through a busy city street when the accident occurred. The car in front of me stopped abruptly, and I couldn't avoid the collision. Thankfully, no one was injured, but my vehicle sustained significant damage.\n\n",
    "human_approval": "pending",
    "issues": [
-    "Needs a reviewer decision: failed evidence checks; labeling: corpus_bookkeeping, earliest_item_evidence_required."
+    "Needs a reviewer decision: failed evidence checks; labeling: corpus_bookkeeping."
    ],
    "kind": "labeling_batch",
    "model_outputs": [
     {
-     "evidence": "Coverage determination: pending",
+     "evidence": "Date of report (recorded): 2024-05-07",
      "evidence_spans": [
       {
-       "end": 390,
-       "quote": "Coverage determination:       pending",
-       "start": 353
+       "end": 350,
+       "quote": "Date of report (recorded):    2024-05-07",
+       "start": 310
       }
      ],
      "model": "z-ai/glm-5.3-flashx-legal",
@@ -221,12 +221,12 @@
      ]
     },
     {
-     "evidence": "Coverage determination:       pending",
+     "evidence": "Date of report (recorded): 2024-05-07",
      "evidence_spans": [
       {
-       "end": 390,
-       "quote": "Coverage determination:       pending",
-       "start": 353
+       "end": 350,
+       "quote": "Date of report (recorded):    2024-05-07",
+       "start": 310
       }
      ],
      "model": "minimax/minimax-m3.1-flash",
