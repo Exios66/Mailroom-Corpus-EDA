@@ -87,6 +87,9 @@ def test_scope_general_coverage_and_conditional_statements_are_not_outcomes(line
     "COVERAGE DETERMINATION: APPROVED on May 3, 2026.",
     "COVERAGE DETERMINATION: APPROVED. If you disagree, contact the insurer.",
     "COVERAGE DETERMINATION: APPROVED - this fill was covered under the plan.",
+    "COVERAGE DETERMINATION: APPROVED - this claim has been adjudicated; no Medicare payment was due.",
+    "COVERAGE DETERMINATION: PARTIAL - some service lines were not covered and were not paid.",
+    "COVERAGE DETERMINATION: DENIED - no service line on this claim was covered or paid.",
 ])
 def test_explicit_claim_outcomes_are_reviewable(line):
     assert _score(line, ["Coverage Determination: " + line], line).passed

@@ -24,7 +24,11 @@ max_wall_seconds: 5400
 # campaign follows the newest release: when that base moves, rebuild the stage and re-pin here
 # in the same change. 2026-12-16: moved from eccb0acf (v9.3 text) to v9.3.1, whose 1,000 emails
 # carry their restored headers; chunks finished before then read the v9.3 text.
-stage_sha256: 4ad9427b72195805464ba94d815818952f0ec7aaf33e03539c85f6aaf10cdcf4
+# 2026-12-30: moved from 4ad9427b to d4450db7, the 150 CMS carrier notices regenerated with the
+# source's outcome (cms_carrier_rerender). Of the chunks run before then only the 8a pilot read any:
+# 5 approved ones. Its checklist quotes whole service lines, which now end in the line's outcome,
+# so those 5 answers must be read again before 8a is approved.
+stage_sha256: d4450db7b92f7ca9ad2f2c3b788cb550ecc84bde464682761e4d44f2e83efde4
 chunks:
   # Chunk 1 is the CUAD model bake-off (2026-11-06 re-plan): the newest DeepSeek is chosen
   # between the two v4.1 Flash snapshots, and a second opinion must score on this gold set at

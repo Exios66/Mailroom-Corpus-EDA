@@ -107,7 +107,7 @@ across revisions.
 
 ## Caveats & limitations
 
-- **Every CMS row says approved**: `coverage_determination` is `"approved"`
+- **Every CMS row says approved** (published releases up to v9.3.1): `coverage_determination` is `"approved"`
   on 600/600 rows and `denial_reasons` is the empty list on every row, so
   **these rows hold no denial examples**. This comes from how the notices
   were rendered, not from the source: SynPUF carrier claims do include
@@ -115,8 +115,9 @@ across revisions.
   the inpatient, outpatient and prescription files record no decision at all.
 - **Seven carrier notices print the wrong outcome.** The source shows six as
   partly denied and one as denied. Their gold matches the printed text, so do
-  not change the label alone. See the
-  [audit](../reports/audits/cms_carrier_outcomes.md).
+  not change the label alone. The staging build for v10 regenerates all 150
+  carrier notices, text and gold together: 143 approved, 6 partial, 1 denied.
+  See the [audit](../reports/audits/cms_carrier_outcomes.md).
 - "Coverage-classification supervision" in the EDA summary
   means the fields are fully populated and verbatim-grounded, not that the
   label space is balanced.

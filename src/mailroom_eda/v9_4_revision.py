@@ -19,7 +19,7 @@ What this revision changes, in order:
    :func:`survivor_sort_key`). Then a test row whose normalized text equals a
    train row's is dropped (:func:`plan_near_dup_test_drops`): it would leak
    training text into test, and the md5 split rule forbids moving it.
-   Survivors are byte-identical to their v9.3.1 lines. The removed rows, the
+   Dedup leaves survivors byte-identical to their v9.3.1 lines. The removed rows, the
    survivor each one folded into, and any label conflict between the copies
    are recorded in ``dedup_removed.jsonl`` (shipped in the payload) and the
    audit report.
@@ -42,7 +42,11 @@ What this revision changes, in order:
    (:func:`run_intent_pass`) is accepted per row only when both passes agree
    and either match the original label or are confident (>= 0.8). Anything
    else stays ``flagged_review``.
-5. **Calibration against expert labels.** The same model is scored against
+5. **Regenerated CMS carrier notices.** The 150 physician claim notices are
+   printed again with the outcome the source file records; 7 of them are denied
+   or partly denied, and their gold changes with the text
+   (:mod:`mailroom_eda.cms_carrier_rerender`, gate b3).
+6. **Calibration against expert labels.** The same model is scored against
    golden CUAD contracts and the 96 manual intents
    (:func:`score_cuad_calibration`, :func:`score_intent_calibration`). The
    result does not block staging; it decides ``publish_ready`` in the
@@ -67,6 +71,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from . import cms_carrier_rerender
 from .config import DATA_DIR, ROOT
 from .dataset_export import assign_split, safe_jsonl_line
 from .gt_presence import presence_law_problems, row_gt_presence
@@ -78,7 +83,7 @@ REVISION_LABEL = "v9.4 dedup + label-completion revision"
 REVISION_LINE = (
     f"{REVISION_LABEL} (exact content_sha256 duplicates removed; 'nan' "
     "placeholders scrubbed; verified LLM CUAD labels on SEC EDGAR EX-10; "
-    "flagged intents re-checked) over {base}"
+    "flagged intents re-checked; 150 CMS carrier notices regenerated) over {base}"
 )
 
 #: The release v9.4 revises: the Hub tag ``v9.3.1`` and the commit it names.
@@ -1226,6 +1231,17 @@ def write_review_pack(rows: Sequence[Mapping[str, Any]], verdicts: Sequence[Mapp
     return k
 
 
+def _carrier_audit_lines(cr: Mapping[str, Any] | None) -> list[str]:
+    """The audit section on the regenerated CMS carrier notices (empty for a report without them)."""
+    if not cr:
+        return []
+    outcomes = ", ".join(f"{n} {k}" for k, n in cr["outcomes"].items())
+    return ["", "## CMS carrier notices regenerated", "",
+            (f"{cr['rows']} notices printed again with the outcome the CMS source records: {outcomes}. Every one "
+             "said approved before. Text and gold change together; ids and splits do not move. Evidence: "
+             "`docs/reports/audits/cms_carrier_outcomes.md`.")]
+
+
 def render_audit_md(report: Mapping[str, Any]) -> str:
     """Render the human-readable dedup + label-completion audit from a build report.
 
@@ -1284,6 +1300,7 @@ def render_audit_md(report: Mapping[str, Any]) -> str:
               f"Presence codes unchanged. By source and key:"), ""]
     for k, v in sorted(p["by_source_key"].items()):
         lines.append(f"- `{k}`: {v}")
+    lines += _carrier_audit_lines(report.get("cms_carrier_rerender"))
     c = report["cuad"]
     lines += ["", "## CUAD clause labels on SEC EDGAR EX-10", "",
               (f"Journal: `{report['cuad_journal'] or 'none'}` (sha256 `{c.get('journal_sha256', '')}`, "
@@ -1346,7 +1363,7 @@ def render_readme_addendum(report: Mapping[str, Any]) -> str:
         f"Composition: {d['stats']['composition']}.\n\n"
         "**Duplicates removed.** Rows sharing a `content_sha256` were collapsed to one "
         "survivor (richest annotation, then no `(1)` copy marker, then `train`, then smallest "
-        f"filename). One group had copies in both splits. Survivors are byte-identical to {base}; "
+        f"filename). One group had copies in both splits. Dedup leaves survivors byte-identical to {base}; "
         "`dedup_removed.jsonl` lists every removed copy and any label conflict between copies.\n\n"
         f"| survivor | removed |\n|---|---|\n{rows}\n\n"
         + "".join(
@@ -1360,6 +1377,11 @@ def render_readme_addendum(report: Mapping[str, Any]) -> str:
             for g in d["groups"] if g.get("kind") == NEAR_DUP_KIND) +
         f"**Placeholder hygiene.** {report['placeholders']['cells']} `gt_fields` cells on "
         f"{report['placeholders']['rows']} insurance rows held the string `nan`; they are now `\"\"`.\n\n"
+        + (f"**CMS carrier notices regenerated.** All {report['cms_carrier_rerender']['rows']} physician claim "
+           "notices now print the outcome recorded in the CMS source, and each service line prints its own. "
+           "Every notice said approved before; outcomes are now "
+           + ", ".join(f"{n} {k}" for k, n in report["cms_carrier_rerender"]["outcomes"].items())
+           + ". Text and labels changed together.\n\n" if report.get("cms_carrier_rerender") else "") +
         f"**CUAD clause labels on SEC EDGAR EX-10.** {c.get('ingested', 0)} contracts now carry "
         f"LLM-produced CUAD clause spans from `{LABEL_MODEL}` (`annotation_method = llm_zero_shot`), "
         "ingested only after that model passed calibration against golden CUAD. Every span is a "
@@ -1400,7 +1422,8 @@ def render_manifest_v9_4(old_manifest: str, sha_updates: Mapping[str, str], buil
                 f"built_utc  : {built_utc}",
                 f"revision   : {REVISION_LINE.format(base=base_tag)}",
                 (f"labels_version: {LABELS_VERSION} ({stats['removed']} exact duplicates removed; "
-                f"survivors byte-identical to {base_tag} except the documented label fills)"),
+                f"survivors byte-identical to {base_tag} except the documented label fills "
+                 "and the regenerated CMS carrier notices)"),
             ]
     return "\n".join(
         header + ["sha256     :", *[f"  {k}  {v}" for k, v in sorted(sha_updates.items())], ""])
@@ -1437,6 +1460,34 @@ def refuse_overlapping_stage(base_dir: Path, stage_dir: Path) -> None:
         raise SystemExit(f"refusing to stage into {stage_dir}: it overlaps the base payload {base_dir}")
 
 
+def retext_sidecars(stage_dir: Path) -> int:
+    """Give stream pages that embed a CMS carrier notice its regenerated text (JSONL and parquet)."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    path = stage_dir / "streams.jsonl"
+    lines = read_raw_lines(path)
+    n = 0
+    for i, ln in enumerate(lines):
+        row = json.loads(ln)
+        if cms_carrier_rerender.retext_copies([row]):
+            lines[i] = safe_jsonl_line(row)
+            n += 1
+    if n:
+        path.write_text("".join(ln + "\n" for ln in lines), encoding="utf-8")
+    m = 0
+    for f in sorted((stage_dir / "parquet" / "streams").glob("*/*.parquet")):
+        table = pq.read_table(f)
+        rows = table.to_pylist()
+        k = cms_carrier_rerender.retext_copies(rows)
+        if k:
+            pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), f)
+            m += k
+    if n != m:
+        raise AssertionError(f"streams: {n} JSONL rows but {m} parquet rows embed a carrier notice")
+    return n
+
+
 def stage_payload(base_dir: Path, stage_dir: Path, rows: list[dict], raw_lines: Mapping[str, str],
                   touched: set[str], groups: Sequence[DedupGroup], report: Mapping[str, Any]) -> dict:
     """Replace the stage with the revised payload and return parquet counts.
@@ -1460,6 +1511,7 @@ def stage_payload(base_dir: Path, stage_dir: Path, rows: list[dict], raw_lines: 
         shutil.copyfile(base_dir / name, stage_dir / name)
     for cfg in ("bundles", "streams", "fixtures"):
         shutil.copytree(base_dir / "parquet" / cfg, stage_dir / "parquet" / cfg)
+    retext_sidecars(stage_dir)
     counts = stage_default_and_ground_truth(rows, stage_dir)
     for cfg in ("default", "ground_truth"):
         _fix_dataset_info(base_dir / "parquet" / cfg / "dataset_info.json",
@@ -1619,7 +1671,8 @@ def verify_stage(stage_dir: Path = STAGE_DIR_DEFAULT, base_dir: Path = BASE_STAG
             untouched += 1
             continue
         changed += 1
-        base_row = json.loads(base_ln)
+        # a regenerated CMS carrier notice is compared with its record in the revision file
+        base_row = cms_carrier_rerender.patched(json.loads(base_ln))
         probs = drift_problems(base_row, r)
         _gate(not probs, "; ".join(probs[:3]))
         if r["gt_fields"].get("intent") != base_row["gt_fields"].get("intent") or (
@@ -1627,7 +1680,7 @@ def verify_stage(stage_dir: Path = STAGE_DIR_DEFAULT, base_dir: Path = BASE_STAG
             _gate(r.get("annotation_model") in APPROVED_LABEL_MODELS,
                   f"{r['filename']}: intent relabeled by unapproved model {r.get('annotation_model')!r}")
     gates["b_zero_drift"] = (f"PASS {untouched} rows byte-identical to the base, "
-                             f"{changed} within the fill allowlist")
+                             f"{changed} within the documented changes")
 
     # (b2) the v9.3.1 header restoration survives: its sidecars ship unchanged, and every
     # restored document is still staged (gate b already holds its doc_text to the base bytes)
@@ -1639,6 +1692,19 @@ def verify_stage(stage_dir: Path = STAGE_DIR_DEFAULT, base_dir: Path = BASE_STAG
     staged_ids = {r["document_id"] for r in rows}
     _gate(restored <= staged_ids, f"{len(restored - staged_ids)} header-restored documents not staged")
     gates["b2_headers_kept"] = f"PASS {len(restored)} header-restored documents staged with their {BASE_TAG} text"
+
+    # (b3) every CMS carrier notice is the regenerated one, here and where a stream page copies it
+    new_sha = {fn: hashlib.sha256(rec["doc_text"].encode("utf-8")).hexdigest()
+               for fn, rec in cms_carrier_rerender.records().items()}
+    streams = load_jsonl(stage_dir / "streams.jsonl")
+    for r in [*(r for r in rows if r["expected_subclass"] == "carrier"),
+              *(r for r in streams if r["filename"] in new_sha)]:
+        _gate(r["content_sha256"] == new_sha.get(r["filename"])
+              == hashlib.sha256(r["doc_text"].encode("utf-8")).hexdigest(),
+              f"{r['filename']}: not the regenerated carrier notice")
+    outcomes = Counter(r["gt_fields"]["coverage_determination"] for r in rows if r["filename"] in new_sha)
+    _gate(outcomes == cms_carrier_rerender.EXPECTED_OUTCOMES, f"carrier outcomes {dict(outcomes)}")
+    gates["b3_carrier_notices"] = f"PASS {len(new_sha)} regenerated notices, outcomes {dict(sorted(outcomes.items()))}"
 
     # (c) placeholders
     bad = sum(1 for r in rows for k, v in r["gt_fields"].items()
@@ -1948,6 +2014,13 @@ def build_all(
                 ph_by[f"{src} · {k}"] += 1
     print(f"scrub_placeholders — {ph_rows} rows, {ph_cells} cells")
 
+    # 2b. CMS carrier notices printed again with the source's outcome
+    rerendered = cms_carrier_rerender.apply(kept)
+    touched |= rerendered
+    carrier_outcomes = Counter(r["gt_fields"]["coverage_determination"]
+                               for r in kept if r["filename"] in rerendered)
+    print(f"cms_carrier_rerender — {len(rerendered)} notices, outcomes {dict(sorted(carrier_outcomes.items()))}")
+
     # 3. calibration first: nothing is ingested from a model that has not
     #    passed against expert labels
     cuad_cal = intent_cal = None
@@ -2007,6 +2080,7 @@ def build_all(
         "dedup": {"stats": dedup_stats, "groups": [g.as_dict() for g in groups]},
         "near_duplicates": near,
         "placeholders": {"rows": ph_rows, "cells": ph_cells, "by_source_key": dict(ph_by)},
+        "cms_carrier_rerender": {"rows": len(rerendered), "outcomes": dict(sorted(carrier_outcomes.items()))},
         "cuad_journal": journal_display_path(cuad_path) if cuad_path else "",
         "cuad": cuad_report,
         "intent": intent_report,

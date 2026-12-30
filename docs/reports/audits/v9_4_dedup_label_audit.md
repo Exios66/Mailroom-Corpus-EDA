@@ -43,6 +43,10 @@ Class deltas: {'contract': -3, 'corporate_record': -6, 'correspondence': 0, 'ins
 - `gratex/GNOTHEIA-synthetic-insurance-dataset · sentiment_score`: 200
 - `gratex/GNOTHEIA-synthetic-insurance-dataset · topic_evidence`: 200
 
+## CMS carrier notices regenerated
+
+150 notices printed again with the outcome the CMS source records: 143 approved, 1 denied, 6 partial. Every one said approved before. Text and gold change together; ids and splits do not move. Evidence: `docs/reports/audits/cms_carrier_outcomes.md`.
+
 ## CUAD clause labels on SEC EDGAR EX-10
 
 Journal: `none` (sha256 ``, models []). Approved labeler: `Qwen/Qwen3-32B-FP8`; records from any other model are ignored (0 here). Labels are ingested only after that model passes calibration. Every record's `document_id` must match the row it is filed under. Outcome: no journal.

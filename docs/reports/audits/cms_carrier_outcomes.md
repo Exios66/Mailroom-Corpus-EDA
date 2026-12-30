@@ -1,6 +1,7 @@
 # CMS carrier claims printed as approved that the source does not show as approved
 
-Checked on 2026-12-30 against `mailroom-dataset` v9.3.1. **Nothing in the dataset changes here.**
+Checked on 2026-12-30 against `mailroom-dataset` v9.3.1. **The published releases still have this fault. It is fixed in
+the staging build that v10 is made from** (see "The fix").
 
 Seven of the 150 CMS carrier claims print `COVERAGE DETERMINATION: APPROVED`, and their gold label says `approved`.
 The CMS source file shows six of them as partly denied and one as fully denied.
@@ -39,14 +40,25 @@ cannot be checked, because their source files record no decision. Their printed 
 - The dataset has no CMS example of a denied or partly denied claim, although the source has many: 18,527 denied
   and 244,084 partly denied out of 4,741,335 carrier claims in Sample 1.
 
-## To decide
+## The fix
 
-Fixing the rows means re-rendering the seven notices and changing text and label together, in a new dataset version.
-Two things to settle first:
+The v9.4 staging build, which v10 reads, replaces all 150 carrier notices with the current claims-data-eda rendering
+(`src/mailroom_eda/cms_carrier_rerender.py`). All 150 change, not just the seven, because the new notice also prints each
+service line's outcome; seven odd-looking notices would give the answer away.
 
-- `gt_quality.COVERAGE_DETERMINATIONS` accepts `approved`, `pending` and `denied`, but not `partial`.
-- The current renderer also prints each line's outcome, so the seven would look different from the other 143 unless
-  all 150 are re-rendered.
+| Notices | What changes besides the line outcomes |
+|---:|---|
+| 7 | Outcome, denial reason, keywords and summary now follow the source: 6 partial, 1 denied |
+| 9 | Still approved, with nothing paid: the total prints `$0.00` instead of `N/A`, and the notice says no payment was due |
+| 2 | Still approved: an empty second service line the old renderer dropped is printed, and the line count in the description follows |
+| 132 | Nothing in the notice |
+
+Apart from the payments below, every other label stays as it was, and so do document ids and splits. Rebuild the replacement file with
+`scripts/build/build_cms_carrier_rerender.py` (`--check` compares it).
+
+**Payments in the labels.** In v9.3.1, 53 of the 150 rows (four of the seven above and 49 approved ones) state the wrong
+payment in `keywords` and `subject_matter`. The old labels took the first service line's allowed amount instead of the
+total Medicare paid. All 53 now state the total the notice prints.
 
 The standalone
 [`cms-desynpuf-insurance-claims`](https://huggingface.co/datasets/Lucius-Morningstar/cms-desynpuf-insurance-claims)

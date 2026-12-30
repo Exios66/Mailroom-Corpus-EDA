@@ -23,8 +23,11 @@ POLICY_VERSION = "claim-checklist-v1"
 MAX_EVIDENCE_CHARS = 300
 _SPACE = re.compile(r"[ \t]+")
 _OUTCOME = re.compile(
-    r"(?:coverage determination\s*:\s*(?:approved|denied|pending)"
-    r"(?:\s*[-–—]\s*this (?:claim has been adjudicated and paid|fill was covered under the plan))?|"
+    r"(?:coverage determination\s*:\s*(?:approved|partial|denied|pending)"
+    r"(?:\s*[-–—]\s*(?:this (?:claim has been adjudicated and paid|fill was covered under the plan|"
+    r"claim has been adjudicated; no medicare payment was due)|"
+    r"some service lines were not covered and were not paid|"
+    r"no service line on this claim was covered or paid))?|"
     r"(?:this|your|the) (?:insurance )?(?:claim|fill) "
     r"(?:is|was|has been) (?:approved|denied|rejected|adjudicated and paid|covered under the plan))"
     r"(?: on (?P<decision_date>\d{4}-\d{2}-\d{2}|[a-z]{3,9} \d{1,2},? \d{4}))?[.!?]?",
