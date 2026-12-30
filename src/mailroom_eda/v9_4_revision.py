@@ -1231,6 +1231,17 @@ def write_review_pack(rows: Sequence[Mapping[str, Any]], verdicts: Sequence[Mapp
     return k
 
 
+def _carrier_audit_lines(cr: Mapping[str, Any] | None) -> list[str]:
+    """The audit section on the regenerated CMS carrier notices (empty for a report without them)."""
+    if not cr:
+        return []
+    outcomes = ", ".join(f"{n} {k}" for k, n in cr["outcomes"].items())
+    return ["", "## CMS carrier notices regenerated", "",
+            (f"{cr['rows']} notices printed again with the outcome the CMS source records: {outcomes}. Every one "
+             "said approved before. Text and gold change together; ids and splits do not move. Evidence: "
+             "`docs/reports/audits/cms_carrier_outcomes.md`.")]
+
+
 def render_audit_md(report: Mapping[str, Any]) -> str:
     """Render the human-readable dedup + label-completion audit from a build report.
 
@@ -1289,13 +1300,7 @@ def render_audit_md(report: Mapping[str, Any]) -> str:
               f"Presence codes unchanged. By source and key:"), ""]
     for k, v in sorted(p["by_source_key"].items()):
         lines.append(f"- `{k}`: {v}")
-    if report.get("cms_carrier_rerender"):
-        cr = report["cms_carrier_rerender"]
-        lines += ["", "## CMS carrier notices regenerated", "",
-                  (f"{cr['rows']} notices printed again with the outcome the CMS source records: "
-                   + ", ".join(f"{n} {k}" for k, n in cr["outcomes"].items())
-                   + ". Every one said approved before. Text and gold change together; ids and splits do not "
-                   "move. Evidence: `docs/reports/audits/cms_carrier_outcomes.md`.")]
+    lines += _carrier_audit_lines(report.get("cms_carrier_rerender"))
     c = report["cuad"]
     lines += ["", "## CUAD clause labels on SEC EDGAR EX-10", "",
               (f"Journal: `{report['cuad_journal'] or 'none'}` (sha256 `{c.get('journal_sha256', '')}`, "
